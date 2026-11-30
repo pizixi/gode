@@ -1,0 +1,418 @@
+package app
+
+import (
+	"strings"
+
+	"github.com/egoist/mygo/ui/editor"
+	"github.com/egoist/mygo/ui/richtext"
+	"gode/internal/vcs"
+)
+
+// EditorDemo 用逗号分隔的「动作:参数」直达编辑器演示状态。
+func (a *App) EditorDemo(spec string) {
+	for _, act := range strings.Split(spec, ",") {
+		name, arg, _ := strings.Cut(act, ":")
+		if name == "wsdiag" {
+			a.screen = ScreenWork
+			a.ide.bottomOpen, a.ide.bottomTab = true, "problems"
+			a.ide.probScope = "ws"
+			if arg == "" {
+				arg = "scan"
+			}
+			a.wsDiagDemo = arg
+			continue
+		}
+		tb := a.ide.cur()
+		pos := func(s string) editor.Pos {
+			var l, c int
+			parts := strings.Split(s, ":")
+			if len(parts) == 2 {
+				l, c = atoi(parts[0]), atoi(parts[1])
+			}
+			return editor.Pos{Line: max(l-1, 0), Col: max(c-1, 0)}
+		}
+		switch name {
+		case "wallpaper":
+			a.demoWallpaper(arg)
+			continue
+		case "winmenu":
+			a.demoWindowTitleMenu(arg)
+			continue
+		case "home":
+			if arg == "migration-error" && a.runDemo {
+				a.NoticeDataMigrationFailure("")
+			}
+			continue
+		case "motion":
+			a.openSettings("motion")
+			a.openMotionCatalog()
+			continue
+		case "closeall": // 关掉全部标签(看工作区起始页)
+			for len(a.ide.tabs) > 0 {
+				a.ide.closeTab(a.ide.tabs[0].id)
+			}
+			continue
+		case "panelmax":
+			a.togglePanelMax()
+			continue
+		}
+		if name == "graph" {
+			a.openGraph()
+			if arg != "" {
+				a.graphTab.sel = arg
+				a.scmCommitFiles(arg)
+			}
+			continue
+		}
+		switch name {
+		case "search": // search:查询:打开搜索并填入查询
+			a.OpenSearch()
+			a.SetSearch(arg, "", false)
+			a.runSearch(true)
+			continue
+		case "scope": // scope:<行号>|hover:编辑器所在范围;否则多根搜索限定文件夹
+			if arg == "hover" {
+				a.dbgScopeHover()
+				continue
+			}
+			if n, ok := parseScopeLineArg(arg); ok {
+				a.dbgScopeLine(n)
+				continue
+			}
+			a.setSearchScope(arg)
+			a.runSearch(true)
+			continue
+		case "expand": // expand:<树路径>[;<树路径>…] 展开文件树里的文件夹并切到文件导航
+			for _, q := range strings.Split(arg, ";") {
+				a.ide.open[q] = true
+			}
+			a.nav, a.sideOpen = "files", true
+			continue
+		case "newfile", "newdir": // newfile:<文件夹>:<已输入的名字> 文件树行内新建(根用空)
+			dir, buf, _ := strings.Cut(arg, ":")
+			a.screen = ScreenWork
+			a.beginNew(dir, name == "newdir")
+			a.fo.buf = buf
+			continue
+		case "renamef": // renamef:<树路径>:<已输入的名字> 文件树行内重命名
+			p, buf, _ := strings.Cut(arg, ":")
+			a.screen = ScreenWork
+			a.beginRenameFile(p)
+			if buf != "" {
+				a.fo.buf = buf
+			}
+			continue
+		case "discardask": // discardask:<路径> 放弃更改确认(路径留空 = 全部更改)
+			a.dbgSCM()
+			_, wk := a.sc.split()
+			if arg != "" {
+				var one []vcs.Change
+				for _, c := range wk {
+					if c.Path == arg {
+						one = append(one, c)
+					}
+				}
+				wk = one
+			}
+			a.scmDiscardAsk(wk)
+			continue
+		case "cmpfiles": // cmpfiles:<提交> 「与工作区比较」的文件选择
+			a.dbgSCM()
+			for _, cm := range a.sc.log {
+				if cm.Hash == arg {
+					a.scmCompareWork(cm)
+				}
+			}
+			continue
+		case "resetask": // resetask:<第几个提交,0 起> 回退到这里的确认
+			a.dbgSCM()
+			if i := atoi(arg); i < len(a.sc.log) {
+				n, _ := a.resetInfo(a.sc.log[i])
+				a.askReset(a.sc.log[i], n)
+			}
+			continue
+		case "foerr": // 提交当前行内输入(用来到达「已存在同名」的错误态)
+			a.commitFileOp()
+			continue
+		case "delask": // delask:<树路径> 弹出「移到废纸篓」确认框
+			a.screen = ScreenWork
+			a.askDelete(arg, strings.HasSuffix(arg, "/") || len(a.ide.listing(arg)) > 0)
+			continue
+		case "scm": // 打开源代码管理
+			a.OpenSCM()
+			continue
+		case "syncall": // 工作区:全部同步(演示:web-dashboard 第一次失败留「重试」,docs-site 有冲突被跳过)
+			a.syncAllRepos(false)
+			continue
+		case "repobusy": // repobusy:N:第 N 个仓库行显示转圈
+			if i := atoi(arg); a.multiRoot() && i < len(a.repos) {
+				a.repos[i].busy = "同步"
+			}
+			continue
+		case "pop": // 直接打开弹层,如 layout、upd 或 notice
+			a.popup = arg
+			if arg == "notice" || arg == "notice-empty" {
+				a.noticeInit()
+				a.popup = "notice"
+				if arg == "notice-empty" && a.runDemo {
+					a.clearNotices()
+				} else if len(a.nt.items) == 0 {
+					a.noticeWarn("未安装 rust-analyzer", "语言智能暂不可用。", nil)
+				}
+			}
+			continue
+		case "upd":
+			a.SeedUpdateDemo(arg, 42)
+			continue
+		case "wizard": // wizard / wizard:1(前进到第 2 个)/ wizard:done(全部处理完):多仓库逐个提交向导
+			a.startCommitWizard()
+			if a.cw != nil {
+				switch arg {
+				case "1":
+					a.wizardNext("ok")
+				case "done":
+					for a.cw != nil && a.cw.finished.IsZero() {
+						a.wizardNext("ok")
+					}
+				}
+			}
+			continue
+		case "wizfail": // 演示:首个仓库提交失败(pre-commit)
+			a.ActivateWorkspace("ws-fullstack")
+			a.dbgSCM()
+			if len(a.repos) > 0 {
+				if mem, ok := a.repos[0].repo.(*vcs.Mem); ok {
+					mem.SetFail("Commit", "pre-commit 钩子未通过", true)
+				}
+			}
+			a.startCommitWizard()
+			continue
+		case "expandall": // 多仓「全部展开」SCM 模式
+			a.prefs.Set(pScmExpandAll, true)
+			a.OpenSCM()
+			continue
+		}
+		if a.gitDebug(name, arg) {
+			continue
+		}
+		if name == "conflict" {
+			a.demoConflict()
+			continue
+		}
+		if name == "diff" || name == "staged" {
+			k := map[string]string{"diff": dkWork, "staged": dkStaged}[name]
+			a.openDiffKind(k, arg, true)
+			continue
+		}
+		if name == "timeline" {
+			a.ide.sections["时间线"], a.ide.sections["大纲"] = true, true
+			a.nav, a.sideOpen = "files", true
+			continue
+		}
+		if name == "open" {
+			a.ide.openFile(arg, true)
+			continue
+		}
+		if name == "pintab" { // pintab:路径1;路径2 固定多个标签(需先 open:)
+			for _, p := range strings.Split(arg, ";") {
+				p = strings.TrimSpace(p)
+				if p == "" {
+					continue
+				}
+				if t := a.ide.tabByPath(p); t != nil {
+					a.setTabPinned(t, true)
+				}
+			}
+			continue
+		}
+		if name == "openeditors" { // openeditors:展开「打开的编辑器」分区
+			a.screen = ScreenWork
+			a.nav, a.sideOpen = "files", true
+			a.ide.sections["打开的编辑器"] = true
+			continue
+		}
+		if name == "goto" {
+			a.screen = ScreenWork
+			if p, line, col, ok := parsePathLine(arg); ok {
+				if p == "" {
+					a.gotoLineInCurrent(line, col)
+				} else {
+					a.openFileAtLine(p, line, col)
+				}
+			}
+			continue
+		}
+		if name == "gotoline" {
+			a.screen = ScreenWork
+			a.openGotoLine()
+			if arg != "" {
+				a.ide.gotoLn.text = arg
+			}
+			continue
+		}
+		if name == "treefilter" { // treefilter[:关键字]:展开文件树过滤条并填入关键字
+			a.screen = ScreenWork
+			a.ide.fltOpen, a.ide.flt = true, arg
+			continue
+		}
+		if name == "multicursor" {
+			a.screen = ScreenWork
+			a.dbgMultiCursor(tb)
+			continue
+		}
+		if name == "blockcomment" {
+			a.screen = ScreenWork
+			a.toggleBlockComment()
+			continue
+		}
+		if name == "extmod" {
+			a.dbgExtmod(arg)
+			continue
+		}
+		if name == "crumb" {
+			a.dbgCrumb(arg)
+			continue
+		}
+		if name == "termrename" {
+			a.screen = ScreenWork
+			a.ide.bottomOpen, a.ide.bottomTab = true, "term"
+			if a.proj != "" && len(a.ide.tps) == 0 {
+				a.newTerm()
+			}
+			a.beginTermRename(a.ide.tpSel)
+			continue
+		}
+		if name == "termtabs" {
+			a.screen = ScreenWork
+			n := 3
+			if arg != "" {
+				n = atoi(arg)
+			}
+			a.ensureTermTabsDemo(n)
+			continue
+		}
+		if name == "termstate" {
+			switch arg {
+			case "error", "loading", "grid":
+				a.screen = ScreenWork
+				a.ide.bottomOpen, a.ide.bottomTab = true, "term"
+				a.ide.tpc().preview = arg
+			}
+			continue
+		}
+		switch name {
+		case "md": // md:src / md:wysiwyg:当前 Markdown 标签的视图
+			if tb != nil && tb.buf != nil {
+				a.setMdMode(tb, arg == "src")
+			}
+			continue
+		case "wrap": // 切换自动换行
+			a.toggleWrap()
+			continue
+		case "format": // 格式化当前文档
+			a.formatDoc()
+			continue
+		case "mdedit": // mdedit:在所见即所得里把整篇换成给定 Markdown(用 \n 表示换行),演示「改过」状态
+			if tb != nil && tb.buf != nil && isMarkdownFile(tb.path) {
+				md := a.mdEnsure(tb)
+				if md.doc != nil {
+					md.doc.SetText(richtext.ParseMarkdown(strings.ReplaceAll(arg, `\n`, "\n")))
+					a.mdWrite(tb, md)
+				}
+			}
+			continue
+		case "mdkeep": // mdkeep:载入含段内换行 / 语言标注 / * 列表的样例并留在预览
+			if tb != nil && tb.buf != nil && isMarkdownFile(tb.path) {
+				sample := "# 快速开始\n\n第一段:设计稿先行。\n\n第二段:先改这一\n段。\n\n第三段:段内硬换行\n仍在本段。\n\n```rust\nfn main() {}\n```\n\n- 用 * 列表\n"
+				tb.buf.Set(sample)
+				tb.mdMode = mdWysiwyg
+				tb.md = nil
+				a.mdEnsure(tb)
+			}
+			continue
+		}
+		if tb == nil || tb.st == nil {
+			continue
+		}
+		switch name {
+		case "cursor":
+			tb.st.GoTo(pos(arg))
+		case "select":
+			from, to, _ := strings.Cut(arg, "-")
+			a0, b0 := pos(from), pos(to)
+			tb.st.Select(tb.buf.Offset(a0), tb.buf.Offset(b0))
+		case "find":
+			tb.st.Find(arg)
+		case "scroll":
+			tb.st.SetScrollY(tb.st.LineTop(max(atoi(arg)-1, 0)))
+		case "peek":
+			a.openPeek()
+		case "rename":
+			a.openRename()
+		case "acts":
+			a.openActs()
+		case "refs":
+			switch arg {
+			case "demo":
+				st := a.refsBeginSearch("normalize")
+				a.refsFinishLocal(st, a.refsDemoItems("normalize"))
+			case "empty":
+				st := a.refsBeginSearch("NoSuchSymbol")
+				a.refsFinishLocal(st, nil)
+			case "fold":
+				a.showRefs("normalize")
+				a.refsCollapseAll()
+			case "loading":
+				st := a.refsBeginSearch("Count")
+				st.loading = true
+			case "err":
+				st := a.refsBeginSearch("Count")
+				st.err = "语言服务器未响应(演示错误态)"
+				st.loading = false
+			default:
+				if strings.HasPrefix(arg, "sel:") {
+					a.showRefs("normalize")
+					if r := a.ide.refs; r != nil {
+						n := atoi(strings.TrimPrefix(arg, "sel:"))
+						r.rebuildRows()
+						for i, row := range r.rows {
+							if row.kind == refRowHit && row.ix == n {
+								r.list.Selected = &i
+								k := refItemKey(r.items[n], r.word)
+								r.selKey = k
+								break
+							}
+						}
+					}
+				} else if arg != "" {
+					a.showRefs(arg)
+				} else {
+					a.showRefs(a.cursorWord())
+				}
+			}
+		case "def":
+			a.goDef()
+		case "hover":
+			a.hoverAt(tb, editor.HoverRequest{Offset: tb.buf.Offset(pos(arg))})
+		}
+	}
+}
+
+func atoi(s string) int {
+	n := 0
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			break
+		}
+		n = n*10 + int(r-'0')
+	}
+	return n
+}
+
+// dbgSCM 调试:打开源代码管理并立刻读完仓库状态(截图要在第一帧就有数据)。
+func (a *App) dbgSCM() {
+	a.OpenSCM()
+	if !a.sc.loaded {
+		a.scmRefresh()
+	}
+}

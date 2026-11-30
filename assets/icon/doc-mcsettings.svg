@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs>
+  <linearGradient id="dp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#eeece6"/></linearGradient>
+  <linearGradient id="dt" x1="250" y1="250" x2="774" y2="774" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#FF8A3D"/><stop offset="1" stop-color="#EE4A00"/></linearGradient>
+</defs>
+<path d="M252 80H664L812 228V904Q812 944 772 944H252Q212 944 212 904V120Q212 80 252 80Z" fill="url(#dp)" stroke="rgba(0,0,0,.14)" stroke-width="3"/>
+<path d="M664 80V188Q664 228 704 228H812Z" fill="#dedbd2" stroke="rgba(0,0,0,.14)" stroke-width="3"/>
+<g transform="translate(512 500) scale(.5) translate(-512 -512)"><path d="M372 368 520 512 372 656" fill="none" stroke="url(#dt)" stroke-width="112" stroke-linecap="round" stroke-linejoin="round"/><rect x="566" y="600" width="150" height="112" rx="56" fill="#26251E"/></g>
+<rect x="282" y="770" width="460" height="104" rx="52" fill="url(#dt)"/>
+<text x="512" y="842" text-anchor="middle" font-family="-apple-system,SF Pro Text,sans-serif" font-weight="700" font-size="62" fill="#fff">CONF</text>
+</svg>

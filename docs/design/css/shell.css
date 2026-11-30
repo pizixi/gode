@@ -1,0 +1,110 @@
+/* gode 设计稿 · 工作台外壳:标题栏 / 图标轨 / 导航栏 / 编辑区 / 状态栏
+   @author ixxxxoooo */
+
+.win { display: flex; flex-direction: column; height: 100%; background: var(--bg-chrome); position: relative; }
+
+/* 标题栏 */
+.tbar { height: var(--h-bar); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; padding: 0 10px; flex: none; }
+.tbar .l, .tbar .r { display: flex; align-items: center; gap: 4px; min-width: 0; } .tbar .r { justify-content: flex-end; } .tbar .c { display: flex; align-items: center; gap: 8px; }
+.lights { display: flex; gap: 7px; padding: 0 6px 0 2px; flex: none; }
+.lights i { width: 11.5px; height: 11.5px; border-radius: 50%; background: #FF5F57; } .lights i:nth-child(2) { background: #FEBC2E; } .lights i:nth-child(3) { background: #28C840; }
+.crumb { display: flex; align-items: center; gap: 5px; color: var(--tx-3); min-width: 0; padding-left: 4px; } .crumb b { color: var(--tx-1); font-weight: var(--fw-medium); }
+.cmdk { width: 250px; height: 24px; border-radius: var(--r-md); background: var(--fill-1); color: var(--tx-3); display: flex; align-items: center; gap: 6px; padding: 0 6px 0 8px; font-size: var(--fs-ctl); transition: background var(--dur-fast), box-shadow var(--dur-fast); }
+.cmdk:hover { background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--bd-2); }
+.winbar-scroll { overflow-x: auto; }
+.winbar-spec { display: flex; align-items: center; gap: 4px; width: 1280px; height: var(--h-bar); padding-left: 8px; background: var(--bg-chrome); box-shadow: inset 0 -1px var(--bd-2); }
+.winbar-spec.compact { width: 480px; }
+.winbar-spec > *, .win-menu-labels > * { flex-shrink: 0; }
+.win-menu-labels, .win-caption { display: flex; align-items: center; }
+.win-menu-labels button { height: 24px; padding: 0 6px; border-radius: var(--r-sm); color: var(--tx-2); font-size: var(--fs-ctl); }
+.win-menu-labels button:hover, .win-caption button:hover { background: var(--fill-1); }
+.winbar-spec .win-drag { display: flex; align-items: center; flex: 1; min-width: 0; height: 100%; overflow: hidden; }
+.win-caption { margin-left: 2px; }
+.win-caption button { display: grid; place-items: center; width: 46px; height: var(--h-bar); }
+.win-caption button:last-child:hover { background: #c42b1c; color: #fff; }
+.winbar-menu { width: 180px; margin-left: 36px; }
+
+/* 主体 */
+.body { flex: 1; display: flex; min-height: 0; padding: 0 var(--gap-pane) 0; }
+.stage { flex: 1; min-width: 0; display: flex; }
+.pane { background: var(--bg); min-width: 0; display: flex; flex-direction: column; overflow: hidden; box-shadow: -1px 0 var(--bd-2); position: relative; transition: width var(--dur-morph) var(--ease-morph), opacity var(--dur-slow) var(--ease-io), margin var(--dur-morph) var(--ease-morph), background var(--dur-slow); }
+
+.ws { flex: 1 1 0; background: var(--bg); }
+
+/* 图标轨(方案 C) */
+.rail { display: none; width: var(--w-rail); flex: none; flex-direction: column; align-items: center; gap: 2px; padding: 4px 0 8px; box-shadow: inset -1px 0 var(--bd-1); }
+.ri { width: 32px; height: 30px; border-radius: var(--r-md); display: grid; place-items: center; color: var(--tx-3); position: relative; transition: background var(--dur-fast), color var(--dur-fast); }
+.ri::before { content: ""; position: absolute; left: -6px; top: 7px; bottom: 7px; width: 2px; border-radius: 2px; background: var(--ac); transform: scaleY(0); transition: transform var(--dur-base) var(--ease-spring); }
+.ri:hover { color: var(--tx-1); background: var(--fill-1); } .ri.on { color: var(--tx-1); background: var(--fill-2); } .ri.on::before { transform: scaleY(1); }
+.ri .cnt { position: absolute; right: -1px; top: 0; min-width: 13px; height: 13px; font-size: 9px; }
+
+/* 导航栏(文件 / 搜索 / 源代码管理共用一个容器) */
+.side { width: var(--w-side); flex: none; overflow: hidden; transition: width var(--dur-slow) var(--ease-io), opacity var(--dur-fast); }
+.win[data-side="off"] .side { width: 0; opacity: 0; }
+.side-in { width: var(--w-side); height: 100%; display: flex; flex-direction: column; }
+.side-top { display: flex; align-items: center; gap: 4px; padding: 2px 8px 6px; flex: none; }
+.side-title { display: none; font-weight: var(--fw-medium); padding-left: 6px; }
+.side-body { flex: 1; min-height: 0; padding: 0 6px; overflow: hidden; }
+.side-foot { display: flex; align-items: center; gap: 2px; padding: 6px 8px; flex: none; }
+/* 项目行配色层次:当前项目 = 强调色图标 + 正文色名字;其余 = 灰图标 + 次级色名字(悬停变正文色);「非仓库」是微型灰字,不用实心胶囊 */
+.proj { font-weight: var(--fw-medium); color: var(--tx-2); gap: 5px; } .proj:hover, .proj.open { color: var(--tx-1); } .proj.open > svg:first-child { color: var(--ac); }
+.proj { height: calc(var(--h-row) + 6px); margin-top: 2px; }
+.proj .nonrepo { font-size: var(--fs-micro); font-weight: 400; color: var(--tx-4); flex: none; }
+/* 项目 / 工作区行不再有行首展开箭头:图标本身表达展开(folder ⇄ folderOpen,layers ⇄ layersOpen),图标 16px */
+/* 状态栏 */
+.sbar { height: var(--h-status); display: flex; align-items: center; gap: 6px; padding: 0 8px; font-size: var(--fs-ctl); color: var(--tx-3); flex: none; box-shadow: inset 0 1px var(--bd-2); }
+.sbar .it { display: flex; align-items: center; gap: 4px; white-space: nowrap; height: 18px; padding: 0 5px; border-radius: var(--r-xs); transition: background var(--dur-fast), color var(--dur-fast); }
+.sbar .it:hover { background: var(--fill-1); color: var(--tx-1); }
+.sbar .ide-items { display: flex; gap: 6px; }
+
+/* ───────── 方案 A · 墨线:同一平面,细线分隔 ───────── */
+[data-scheme="a"] .tbar { box-shadow: inset 0 -1px var(--bd-2); }
+[data-scheme="a"] .side .row.on::before { content: ""; position: absolute; left: 0; top: 5px; bottom: 5px; width: 2px; border-radius: 2px; background: var(--ac); }
+
+/* ───────── 方案 B · 浮岛:面板是浮在底色上的圆角岛 ───────── */
+[data-scheme="b"] .win { background: radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--ac) 9%, var(--bg-chrome)), var(--bg-chrome) 55%); }
+[data-scheme="b"] .body { padding-bottom: 0; }
+[data-scheme="b"] .pane { border-radius: var(--r-lg); box-shadow: var(--sh-1); }
+[data-scheme="b"] .sbar { box-shadow: none; height: 24px; }
+[data-scheme="b"] .side .row.on { background: var(--bg-raised); box-shadow: var(--sh-1); }
+[data-scheme="b"] .cmdk { border-radius: var(--r-full); background: color-mix(in srgb, var(--bg-raised) 70%, transparent); box-shadow: var(--sh-1); }
+
+/* ───────── 方案 C · 轨道:图标轨常驻,导航栏只放内容 ───────── */
+[data-scheme="c"] .rail { display: flex; }
+[data-scheme="c"] .tbar { box-shadow: inset 0 -1px var(--bd-2); }
+[data-scheme="c"] .side .navseg, [data-scheme="c"] .side-foot { display: none; }
+[data-scheme="c"] .side-title { display: block; }
+[data-scheme="c"] .side-top { height: var(--h-tab); padding: 0 6px 0 8px; }
+[data-scheme="c"] .side .row.on { background: var(--ac-soft); color: var(--ac-tx); }
+[data-scheme="c"] { --w-side: 212px; }
+
+/* 页面:设置 */
+.set { flex: 1; min-height: 0; display: flex; background: var(--bg); box-shadow: inset 0 1px var(--bd-2); }
+.set-nav { width: 196px; flex: none; padding: 10px 8px; background: var(--bg-chrome); box-shadow: inset -1px 0 var(--bd-2); }
+.set-main { flex: 1; min-width: 0; overflow: hidden; padding: 18px 0; }
+.set-col { width: 620px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+.set-row { display: flex; align-items: center; gap: 12px; min-height: 38px; padding: 6px 12px; }
+.set-row + .set-row { box-shadow: inset 0 1px var(--bd-1); }
+.set-row .d { color: var(--tx-3); font-size: var(--fs-cap); line-height: 1.4; }
+.th-card { width: 92px; border-radius: var(--r-md); padding: 4px; cursor: pointer; transition: box-shadow var(--dur-fast), transform var(--dur-instant); }
+.th-card:hover { box-shadow: inset 0 0 0 1px var(--bd-3); } .th-card.on { box-shadow: inset 0 0 0 1.5px var(--ac); } .th-card:active { transform: scale(.97); }
+.th-prev { height: 50px; border-radius: calc(var(--r-md) - 2px); background: var(--c-base); display: flex; overflow: hidden; box-shadow: inset 0 0 0 1px var(--bd-1); }
+.th-prev i { display: block; } .th-prev .s { width: 28%; } .th-prev .m { flex: 1; background: var(--c-surface); padding: 7px 6px; display: flex; flex-direction: column; gap: 4px; }
+.th-prev .m i { height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--c-ink) 22%, transparent); } .th-prev .m i:first-child { width: 60%; background: var(--c-accent); }
+
+/* 页面:命令面板 */
+.palette { position: absolute; left: 50%; top: 96px; translate: -50% 0; width: 620px; background: var(--bg-raised); border-radius: var(--r-xl); box-shadow: var(--sh-3); overflow: hidden; display: flex; flex-direction: column; }
+.pal-in { height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 14px; font-size: var(--fs-title); box-shadow: inset 0 -1px var(--bd-1); }
+.pal-body { display: flex; min-height: 0; } .pal-list { flex: 1; padding: 4px; min-width: 0; } .pal-prev { width: 230px; padding: 10px 12px; background: var(--bg-sunken); box-shadow: inset 1px 0 var(--bd-1); }
+.pal-foot { height: 28px; display: flex; align-items: center; gap: 12px; padding: 0 12px; color: var(--tx-3); font-size: var(--fs-cap); box-shadow: inset 0 1px var(--bd-1); }
+
+/* 页面:欢迎 */
+.welcome { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding-bottom: 48px; gap: 16px; }
+.starter { width: 150px; padding: 9px 10px; border-radius: var(--r-md); background: var(--bg-raised); box-shadow: var(--sh-1); display: flex; flex-direction: column; gap: 3px; transition: transform var(--dur-base) var(--ease-out), box-shadow var(--dur-base); cursor: default; }
+.starter:hover { transform: translateY(-2px); box-shadow: var(--sh-2); }
+
+/* 只在某个方案 / 模式下出现的部件 */
+.only-c { display: none; } [data-scheme="c"] .only-c { display: inline-flex; }
+.navseg .seg { display: grid; }
+/* 源代码管理有未提交改动:图标右上角 7px 强调色圆点(带 1.5px 底色描边);有合并冲突改用 --err;悬停提示写「N 项改动」 */
+.nav-dot { position: absolute; top: 2px; left: calc(50% + 3px); width: 7px; height: 7px; border-radius: 50%; background: var(--ac); box-shadow: 0 0 0 1.5px var(--fill-2); pointer-events: none; }

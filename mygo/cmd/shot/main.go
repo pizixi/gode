@@ -1,0 +1,102 @@
+package main
+
+import (
+	"flag"
+	"image/png"
+	"os"
+	"strings"
+	"time"
+
+	_ "github.com/egoist/mygo/locales/zh-Hans"
+	"github.com/egoist/mygo/ui"
+	"gode/internal/app"
+	"gode/internal/demo"
+	"gode/internal/diag"
+	"gode/internal/kit"
+	"gode/internal/theme"
+)
+
+func main() {
+	if err := render(); err != nil {
+		diag.L("shot").Error("渲染失败", "err", err)
+		_, _ = os.Stderr.WriteString("无法生成截图：" + err.Error() + "\n")
+		os.Exit(1)
+	}
+}
+
+func render() error {
+	palette := flag.String("theme", "paper", "主题 ID")
+	scheme := flag.String("scheme", "a", "布局方案 a / b / c")
+	screen := flag.String("screen", "work", "work 或 settings")
+	tab := flag.String("tab", "appearance", "设置分类")
+	searchSettings := flag.String("squery", "", "设置搜索")
+	editorAction := flag.String("ed", "", "编辑器动作，与 GODE_ED 一致")
+	search := flag.String("search", "", "搜索[|替换文本]")
+	scm := flag.String("scm", "", "提交说明[|展开的提交]")
+	quick := flag.String("quick", "", "快速选择器: branch 或 symbols，可带 :查询")
+	command := flag.String("palette", "", "命令面板查询，_ 表示空查询")
+	workspace := flag.Bool("ws", false, "使用演示的多根工作区")
+	repository := flag.Int("repo", -1, "多根时指定活动仓库序号")
+	stress := flag.Bool("stress", false, "使用演示的边界数据")
+	noMotion := flag.Bool("nomotion", false, "关闭动效")
+	width := flag.Int("w", 1280, "窗口宽度")
+	height := flag.Int("h", 800, "窗口高度")
+	scale := flag.Float64("scale", 2, "像素倍率")
+	output := flag.String("o", "gode-shot.png", "输出 PNG 文件")
+	flag.Parse()
+	demo.SetStress(*stress)
+	workbench := app.New(app.Options{Palette: *palette, Scheme: *scheme, Screen: app.Screen(*screen), FakeLights: true, Demo: true})
+	workbench.SeedDemoExtras()
+	if *noMotion {
+		kit.SetMotion(false)
+	}
+	if *workspace {
+		workbench.ActivateWorkspace("ws-fullstack")
+		if *repository >= 0 {
+			workbench.SetActiveRepoIndex(*repository)
+		}
+	}
+	if *screen == "settings" {
+		workbench.SetSettings(*tab, *searchSettings)
+	}
+	if *search != "" {
+		query, replacement, replacing := strings.Cut(*search, "|")
+		workbench.OpenSearch()
+		workbench.SetSearch(query, replacement, replacing)
+	}
+	if *scm != "" {
+		message, expanded, _ := strings.Cut(*scm, "|")
+		workbench.OpenSCM()
+		workbench.SetSCM(message, expanded)
+	}
+	tester := ui.NewTester(workbench.View, *width, *height)
+	tester.SetLocale("zh-Hans")
+	tester.SetScale(float32(*scale))
+	tester.SetDark(theme.Find(*palette).Dark)
+	tester.Frame()
+	if *editorAction != "" {
+		workbench.EditorDemo(*editorAction)
+	}
+	if *quick != "" {
+		kind, query, _ := strings.Cut(*quick, ":")
+		workbench.OpenQuick(kind, query)
+	}
+	if *command != "" {
+		query := *command
+		if query == "_" {
+			query = ""
+		}
+		workbench.OpenPalette(query)
+	}
+	tester.Advance(800 * time.Millisecond)
+	outputFile, err := os.Create(*output)
+	if err != nil {
+		return err
+	}
+	encodeErr := png.Encode(outputFile, tester.Image())
+	closeErr := outputFile.Close()
+	if encodeErr != nil {
+		return encodeErr
+	}
+	return closeErr
+}

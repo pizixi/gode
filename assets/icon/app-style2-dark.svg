@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs>
+  <linearGradient id="s2darkb" x1="0" y1="100" x2="0" y2="924" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#2C2B27" stop-opacity="1"/>
+    <stop offset="1" stop-color="#151411" stop-opacity="1"/></linearGradient>
+  <linearGradient id="s2darkt" x1="250" y1="250" x2="774" y2="774" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#FF9A5C"/><stop offset="1" stop-color="#FF5A0F"/></linearGradient>
+  <linearGradient id="s2darkr" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#fff" stop-opacity="0.16"/><stop offset="0.5" stop-color="#fff" stop-opacity="0"/></linearGradient>
+  <filter id="s2darksh" x="-20%" y="-20%" width="140%" height="140%">
+    <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#000" flood-opacity="0.5"/></filter>
+</defs>
+<rect x="100" y="100" width="824" height="824" rx="186" fill="url(#s2darkb)" filter="url(#s2darksh)"/>
+<rect x="102" y="102" width="820" height="820" rx="184" fill="none" stroke="url(#s2darkr)" stroke-width="4"/>
+  <g fill="url(#s2darkt)"><rect x="152.0" y="152.0" width="216" height="216" rx="56"/><rect x="152.0" y="656.0" width="216" height="216" rx="56"/><rect x="404.0" y="404.0" width="216" height="216" rx="56"/><rect x="656.0" y="152.0" width="216" height="216" rx="56"/><rect x="656.0" y="656.0" width="216" height="216" rx="56"/></g><g fill="#EDEAE2"><rect x="152.0" y="404.0" width="216" height="216" rx="56"/><rect x="404.0" y="152.0" width="216" height="216" rx="56"/><rect x="404.0" y="656.0" width="216" height="216" rx="56"/><rect x="656.0" y="404.0" width="216" height="216" rx="56"/></g>
+</svg>

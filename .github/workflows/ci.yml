@@ -1,0 +1,59 @@
+# 最小 CI:保证 HEAD「格式对、能编译、vet 过」,并跑除 internal/app 外各包的单元测试(约 7 秒)。
+# internal/app 的界面测试多且重,仍按项目工作流在阶段三集中跑(连同 computer use 实测);
+# 双平台打包与发布由独立的 release.yml 处理。
+name: CI
+
+on:
+  push:
+    branches: [main, feat/mygo]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    # macOS 原生界面与系统集成依赖 AppKit 等平台框架。
+    runs-on: macos-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: mygo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: mygo/go.mod
+          cache-dependency-path: mygo/go.sum
+      - name: gofmt
+        run: |
+          out="$(gofmt -l .)"
+          if [ -n "$out" ]; then
+            echo "以下文件未格式化(请在本地运行 gofmt -w):"
+            echo "$out"
+            exit 1
+          fi
+      - name: build
+        run: go build ./...
+      - name: vet
+        run: go vet ./...
+      - name: test(除 internal/app)
+        run: go test -count=1 $(go list ./... | grep -v -E '/internal/app$|/cmd/')
+
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      CGO_ENABLED: "0"
+    defaults:
+      run:
+        working-directory: mygo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: mygo/go.mod
+          cache-dependency-path: mygo/go.sum
+      - name: build
+        run: go build ./...

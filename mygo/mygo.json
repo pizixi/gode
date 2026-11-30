@@ -1,0 +1,11 @@
+{
+  "name": "gode",
+  "identifier": "dev.gode.app",
+  "version": "0.3.18",
+  "icon": "internal/app/brandassets/app-style2-dark.png",
+  "resources": ["../LICENSE"],
+  "macos": {
+    "icon": "../assets/icon/app-style0.icns"
+  },
+  "out": "build"
+}

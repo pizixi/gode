@@ -1,0 +1,162 @@
+(() => {
+  const { ic, ib, esc, THEMES, SCHEMES } = U;
+  const PAGES = [
+    ['工作台', [['work', 'code', '编辑器'], ['empty', 'folder', '编辑器空态'], ['search', 'search', '搜索与替换'], ['scm', 'branch', '源代码管理'], ['diff', 'diff', '差异'], ['merge', 'swap', '合并冲突'], ['terminal', 'terminal', '终端'], ['problems', 'alert', '问题面板']]],
+    ['设置', [['appearance', 'palette', '外观 · 壁纸与窗口']]],
+    ['规范', [['title-menus', 'layout', '顶栏菜单与弹层'], ['brand', 'palette', '应用图标']]],
+  ];
+  const pages = PAGES.flatMap(([, items]) => items);
+  const params = new URLSearchParams(location.hash.slice(1));
+  const previewPlatforms = [['mac', 'macOS'], ['win', 'Windows 11 22H2+'], ['legacy', '旧版 Windows'], ['opaque', '系统降低透明度']];
+  const state = { page: params.get('page') || 'work', nav: 'files', panel: true, side: true, theme: params.get('theme') || 'paper', scheme: params.get('scheme') || 'a', wallpaper: '', path: '', blur: 0, opacity: 100, frost: false, platform: params.get('platform') || 'mac', frostAtLaunch: false };
+  document.body.classList.toggle('bare', params.get('bare') === '1');
+  const navs = [['files', 'folder', '文件'], ['search', 'search', '搜索'], ['scm', 'branch', '源代码管理']];
+  const $ = (selector) => document.querySelector(selector);
+  const action = (id) => `data-action="${id}"`;
+  const buttons = () => navs.map(([id, icon, title]) => ib(icon, state.nav === id ? 'on' : '', title, action(id))).join('');
+  const toolbar = () => `<div class="ide-proto-toolbar">${ib('panelL', '', '切换侧栏', action('side'))}<strong>gode</strong><span class="t3 ell">router-demo</span><span class="grow"></span>${ib('search', '', '搜索', action('search'))}${ib('terminal', '', '切换底部面板', action('panel'))}${ib('gear', '', '设置', action('appearance'))}</div>`;
+  const empty = () => `<div class="ide-proto-empty"><strong>开始编辑</strong><p class="t3">打开文件或文件夹,开始在工作区中编辑。</p><button class="btn pri" ${action('work')}>打开文件夹…</button><button class="btn" ${action('work')}>打开文件…</button></div>`;
+  const work = (page) => `<div class="ide-proto-body">${state.scheme === 'c' ? `<aside class="ide-proto-rail">${buttons()}</aside>` : ''}${state.side ? `<aside class="ide-proto-side">${state.scheme !== 'c' ? `<div class="ide-proto-tools">${buttons()}</div>` : ''}<div class="side-title">${navs.find(([id]) => id === state.nav)[2]}</div><div class="side-body">${state.nav === 'scm' ? IDE.scm({ graph: true }) : state.nav === 'search' ? IDE.search({ rep: true }) : IDE.tree()}</div></aside>` : ''}<section class="ide-proto-main">${page === 'empty' ? empty() : page === 'merge' ? WS.conflict() : page === 'diff' ? IDE.diffView() : IDE.editor()}${state.panel || page === 'problems' ? IDE.bpanel(page === 'problems' ? 'problems' : 'term') : ''}</section></div>`;
+  const desc = (title, detail, control) => `<div class="set-row"><div class="grow"><div class="m">${title}</div><div class="d">${detail}</div></div>${control}</div>`;
+  const changed = () => state.path || state.blur || state.opacity !== 100 || state.frost;
+  const sample = '示例壁纸';
+  const wallpaperErrors = {
+    error: '无法加载壁纸。请重新选择或清除。',
+    'file-limit': '图片文件超过 192 MiB。请压缩图片后重新选择。',
+    'pixel-limit': '图片分辨率超出解码安全上限。请缩小图片后重新选择。',
+  };
+  const restartNeeded = () => state.platform === 'win' && state.frost !== state.frostAtLaunch;
+  const opacityDisabled = () => state.platform === 'opaque' || state.platform === 'win' && (state.frost || state.frostAtLaunch);
+  const frostHint = () => {
+    if (state.platform === 'opaque') return '系统要求降低透明度，已暂停窗口透明和系统磨砂。';
+    if (state.platform === 'legacy') return '此系统不支持原生磨砂；仍可使用壁纸模糊和整窗半透明。';
+    if (restartNeeded()) return 'Windows 的磨砂和整窗半透明不能同时使用。退出应用后重新打开，即可切换。';
+    if (state.frost && state.wallpaper) return '当前壁纸覆盖系统背景，清除壁纸后可看到磨砂。';
+    if (state.platform === 'win' && state.frostAtLaunch) return '磨砂窗口固定为 100% 不透明度；关闭磨砂并重新打开后可调整。';
+    return '';
+  };
+  const wallpaperState = params.get('wallpaper');
+  if (wallpaperState === 'sample') state.wallpaper = state.path = sample;
+  if (wallpaperState === 'loading') Object.assign(state, { path: '风景.jpg', loading: true });
+  if (Object.hasOwn(wallpaperErrors, wallpaperState)) Object.assign(state, { path: '风景.png', error: wallpaperState });
+  state.saving = params.get('save') === 'loading';
+  state.saveError = params.get('save') === 'error';
+  let loadID = 0;
+  const appearance = () => `<div class="ide-proto-settings"><div class="f ai jb g2"><h2>外观</h2><button class="btn" ${action('work')}>关闭</button></div><div class="set-grp"><div class="gt">壁纸与窗口</div><div class="card">
+    ${desc('窗口壁纸', '图片居中铺满窗口；支持 PNG、JPEG、WebP、GIF、BMP、TIFF。大图自动缩放，不修改原文件。', `<button class="btn" ${action('choose')}>选择图片…</button><button class="btn" ${action('sample')}>示例</button><button class="btn" ${action('clear')} ${state.path ? '' : 'disabled'}>清除</button><input id="wallpaper-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/tiff" hidden>`)}
+    <div class="ide-proto-load t3" role="status">${state.loading ? '正在加载壁纸…' : state.error ? `<span class="c-err">${wallpaperErrors[state.error]}</span>` : ''}</div>
+    ${desc('壁纸模糊', '只模糊图片,不模糊代码与界面文字。', `<input aria-label="壁纸模糊" data-pref="blur" type="range" min="0" max="24" step="2" value="${state.blur}" ${state.wallpaper ? '' : 'disabled'}><output>${state.blur} px</output>`)}
+    ${desc('窗口不透明度', '低于 100% 时可看见窗口后方，包括文字在内的整个窗口一起变透明。', `<input aria-label="窗口不透明度" data-pref="opacity" type="range" min="60" max="100" step="5" value="${state.opacity}" ${opacityDisabled() ? 'disabled' : ''}><output>${state.opacity}%</output>`)}
+    ${desc('系统背景模糊', '使用原生磨砂材质。Windows 仅支持 Windows 11 22H2 或更新版本。', `<input aria-label="系统背景模糊" data-pref="frost" type="checkbox" ${state.frost ? 'checked' : ''} ${state.platform === 'legacy' || state.platform === 'opaque' ? 'disabled' : ''}>`)}
+    ${desc('恢复默认', '清除壁纸,关闭模糊,将窗口恢复为完全不透明。', `<button class="btn" ${action('reset')} ${changed() ? '' : 'disabled'}>恢复默认</button>`)}
+    <div class="ide-proto-appearance-note t3" role="status">${state.path ? esc(state.path) : '未选择壁纸，使用窗口背景。'}${frostHint() ? `<br>${frostHint()}` : ''}${restartNeeded() ? ` <button class="btn" ${action('reopen')}>模拟重新打开</button>` : ''}${state.saving ? '<br>正在保存外观…' : ''}${state.saveError ? `<br><span class="c-err">外观未保存。请检查设置目录权限后重试。</span> <button class="btn" ${action('retry-save')}>重试保存</button>` : ''}</div>
+    </div></div><p class="t3">改动自动保存。壁纸仅记住本机路径，设置备份不包含该路径。取消选择保留原设置，文件失效时可重新选择。高对比度模式不显示壁纸。</p></div>`;
+  const brandSpec = () => {
+    const samples = (items, theme) => `<div class="spec f ai g4" style="flex-wrap:wrap">${items.map(([label, size, mode]) => `<div class="fc ai g2">${U.brand.app({ s: 'grid', m: mode, t: theme, z: size })}<span class="t3">${label}</span></div>`).join('')}</div>`;
+    return `<div class="ds"><h1>应用图标 · 棋盘</h1><p class="lede">3×3 方块居中铺开，占 824 单位底板宽度的约 87%。棋盘宽 720，每格 216、间隙 36、圆角 56；底板和外部透明区不变。</p>
+      <section class="sec"><h2>Windows · 棋盘深色</h2><p>资源管理器、快捷方式、安装程序、任务栏、系统托盘、设置和关于共用同一图标。</p>${samples([['16 px', 16, 'dark'], ['32 px', 32, 'dark'], ['48 px', 48, 'dark'], ['128 px', 128, 'dark']], 'paper')}</section>
+      <section class="sec"><h2>macOS · 棋盘外观</h2><p>选用棋盘时，各外观和配色采用相同几何。单色菜单栏模板保留原尺寸，为状态徽标留位。</p>${samples([['浅色', 96, 'light'], ['深色', 96, 'dark'], ['透明', 96, 'clear'], ['着色', 96, 'tint']], state.theme)}</section></div>`;
+  };
+  function paint() {
+    const preview = $('.ide-proto-window');
+    const wallpaper = $('.ide-proto-wallpaper');
+    preview.style.setProperty('--window-opacity', state.platform === 'opaque' || state.platform === 'win' && state.frostAtLaunch ? 1 : state.opacity / 100);
+    preview.classList.toggle('frost', !state.wallpaper && state.frost && (state.platform === 'mac' || state.platform === 'win' && state.frostAtLaunch));
+    preview.classList.toggle('has-wallpaper', !!state.wallpaper);
+    wallpaper.classList.toggle('sample', state.wallpaper === sample);
+    wallpaper.style.backgroundImage = state.wallpaper && state.wallpaper !== sample ? `url("${state.wallpaper}")` : '';
+    wallpaper.style.filter = `blur(${state.blur}px)`;
+  }
+  function render() {
+    document.body.dataset.theme = state.theme;
+    document.body.dataset.scheme = state.scheme;
+    $('#vbar').innerHTML = `<strong class="ttl">gode · 编辑器设计稿</strong><span class="grow"></span>${state.page === 'appearance' ? `<label>窗口预览 <select data-pick="platform">${previewPlatforms.map(([id, label]) => `<option value="${id}" ${id === state.platform ? 'selected' : ''}>${label}</option>`).join('')}</select></label>` : ''}<label>布局 <select data-pick="scheme">${SCHEMES.map(s => `<option value="${s.id}" ${s.id === state.scheme ? 'selected' : ''}>${s.name}</option>`).join('')}</select></label><label>主题 <select data-pick="theme">${THEMES.map(t => `<option value="${t.id}" ${t.id === state.theme ? 'selected' : ''}>${t.name}</option>`).join('')}</select></label>`;
+    $('#vlist').innerHTML = PAGES.map(([group, items]) => `<div class="grp-h">${group}</div>${items.map(([id, icon, title]) => `<button class="row ${id === state.page ? 'on' : ''}" data-page="${id}">${ic(icon, 's12')}<span>${title}</span></button>`).join('')}`).join('');
+    if (state.page === 'title-menus') {
+      $('#vmain').innerHTML = TITLE_MENUS.render(params, work('work')) + STATUS_BLOCK(state.page);
+      TITLE_MENUS.bind($('#vmain'));
+    } else if (state.page === 'brand') {
+      $('#vmain').innerHTML = brandSpec() + STATUS_BLOCK(state.page);
+    } else {
+      $('#vmain').innerHTML = `<div class="ide-proto-stage"><div class="ide-proto-window"><div class="ide-proto-wallpaper"></div><div class="ide-proto-content">${toolbar()}${state.page === 'appearance' ? appearance() : work(state.page)}<div class="ide-proto-status">${ic('branch', 's12')} main <span class="grow"></span>UTF-8 · LF</div></div></div></div>${STATUS_BLOCK(state.page)}`;
+      paint();
+    }
+    filterPages();
+  }
+  function show(page) {
+    state.page = pages.some(([id]) => id === page) ? page : 'work';
+    if (navs.some(([id]) => id === page)) state.nav = page;
+    render();
+  }
+  function clearWallpaper() {
+    loadID++;
+    if (state.wallpaper && state.wallpaper !== sample) URL.revokeObjectURL(state.wallpaper);
+    Object.assign(state, { wallpaper: '', path: '', error: '', loading: false });
+  }
+  document.addEventListener('click', event => {
+    const page = event.target.closest('[data-page]')?.dataset.page;
+    if (page) return show(page);
+    const id = event.target.closest('[data-action]')?.dataset.action;
+    switch (id) {
+      case 'choose': $('#wallpaper-file').click(); return;
+      case 'sample': clearWallpaper(); state.wallpaper = state.path = sample; break;
+      case 'clear': clearWallpaper(); break;
+      case 'reset': clearWallpaper(); Object.assign(state, { blur: 0, opacity: 100, frost: false }); break;
+      case 'reopen': state.frostAtLaunch = state.frost; break;
+      case 'retry-save': state.saveError = false; break;
+      case 'side': state.side = !state.side; break;
+      case 'panel': state.panel = !state.panel; break;
+      case 'files': state.nav = id; return show('work');
+      case 'search': case 'scm': state.side = true; return show(id);
+      case 'appearance': case 'work': return show(id);
+      default: return;
+    }
+    render();
+  });
+  document.addEventListener('input', event => {
+    const key = event.target.dataset.pref;
+    if (!key) return;
+    state[key] = key === 'frost' ? event.target.checked : Number(event.target.value);
+    if (key === 'frost') return render();
+    paint();
+    if (key !== 'frost') event.target.nextElementSibling.value = `${state[key]}${key === 'blur' ? ' px' : '%'}`;
+    $('[data-action="reset"]').disabled = !changed();
+  });
+  document.addEventListener('change', event => {
+    const pick = event.target.dataset.pick;
+    if (pick) { state[pick] = event.target.value; render(); return; }
+    const file = event.target.id === 'wallpaper-file' && event.target.files[0];
+    if (!file) return;
+    clearWallpaper();
+    state.path = file.name;
+    if (file.size > 192 * 1024 * 1024) {
+      state.error = 'file-limit';
+      render();
+      return;
+    }
+    const id = loadID;
+    const url = URL.createObjectURL(file);
+    const image = new Image();
+    state.loading = true;
+    render();
+    image.onload = () => {
+      if (loadID !== id) { URL.revokeObjectURL(url); return; }
+      if (Math.max(image.naturalWidth, image.naturalHeight) > 32768 || image.naturalWidth * image.naturalHeight > 64000000) {
+        state.error = 'pixel-limit';
+        URL.revokeObjectURL(url);
+      } else {
+        state.wallpaper = url;
+      }
+      state.loading = false;
+      render();
+    };
+    image.onerror = () => { URL.revokeObjectURL(url); if (loadID === id) { state.error = 'error'; state.loading = false; render(); } };
+    image.src = url;
+  });
+  const filter = document.createElement('input');
+  filter.placeholder = '搜索页面';
+  function filterPages() { for (const row of $('#vlist').querySelectorAll('button')) row.hidden = !row.textContent.includes(filter.value.trim()); }
+  filter.addEventListener('input', filterPages);
+  $('#vsearch').append(filter);
+  show(state.page);
+})();

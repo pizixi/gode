@@ -1,0 +1,58 @@
+package app
+
+import (
+	"testing"
+
+	"gode/internal/theme"
+)
+
+func TestSettingsContentWidth(t *testing.T) {
+	a := New(Options{})
+	a.winW = 1200
+	if w := a.settingsContentWidth(); w != 760 {
+		t.Fatalf("默认设置列宽 760,得 %v", w)
+	}
+	a.prefs.Set(pSetWidth, 0)
+	if w := a.settingsContentWidth(); w != 620 {
+		t.Fatalf("窄档 620,得 %v", w)
+	}
+	a.winW = 800
+	if w := a.settingsContentWidth(); w != 0 {
+		t.Fatalf("窄窗应 0(铺满),得 %v", w)
+	}
+}
+
+func TestFontPresetApply(t *testing.T) {
+	a := New(Options{})
+	a.applyFontPresetChoice(0)
+	if a.prefs.Int(pUIScale, theme.DefaultUIScale) != 90 || a.prefs.Int(pFontScale, 100) != 95 {
+		t.Fatalf("紧凑预设应 90/95")
+	}
+	a.applyFontPresetChoice(2)
+	if a.prefs.Int(pUIScale, theme.DefaultUIScale) != 110 || a.prefs.Int(pFontScale, 100) != 105 {
+		t.Fatalf("舒适预设应 110/105")
+	}
+	if theme.UIScale() < 1.09 {
+		t.Fatalf("uiScale 应随预设更新,得 %v", theme.UIScale())
+	}
+}
+
+// 预设行点「还原」要把界面大小与正文字号一起还原(此前只还原了预设键本身,界面仍停在放大状态)。
+func TestFontPresetResetRestoresScales(t *testing.T) {
+	a := New(Options{})
+	a.applyFontPresetChoice(2) // 舒适 110/105
+	row := setRow{key: pFontPreset, def: 1}
+	a.resetPref(row)
+	if got := a.prefs.Int(pUIScale, theme.DefaultUIScale); got != theme.DefaultUIScale {
+		t.Fatalf("界面大小应还原为 %d,得 %d", theme.DefaultUIScale, got)
+	}
+	if got := a.prefs.Int(pFontScale, 100); got != 100 {
+		t.Fatalf("正文字号应还原为 100,得 %d", got)
+	}
+	if a.prefs.Has(pFontPreset) {
+		t.Fatal("预设键应回到默认(不落盘)")
+	}
+	if theme.UIScale() != float32(theme.DefaultUIScale)/100 {
+		t.Fatalf("界面缩放应回到默认,得 %v", theme.UIScale())
+	}
+}

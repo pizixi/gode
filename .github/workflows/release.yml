@@ -1,0 +1,123 @@
+name: 发布
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  macos:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: mygo/go.mod
+          cache-dependency-path: mygo/go.sum
+      - name: 打包 macOS 通用磁盘映像
+        run: |
+          unset GOROOT
+          (cd mygo && go mod download github.com/egoist/mygo)
+          scripts/package.sh --dmg
+          lipo -verify_arch arm64 x86_64 dist/gode.app/Contents/MacOS/gode
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: dist/gode-*.dmg
+          if-no-files-found: error
+          compression-level: 0
+
+  windows:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: mygo/go.mod
+          cache-dependency-path: mygo/go.sum
+      - name: 打包 Windows 安装程序与免安装包
+        shell: pwsh
+        run: ./scripts/package.ps1 -Arch ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows-${{ matrix.arch }}
+          path: |
+            dist/windows-${{ matrix.arch }}/gode-setup-*.exe
+            dist/windows-${{ matrix.arch }}/gode-*-windows-${{ matrix.arch }}.zip
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    needs: [macos, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: release
+          merge-multiple: true
+      - name: 校验产物并发布 GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -er '.version | select(test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))' mygo/mygo.json)
+          tag="v$version"
+          if git show-ref --verify --quiet "refs/tags/$tag" && [ "$(git rev-parse "refs/tags/$tag^{commit}")" != "$GITHUB_SHA" ]; then
+            echo "版本标签 $tag 已指向其他提交，请先提升版本号。" >&2
+            exit 1
+          fi
+          build=$(git rev-list --count "$GITHUB_SHA")
+          dmg="gode-$version.dmg"
+          assets=("$dmg" "gode-setup-$version-amd64.exe" "gode-$version-windows-amd64.zip"
+                         "gode-setup-$version-arm64.exe" "gode-$version-windows-arm64.zip")
+          cd release
+          for asset in "${assets[@]}"; do
+            if [ ! -s "$asset" ]; then
+              echo "缺少发布产物：$asset" >&2
+              exit 1
+            fi
+          done
+          sha256sum "${assets[@]}" > SHA256SUMS.txt
+          digest=$(awk -v name="$dmg" '$2 == name {print $1}' SHA256SUMS.txt)
+          notes="$RUNNER_TEMP/gode-release-notes.md"
+          cat > "$notes" <<EOF
+          ## 下载与安装
+
+          - **macOS 13 及以上（Intel / Apple Silicon）**：打开 \`$dmg\`，将 gode 拖到「应用程序」。
+          - **Windows x64**：运行 \`gode-setup-$version-amd64.exe\` 安装，或解压 \`gode-$version-windows-amd64.zip\` 后运行 \`gode.exe\`。
+          - **Windows ARM64**：运行 \`gode-setup-$version-arm64.exe\` 安装，或解压 \`gode-$version-windows-arm64.zip\` 后运行 \`gode.exe\`。
+
+          Windows 包未做 Authenticode 签名；macOS 应用使用临时签名、未公证。下载后可对照 \`SHA256SUMS.txt\` 校验文件。
+          EOF
+          jq -n --arg version "$version" --argjson build "$build" \
+            --arg url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$tag/$dmg" \
+            --arg sha256 "$digest" --rawfile notes "$notes" \
+            '{ $version, $build, $url, $sha256, $notes } | . + {stable: .}' > appcast.json
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "gode $version" \
+            --notes-file "$notes" --latest "${assets[@]}" SHA256SUMS.txt appcast.json

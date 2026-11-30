@@ -1,0 +1,402 @@
+// Package app 是 gode 原生编辑器的界面。
+package app
+
+import (
+	"sync"
+	"time"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
+	"github.com/egoist/mygo/ui/markdown"
+	"gode/internal/demo"
+	"gode/internal/diag"
+	"gode/internal/kit"
+	"gode/internal/lsp"
+	"gode/internal/macos"
+	"gode/internal/prefs"
+	"gode/internal/projects"
+	"gode/internal/theme"
+	"gode/internal/update"
+	"gode/internal/vcs"
+	"gode/internal/workspace"
+)
+
+var log = diag.L("app")
+
+type Screen string
+
+const (
+	ScreenWork     Screen = "work"
+	ScreenSettings Screen = "settings"
+)
+
+// App 的界面状态只在主线程读写,后台结果经 win.Update 应用。
+type App struct {
+	win        *mygo.Window
+	winMenus   titleMenuState
+	secondary  bool
+	runDemo    bool
+	fakeLights bool
+	devBadge   string
+	clock      func() time.Time
+
+	pal        theme.Palette
+	defaultPal string
+	sch        theme.Scheme
+	accent     string
+	tk         *theme.Tokens
+	prefs      *prefs.Store
+	look       windowAppearance
+	density    int
+	radius     int
+	brand      brand
+
+	ide                              *ide
+	ux                               uxState
+	edTheme, brTheme, csvTh          *editor.Theme
+	edThemeKey, brThemeKey, csvThKey string
+	refHlKey, mdCodeKey, mdCellKey   string
+	refHlCache                       map[string][]ui.Span
+	mdCodeHl                         map[string][][]ui.Span
+	mdCell                           *markdown.Options
+	projRealOf, projReal             string
+	diffForce                        map[string]bool
+	diffSelTab                       *ideTab
+	diffSelRange                     editor.DiffLineRange
+	codeActs                         []lsp.CodeAction
+	lb                               *lightboxState
+	mmCache                          map[string]*mmCached
+	mmView                           mmViewer
+	md                               *markdown.Options
+	mdThemeKey                       string
+	folds                            map[string]bool
+	foldAt                           map[string]time.Time
+	foldSt                           map[string]*ui.ScrollState
+	hlKey                            string
+	hlCache                          map[string][]ui.Span
+
+	proj        string
+	reg         *projects.Store
+	ws          *projects.Workspace
+	repos       []*repoEntry
+	repoAct     int
+	solo        *soloState
+	pd          projDlg
+	projOpen    map[string]bool
+	repo        vcs.Repo
+	branch      string
+	sc          scmState
+	cw          *commitWizard
+	cf          map[string]*confState
+	headC       headCache
+	graphTab    graphTabState
+	gi          map[string]*gitInfo
+	lspH        lspHub
+	lspJobs     map[string]*lspJob
+	lspJobOrder []string
+	wsDiagDemo  string
+	demoExtra   bool
+	sr          searchState
+	fo          fileOp
+	filesFocus  bool
+	treeClip    fileTreeClip
+	extHold     bool
+	extQueue    []string
+
+	screen                     Screen
+	nav                        string
+	sideOpen                   bool
+	fit                        autoFit
+	ly                         layoutSizes
+	winW, winH, wsW, stageW    float32
+	splitBox                   ui.Rect
+	navSwapKey                 string
+	navSwapAt                  time.Time
+	navDropKey                 string
+	navDropAt                  time.Time
+	navDropIdx                 int
+	navDropRate                float64
+	slotLife                   map[string]*slotLife
+	sideOvlAt, flashAt         time.Time
+	panelFlashAt               time.Time
+	out                        outState
+	termRen                    termRen
+	termHasFocus, termPasteReq bool
+	blinkPending               bool
+	diffPref                   int
+	pq                         palState
+	paletteOn                  bool
+	qp                         *qpState
+	set                        settingsState
+	setTab                     string
+	popup                      string
+	popSeen, popClosing        string
+	popAt, popCloseAt          time.Time
+	dlgSeen, dlgClosing        string
+	dlgAt, dlgCloseAt          time.Time
+	motionCatOpen              bool
+	motionReplayKey            string
+	motionReplayAt             time.Time
+	autoRtAt                   time.Time
+	autoRtSig                  string
+
+	copyText, toast string
+	delUndo         kit.UndoSlot
+	nt              *noticeStore
+	upd             *update.Runner
+	updSt           updState
+	update          string
+	updSilent       bool
+	updNoticed      string
+	redrawPending   bool
+	pmu             sync.Mutex
+	pend            []func()
+	faults          map[string]*viewFault
+	guardAlways     bool
+	perfLastView    time.Time
+	svc             ui.Services
+	driveFrames     bool
+}
+
+type Options struct {
+	Palette, Scheme, Accent string
+	Screen                  Screen
+	FakeLights              bool
+	Prefs                   *prefs.Store
+	DevBadge                string
+	Secondary, Demo         bool
+}
+
+func New(o Options) *App {
+	if o.Prefs == nil {
+		o.Prefs = prefs.Memory()
+	}
+	if o.Screen != ScreenSettings {
+		o.Screen = ScreenWork
+	}
+	a := &App{
+		pal: theme.Find(o.Palette), defaultPal: o.Palette, sch: theme.FindScheme(o.Scheme), accent: o.Accent,
+		screen: o.Screen, sideOpen: true, nav: "files", setTab: "appearance",
+		ide: newIDE(), prefs: o.Prefs, density: 1, radius: 1,
+		fakeLights: o.FakeLights, devBadge: o.DevBadge, secondary: o.Secondary, runDemo: o.Demo,
+		folds: map[string]bool{}, foldAt: map[string]time.Time{}, projOpen: map[string]bool{},
+	}
+	if !o.Demo {
+		a.ide.useFS(workspace.NewWithExternal(workspace.NewMem("", nil)), nil, nil)
+		a.ide.termLines = nil
+	}
+	a.loadLayMemFromPrefs()
+	a.loadLayout()
+	a.applyPrefs()
+	a.ide.onSaved = a.lspSaved
+	a.ide.beforeSave = a.beforeSave
+	a.ide.onDiskSnap = a.recordDiskSnap
+	a.ide.onReveal = a.ensureWorkspace
+	a.ide.listAsync = a.listDirAsync
+	a.ide.hideDot = func() bool { return !a.prefs.Bool(pTreeHidden, true) }
+	return a
+}
+
+func (a *App) retheme() {
+	sch := a.sch
+	sch.RK *= [3]float32{.55, 1, 1.35}[a.radius]
+	sch.RowH = theme.Px(sch.RowH) + float32(a.density-1)*2
+	a.tk = theme.Resolve(a.tintedPal(a.pal), sch, a.accent)
+	a.edTheme, a.brTheme, a.csvTh = nil, nil, nil
+	a.hlKey, a.refHlKey, a.mdCodeKey = "", "", ""
+	a.tk.ReduceTransp = macos.ReduceTransparency() || macos.IncreaseContrast()
+	kit.Use(a.tk)
+	a.syncTermColors()
+	a.md, a.ux.rt = nil, nil
+	log.Debug("主题", "palette", a.pal.ID, "scheme", a.sch.ID)
+	if a.win != nil {
+		a.syncNativeAppearance()
+	}
+	if !a.secondary {
+		a.syncBrand()
+	}
+}
+
+func (a *App) SetRepo(repo vcs.Repo) {
+	a.headC.reset()
+	a.repo, a.branch = repo, ""
+	if repo != nil {
+		a.branch = repo.Current()
+	}
+}
+
+func (a *App) BranchName() string { return a.branch }
+func (a *App) NavID() string      { return a.nav }
+
+func (a *App) SetWindow(win *mygo.Window) {
+	a.win = win
+	if win != nil {
+		a.syncNativeAppearance()
+		a.syncWallpaper(false)
+		a.redraw()
+	}
+	a.ensureWindowCloseHook()
+}
+
+var viewFirstFrame sync.Once
+
+func (a *App) View(c *ui.Context) {
+	viewFirstFrame.Do(diag.MarkFirstFrame)
+	started := time.Now()
+	var gap time.Duration
+	if !a.perfLastView.IsZero() {
+		gap = started.Sub(a.perfLastView)
+	}
+	a.perfLastView = started
+	defer func() { diag.RecordUIFrame(time.Since(started), gap) }()
+	defer diag.SpanSlow("app", "构建界面", 33*time.Millisecond, "页面", string(a.screen), "弹层", a.popup)()
+	defer func() {
+		if value := recover(); value != nil {
+			diag.Report("界面构建", value)
+			panic(value)
+		}
+	}()
+	kit.SetViewActive(a.win != nil && a.win.IsFocused())
+	a.syncWindowAppearance(c)
+	c.SetTheme(a.tk.UITheme())
+	c.SetMenuPresentation(ui.PopoverMenus)
+	a.winW, a.winH = c.Size()
+	a.svc = c.Services()
+	a.fitPanels()
+	a.trackLayout()
+	a.reposTick()
+	a.shortcuts(c)
+	if a.popup == "" {
+		a.popSeen = ""
+	}
+	if a.qp == nil && a.dlgSeen == "quick" {
+		a.dlgSeen = ""
+	}
+	a.autosave()
+	a.extmodTick()
+	if kit.ScrollFrameActive(a.now()) {
+		a.frameSoon()
+	}
+	a.root(c)
+	a.autoPersist()
+}
+
+func (a *App) SetClock(clock func() time.Time) { a.clock = clock }
+
+func (a *App) now() time.Time {
+	if a.clock != nil {
+		return a.clock()
+	}
+	return time.Now()
+}
+
+func (a *App) SeedDemoExtras() {
+	a.runDemo, a.demoExtra = true, true
+	a.ide.useFS(workspace.NewWithExternal(demo.Sandbox()), demo.GitStatus(), demo.HeadOf)
+	a.ide.termLines = demoTermLinesFrom(demo.TermDemoLines())
+	a.ide.seedDemo()
+	a.SetRepo(demo.Repo())
+	a.seedDemoRegistry()
+	demo.SeedOutput(a.outAppend)
+}
+
+func (a *App) SetPopup(key string) { a.popup = key }
+
+func (a *App) shortcuts(c *ui.Context) {
+	if a.copyText != "" {
+		c.WriteClipboard(a.copyText)
+		a.copyText = ""
+	}
+	if a.termPasteReq {
+		a.termPasteReq = false
+		if panel := a.ide.tpc(); panel != nil && panel.t != nil {
+			if text := c.ReadClipboard(); text != "" {
+				a.termPaste(panel, text)
+			}
+			panel.focusIt = true
+		}
+	}
+	if a.termShortcuts(c) || a.editorShortcuts(c) {
+		return
+	}
+	if a.shortcutHit(c, "wrap", ui.Alt, ui.KeyZ) {
+		a.toggleWrap()
+		return
+	}
+	if a.filesFocus && a.nav == "files" {
+		selected := a.ide.sel
+		isDir := selected != "" && workspace.IsDir(a.ide.fs, selected)
+		switch {
+		case selected != "" && c.Shortcut(ui.Cmd, ui.KeyBackspace):
+			a.askDelete(selected, isDir)
+			return
+		case selected != "" && !isDir && c.Shortcut(ui.Cmd, ui.KeyEnter):
+			a.openSide(selected, true)
+			return
+		case selected != "" && !isDir && c.Shortcut(ui.Cmd, ui.KeyC):
+			a.treeCopyFile(selected, false)
+			return
+		case selected != "" && !isDir && c.Shortcut(ui.Cmd, ui.KeyX):
+			a.treeCopyFile(selected, true)
+			return
+		case c.Shortcut(ui.Cmd, ui.KeyV):
+			if selected != "" && !isDir {
+				selected = parentDir(selected)
+			}
+			a.treePasteFile(selected)
+			return
+		}
+	}
+	switch {
+	case a.shortcutHit(c, "nav", ui.Cmd, ui.KeyB):
+		a.sideOpen = !a.sideOpen
+	case a.shortcutHit(c, "goFiles", ui.Cmd, ui.Key2):
+		a.switchNav("files")
+	case a.shortcutHit(c, "goSearch", ui.Cmd, ui.Key3):
+		a.switchNav("search")
+	case a.shortcutHit(c, "goScm", ui.Cmd, ui.Key4):
+		a.switchNav("scm")
+	case a.motionCatOpen && c.Shortcut(0, ui.KeyEscape):
+		a.closeMotionCatalog()
+	case a.paletteOn && c.Shortcut(0, ui.KeyEscape):
+		a.closePalette()
+	case a.shortcutHit(c, "palette", ui.Cmd, ui.KeyK):
+		if a.paletteOn {
+			a.closePalette()
+		} else {
+			a.openPalette()
+		}
+	case a.shortcutHit(c, "newWin", ui.Cmd|ui.Shift, ui.KeyN):
+		if !a.secondary {
+			a.SpawnNewWindow(a.proj)
+		}
+	case a.shortcutHit(c, "search", ui.Cmd|ui.Shift, ui.KeyF):
+		a.OpenSearch()
+	case a.shortcutHit(c, "scm", ui.Ctrl|ui.Shift, ui.KeyG):
+		a.OpenSCM()
+	case a.shortcutHit(c, "symbols", ui.Cmd|ui.Shift, ui.KeyO):
+		a.OpenQuick("symbols", "")
+	case a.shortcutHit(c, "panel", ui.Cmd, ui.KeyJ):
+		a.screen = ScreenWork
+		a.ide.bottomOpen = !a.ide.bottomOpen
+	case c.Shortcut(ui.Cmd|ui.Shift, ui.KeyJ):
+		a.togglePanelMax()
+	case c.Shortcut(ui.Ctrl, ui.KeyMinus):
+		a.navGo(-1)
+	case c.Shortcut(ui.Ctrl|ui.Shift, ui.KeyMinus):
+		a.navGo(1)
+	case a.shortcutHit(c, "save", ui.Cmd, ui.KeyS):
+		if !a.extmodSaveIntercept() {
+			if err := a.ide.save(); err != nil {
+				log.Warn("保存失败", "err", err)
+			}
+		}
+	case a.shortcutHit(c, "settings", ui.Cmd, ui.KeyComma):
+		a.openSettings(a.setTab)
+	case a.screen == ScreenSettings && !a.paletteOn && a.set.query == "" && c.Shortcut(0, ui.KeyEscape):
+		a.closeSettings()
+	case a.sideOpen && a.useSideDrawer() && c.Shortcut(0, ui.KeyEscape):
+		a.sideOpen = false
+	}
+}
