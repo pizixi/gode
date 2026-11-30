@@ -20,6 +20,7 @@
 [data-scheme="b"] .right-panel-body { border: 0; border-radius: var(--r-lg); box-shadow: var(--sh-1); }
 .right-panel-head { height: 28px; flex: none; display: flex; align-items: center; gap: 4px; padding: 0 4px 0 10px; border-bottom: 1px solid var(--bd-1); }
 .right-panel-head strong { font-size: var(--fs-ctl); font-weight: var(--fw-medium); }
+.term.term-reflow { white-space: pre-wrap; word-break: break-all; }
 .right-term-state { display: flex; align-items: center; gap: 8px; padding: 6px 10px; }
 .right-term-find { position: absolute; top: 34px; right: 8px; left: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; border-radius: var(--r-md); border: 1px solid var(--bd-2); padding: 3px 4px 3px 8px; background: var(--bg-raised); }
 .right-term-find > :first-child { flex: 1 0 145px; }

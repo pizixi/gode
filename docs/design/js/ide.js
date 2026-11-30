@@ -153,6 +153,9 @@ test result: <span class="p">ok</span>. 12 passed; 0 failed
 │ 同步期间保留完整画面         │
 │ <span class="p">↑/↓</span> 滚动列表 · Shift 拖选    │
 ╰─────────────────────────────╯`;
+  const termReflowSample = () => `<div class="term term-history term-reflow grow" tabindex="0" aria-label="终端历史重排示例"><span class="p">›</span> router-demo · 构建输出
+${Array.from({ length: 24 }, (_, index) => `${String(index + 1).padStart(2, '0')}  <span class="p">[完成]</span> 读取路由规则 · 中文 👩‍💻 é · src/handlers/router/normalize_and_validate_path.rs · <u>已保留行尾</u>`).join('\n')}
+<span class="p">›</span> 所有规则已校验 <span class="caret"></span></div>`;
   const prob = (lv, msg, src, ln) => `<div class="row">${ic(lv === 'err' ? 'errc' : 'alert', 's12 ' + (lv === 'err' ? 'c-err' : 'c-warn'))}<span class="ell">${msg}</span><span class="t4 fs-cap nw">${src}</span><span class="aux">${ln}</span></div>`;
   const refr = (pre, mid, post, line, col, on, def) => `<motion class="car-fx"><button type="button" class="row ref-hit ${on ? 'on' : ''}" style="padding-left:22px"><span class="ref-ln">${line}</span><span class="ell mono grow">${pre}<mark class="hit">${mid}</mark>${post}</span>${def ? '<span class="tag ac">定义</span>' : ''}<span class="aux nw">${col}</span></button></motion>`;
   const refGrp = (file, dir, n, fold, on) => `<motion class="car-fx"><button type="button" class="row ref-grp ${fold ? 'fold' : ''} ${on ? 'on' : ''}"><span class="w12">${ic(fold ? 'chevR' : 'chevD', 's12 car')}</span>${ic('code', 's12')}<b class="nw">${file}</b><span class="t4 fs-micro ell grow">${dir}</span>${fold ? cnt(n, 'ac') : cnt(n)}</button></motion>`;
@@ -167,6 +170,7 @@ test result: <span class="p">ok</span>. 12 passed; 0 failed
     ${which === 'problems' ? `<div class="grow scroll" style="padding:2px 6px"><div class="grp-h">${ic('chevD', 's12')}${ic('code', 's12')}<span class="grow">router.rs</span>${cnt(2)}</div>${prob('warn', '`fallback` 字段从未被读取', 'rust-analyzer', '行 5')}${prob('warn', '未使用的变量:`h`', 'rust-analyzer', '行 11')}
       <div class="grp-h">${ic('chevD', 's12')}${ic('code', 's12')}<span class="grow">router_test.rs</span>${cnt(1)}</div>${prob('err', '找不到函数 `normalize`,需要 `use crate::router::normalize`', 'rust-analyzer', '行 8')}</div>`
       : which === 'refs' ? `<div class="grow scroll" style="padding:2px 6px">${refGrp('router.rs', 'src', 3, 0, 0)}${refr('let key = ', 'normalize', '(path);', 12, 17, 1, 0)}${refr('let key = ', 'normalize', '(path);', 18, 17, 0, 0)}${refr('fn ', 'normalize', '(path: &str) → String {', 23, 4, 0, 1)}${refGrp('router_test.rs', 'tests', 1, 1, 0)}<span class="tag info" style="margin:2px 8px">测试</span></div>`
+      : o.reflow ? termReflowSample()
       : o.history ? `<div class="term term-history grow" tabindex="0" aria-label="终端历史示例，可滚动和跨页选字；开发版选中后右键复制">${termGridSample()}\n${Array.from({ length: 30 }, (_, index) => `${String(index + 1).padStart(2, '0')}  构建输出 · router-demo`).join('\n')}\n${IDE.termLines()}</div>`
       : `<div class="term grow">${IDE.termLines()}</div>`}</div>`;
 
@@ -186,7 +190,8 @@ test result: <span class="p">ok</span>. 12 passed; 0 failed
     const info = states[mode];
     const actions = mode !== 'empty' && mode !== 'no-project' && mode !== 'loading' ? rightControl('trash', '结束右侧终端', 'right-end') : '';
     const find = `<div class="right-term-find"><div class="f ai g1"><input class="inp grow" aria-label="在终端中查找" value="ABC"><span class="t3 fs-cap">1/2</span></div><div class="f ai g1"><span class="tgl">Aa</span><span class="tgl">ab</span><span class="tgl">.*</span>${ib('chevD', 'sm', '下一个')}${ib('chevU', 'sm', '上一个')}${rightControl('x', '关闭查找', 'right-find-close')}</div></div>`;
-    return rightPanel('terminal', '终端', actions, info ? `<div class="right-term-state" role="status"><span class="grow ${mode === 'error' ? 'c-err' : 't2'}">${info[0]}</span>${btn(info[1], 'sm ghost', '', `data-action="${info[2]}"`)}</div>` : `<div class="term term-history grow" tabindex="0" aria-label="右侧终端输出示例">${termGridSample()}</div>${mode === 'find' ? find : ''}${btn('退出预览', 'sm ghost', '', 'data-action="right-preview-exit"')}`);
+    const output = mode === 'reflow' ? termReflowSample() : `<div class="term term-history grow" tabindex="0" aria-label="右侧终端输出示例">${termGridSample()}</div>`;
+    return rightPanel('terminal', '终端', actions, info ? `<div class="right-term-state" role="status"><span class="grow ${mode === 'error' ? 'c-err' : 't2'}">${info[0]}</span>${btn(info[1], 'sm ghost', '', `data-action="${info[2]}"`)}</div>` : `${output}${mode === 'find' ? find : ''}${btn('退出预览', 'sm ghost', '', 'data-action="right-preview-exit"')}`);
   };
   IDE.rightTermConfirm = () => `<dialog id="right-term-confirm" aria-labelledby="right-end-title"><div class="dlg"><strong id="right-end-title">结束正在运行的命令?</strong><p class="t2">这个终端里还有前台命令在跑,结束 shell 会一并终止。</p><div class="f ai g2"><span class="grow"></span>${btn('取消', 'ghost', '', 'data-action="right-end-cancel" autofocus')}${btn('结束 shell', 'danger', '', 'data-action="right-end-confirm"')}</div></div></dialog>`;
 

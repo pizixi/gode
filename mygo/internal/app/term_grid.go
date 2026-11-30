@@ -80,7 +80,10 @@ func termGridMatches(dst []termGridMatch, hits []rowHit) {
 
 func (a *App) termPreviewGrid(c *ui.Context, tp *termPanel) {
 	a.measureTermGrid(tp)
-	if tp.scr == nil {
+	if tp.preview == "reflow" && tp.reflowDemo == nil {
+		tp.reflowDemo = term.NewPreview(72, 7, demo.TermReflowOutput())
+	}
+	if tp.reflowDemo == nil && tp.scr == nil {
 		screen := &term.Screen{Cols: 64}
 		segmentText := term.Color{Kind: 2, R: 234, G: 243, B: 255}
 		branchColor := term.Color{Kind: 2, R: 49, G: 89, B: 141}
@@ -124,11 +127,32 @@ func (a *App) termPreviewGrid(c *ui.Context, tp *termPanel) {
 	ui.Column(c).Grow(1).MinHeight(0).Clip().Children(func() {
 		body := ui.Column(c).Key("termgrid-preview").Grow(1).MinHeight(0).Focusable().Cursor(ui.CursorText)
 		tp.bodyR = body.Bounds()
-		a.trackTerminalFocus(tp, body)
+		focused := a.trackTerminalFocus(tp, body)
+		if tp.reflowDemo != nil {
+			cols := int((tp.bodyR.W - 2*padXTerm) / tp.cellW)
+			rows := int((tp.bodyR.H - 2*padYTerm) / termLineH)
+			if (cols < 4 || rows < 1) && tp.waits < 8 {
+				tp.waits++
+				a.frameSoon()
+			}
+			a.fitTerminal(tp, tp.reflowDemo, cols, rows)
+			tp.readTermScreen(tp.reflowDemo)
+		} else {
+			tp.useTermScreen(tp.scr)
+		}
 		body.HandleInput(func(ev ui.InputEvent) bool { return a.termInput(c, tp, ev) })
 		body.Children(func() {
 			tp.over = tp.over[:0]
-			a.termViewport(c, tp, func() { a.termGrid(c, tp, tp.scr, false, false) })
+			a.termViewport(c, tp, func() {
+				if tp.reflowDemo != nil {
+					a.paintTerminalScreen(c, tp, tp.scr, focused, false)
+				} else {
+					a.termGrid(c, tp, tp.scr, false, false)
+				}
+			})
+			if tp.reflowDemo != nil {
+				a.termReturnToBottom(c, tp)
+			}
 			if tp.find.open || !tp.find.closingAt.IsZero() {
 				a.termFindBar(c, tp)
 			}
@@ -140,6 +164,7 @@ func (a *App) termPreviewGrid(c *ui.Context, tp *termPanel) {
 			}
 			tp.cancelSelection()
 			tp.preview, tp.scr, tp.sel = "", nil, termSel{}
+			tp.reflowDemo, tp.waits = nil, 0
 			tp.find = termFind{}
 			tp.st.Y = math.MaxFloat32
 			a.redraw()

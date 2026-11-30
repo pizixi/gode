@@ -27,7 +27,7 @@ import (
 
 var log = diag.L("term")
 
-// ScrollbackLines 是保留的历史行数。
+// ScrollbackLines 是默认保留的历史行数，自动折行不额外计数。
 const ScrollbackLines = 5000
 
 // Options 是起一个终端的参数。
@@ -59,9 +59,11 @@ type Term struct {
 	ver                uint64
 	cache              *Screen
 	cacheSB            int
-	viewHistory        int
 	frozen             *synchronizedFrame
 	alternateScrollOff bool
+	layout             screenLayout
+	renderedHistory    []renderedRow
+	renderedBase       int
 
 	mu       sync.Mutex
 	cols     int
@@ -71,11 +73,10 @@ type Term struct {
 	exitText string
 	closed   bool
 
-	mouseModes  atomic.Uint32 // 鼠标上报模式是否开启(见 mouse.go)
-	cmdRunning  atomic.Bool   // OSC 133:命令是否在运行
-	cmdBlocks   []CmdBlock    // 命令块装饰(行号 + 成败)
-	blockScroll int           // 上次记块时的回看行数,变小说明被清掉了
-	integrated  bool          // 集成已随 shell 启动文件静默注入(不需要再往终端里敲命令)
+	mouseModes atomic.Uint32 // 鼠标上报模式是否开启(见 mouse.go)
+	cmdRunning atomic.Bool   // OSC 133:命令是否在运行
+	cmdBlocks  []CmdBlock    // 命令块装饰(行号 + 成败)
+	integrated bool          // 集成已随 shell 启动文件静默注入(不需要再往终端里敲命令)
 }
 
 type terminalPTY interface {
@@ -266,23 +267,42 @@ func (t *Term) Resize(cols, rows int) {
 	if cols < 2 || rows < 1 {
 		return
 	}
-	t.screenMu.Lock()
-	t.mu.Lock()
-	if t.closed || t.exited || (cols == t.cols && rows == t.rows) {
-		t.mu.Unlock()
-		t.screenMu.Unlock()
+	changed, live := t.resizeGrid(cols, rows)
+	if !changed {
 		return
 	}
-	t.cols, t.rows = cols, rows
-	t.mu.Unlock()
-	t.em.Resize(cols, rows)
-	t.ver++
-	t.screenMu.Unlock()
-	defer diag.SpanSlow("term", "调整伪终端尺寸", 50*time.Millisecond)()
-	if err := t.ptmx.resize(cols, rows); err != nil && err != io.ErrClosedPipe {
-		log.Debug("调整终端尺寸失败", "err", err, "cols", cols, "rows", rows)
+	if live && t.ptmx != nil {
+		defer diag.SpanSlow("term", "调整伪终端尺寸", 50*time.Millisecond)()
+		if err := t.ptmx.resize(cols, rows); err != nil && err != io.ErrClosedPipe {
+			log.Debug("调整终端尺寸失败", "err", err, "cols", cols, "rows", rows)
+		}
 	}
 	t.poke()
+}
+
+func (t *Term) resizeGrid(cols, rows int) (changed, live bool) {
+	defer diag.SpanSlow("term", "重排终端网格", 60*time.Millisecond)()
+	t.screenMu.Lock()
+	defer t.screenMu.Unlock()
+	t.mu.Lock()
+	if t.closed || (cols == t.cols && rows == t.rows) {
+		t.mu.Unlock()
+		return false, false
+	}
+	live = !t.exited
+	t.cols, t.rows = cols, rows
+	t.mu.Unlock()
+	if mapping := t.em.ResizeWithReflow(cols, rows); mapping != nil {
+		t.layout.resizes[t.layout.epoch%uint64(len(t.layout.resizes))] = mapping
+		t.layout.epoch++
+		t.renderedHistory = nil
+		t.remapCmdBlocks(mapping)
+		if t.cacheSB == AllHistory {
+			t.renderHistory(t.historyTail(AllHistory))
+		}
+	}
+	t.ver++
+	return true, live
 }
 
 // SendKey 发一个按键(仿真器按当前模式编码:应用光标键、修饰键等)。
@@ -345,7 +365,7 @@ type Run struct {
 	cells     []runCell
 }
 
-// Line 是一行(尾部空白已去掉)。
+// Line 是一行；普通行去掉未着色的尾部空白，软换行保留有效列。
 type Line []Run
 
 // Screen 是某一刻的画面:历史行 + 当前屏幕。
@@ -360,10 +380,13 @@ type Screen struct {
 	Alt          bool // 备用屏幕(vim / less / htop 等全屏程序)
 	Ver          uint64
 	SyncUntil    time.Time
+
+	wrapped []bool
+	layout  screenLayout
 }
 
-// line 把一行格子合并成样式段;尾部的默认样式空格去掉(但光标所在列由界面另画)。
-func (t *Term) line(cols int, at func(x int) *uv.Cell) Line {
+// line 把一行格子合并成样式段，光标由界面另画。
+func (t *Term) line(cols int, wrap bool, at func(x int) *uv.Cell) Line {
 	var out Line
 	var cur Run
 	var sb strings.Builder
@@ -403,7 +426,7 @@ func (t *Term) line(cols int, at func(x int) *uv.Cell) Line {
 	}
 	flush()
 	// 去掉尾部只有空格的默认样式段
-	for len(out) > 0 {
+	for !wrap && len(out) > 0 {
 		last := &out[len(out)-1]
 		if last.Bg.Kind != 0 || last.Reverse || last.Underline || last.Strike {
 			break

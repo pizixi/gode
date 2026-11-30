@@ -4,6 +4,8 @@ go 1.27.4
 
 tool github.com/egoist/mygo/cmd/mygo
 
+replace github.com/charmbracelet/x/vt => ./third_party/charmbracelet-vt
+
 require (
 	github.com/charmbracelet/ultraviolet v0.0.0-20260303162955-0b88c25f3fff
 	github.com/charmbracelet/x/ansi v0.11.7

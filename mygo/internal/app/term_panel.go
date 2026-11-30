@@ -35,30 +35,31 @@ var (
 
 // termPanel 是一个终端会话的状态。
 type termPanel struct {
-	t         *term.Term
-	label     string // 用户重命名的标签名(空 = 走标题优先级)
-	demoTitle string // 演示 / 截图用 OSC 标题替身(非演示应为空)
-	err       string // 启动失败或取消后的说明
-	starting  bool
-	resizing  bool
-	detached  atomic.Bool
-	launch    atomic.Pointer[term.Term]
-	preview   string
-	cellW     float32
-	wantC     int // 面板量出的目标列 / 行(还没改到 pty 上,等尺寸稳定,见 realTerminal)
-	wantR     int
-	wantAt    time.Time // 目标列 / 行最近一次变化的时刻
-	st        ui.ScrollState
-	waits     int    // 等待量出大小的帧数(防止面板根本没有尺寸时空转)
-	pend      ui.Key // 按下了会打出字的键,还在等 InputText
-	pendSeq   int    // pend 的代号(超时补发时认它,免得补发后来的键)
-	pendSh    bool
-	compose   bool   // 输入法正在组字
-	preedit   string // 组字中的文字(显示在光标处,提交时由 InputText 送入)
-	focusIt   bool   // 下一帧把键盘焦点给终端(刚启动 / 刚重启)
-	selFresh  bool   // 这一次按下产生了新选区,松手时若开了「选择即复制」就复制
-	initCmd   string // shell 起来后自动输入的一条命令(安装语言服务器用)
-	cwd       string // 起始目录(空 = 项目根;文件树「在此处打开终端」用)
+	t          *term.Term
+	label      string // 用户重命名的标签名(空 = 走标题优先级)
+	demoTitle  string // 演示 / 截图用 OSC 标题替身(非演示应为空)
+	err        string // 启动失败或取消后的说明
+	starting   bool
+	resizing   bool
+	detached   atomic.Bool
+	launch     atomic.Pointer[term.Term]
+	preview    string
+	reflowDemo *term.Term
+	cellW      float32
+	wantC      int // 面板量出的目标列 / 行(还没改到 pty 上,等尺寸稳定,见 realTerminal)
+	wantR      int
+	wantAt     time.Time // 目标列 / 行最近一次变化的时刻
+	st         ui.ScrollState
+	waits      int    // 等待量出大小的帧数(防止面板根本没有尺寸时空转)
+	pend       ui.Key // 按下了会打出字的键,还在等 InputText
+	pendSeq    int    // pend 的代号(超时补发时认它,免得补发后来的键)
+	pendSh     bool
+	compose    bool   // 输入法正在组字
+	preedit    string // 组字中的文字(显示在光标处,提交时由 InputText 送入)
+	focusIt    bool   // 下一帧把键盘焦点给终端(刚启动 / 刚重启)
+	selFresh   bool   // 这一次按下产生了新选区,松手时若开了「选择即复制」就复制
+	initCmd    string // shell 起来后自动输入的一条命令(安装语言服务器用)
+	cwd        string // 起始目录(空 = 项目根;文件树「在此处打开终端」用)
 
 	scr       *term.Screen // 最近一帧的画面快照(选择 / 搜索 / 链接按它换算)
 	viewH     float32      // 可视高度(搜索命中滚到中间用)
@@ -210,13 +211,22 @@ func (a *App) startTerminal(tp *termPanel, cols, rows int) {
 	})
 }
 
-func (a *App) resizeTerminal(tp *termPanel, cols, rows int) {
-	if tp.resizing {
+func (a *App) fitTerminal(tp *termPanel, tm *term.Term, cols, rows int) {
+	if tm == nil || cols < 4 || rows < 1 {
+		return
+	}
+	if tp.wantC != cols || tp.wantR != rows {
+		tp.wantC, tp.wantR, tp.wantAt = cols, rows, kit.Now()
+	}
+	if tc, tr := tm.Size(); tp.resizing || (tc == cols && tr == rows) {
+		return
+	}
+	if a.win != nil && kit.Since(tp.wantAt) < 90*time.Millisecond {
+		a.frameSoon()
 		return
 	}
 	tp.resizing = true
-	tm := tp.t
-	a.bg("调整伪终端尺寸", func() func() {
+	a.bg("调整终端字符格", func() func() {
 		tm.Resize(cols, rows)
 		return func() { tp.resizing = false }
 	})
@@ -240,7 +250,7 @@ func (a *App) termPreview(c *ui.Context, tp *termPanel) bool {
 			tp.preview = ""
 			a.redraw()
 		})
-	case "grid", "highlights":
+	case "grid", "highlights", "reflow":
 		a.termPreviewGrid(c, tp)
 	default:
 		return false
@@ -302,27 +312,12 @@ func (a *App) realTerminal(c *ui.Context, tp *termPanel, key string) {
 	if tp.t != nil {
 		exited, why = tp.t.Exited()
 	}
-	if tp.t != nil && !exited && cols >= 4 && rows >= 1 {
-		if tc, tr := tp.t.Size(); tc != cols || tr != rows {
-			// 面板尺寸还在逐帧变化(开合动画 / 拖窗口边缘)时先不动 pty:每帧改一次大小会让内核重排整屏、
-			// shell 重画提示符,动画里就是一串卡顿。画面只是被面板裁切 / 留白一小会儿,尺寸稳定 90 ms 后一次到位。
-			// 无窗口(测试 / 截图)没有动画,直接生效。
-			if tp.wantC != cols || tp.wantR != rows {
-				tp.wantC, tp.wantR, tp.wantAt = cols, rows, kit.Now()
-			}
-			if a.win == nil || kit.Since(tp.wantAt) >= 90*time.Millisecond {
-				a.resizeTerminal(tp, cols, rows)
-			} else {
-				a.frameSoon()
-			}
-		}
-	}
+	a.fitTerminal(tp, tp.t, cols, rows)
 	focused := a.trackTerminalFocus(tp, body)
 
 	var scr *term.Screen
 	if tp.t != nil {
-		scr = tp.t.Snapshot(term.ViewportHistory)
-		tp.scr = scr
+		scr = tp.readTermScreen(tp.t)
 		if !scr.SyncUntil.IsZero() {
 			c.After(max(time.Nanosecond, time.Until(scr.SyncUntil)))
 		}
@@ -369,17 +364,7 @@ func (a *App) realTerminal(c *ui.Context, tp *termPanel, key string) {
 			return
 		}
 		a.termViewport(c, tp, func() {
-			if runtime.GOOS == "windows" {
-				a.termGrid(c, tp, scr, focused, exited)
-			} else {
-				for y, ln := range scr.Lines {
-					cx := -1
-					if y == scr.CursorY && !scr.CursorHidden && !exited {
-						cx = scr.CursorX
-					}
-					a.termRow(c, ln, cx, focused, tp.cellW, tp.preedit, a.rowDeco(tp, y, scr.Cols))
-				}
-			}
+			a.paintTerminalScreen(c, tp, scr, focused, exited)
 			if exited {
 				ui.Row(c).Height(termLineH).Margin(4, 0, 0, 0).Gap(8).AlignItems(ui.Center).TextColor(t.Tx3).Children(func() {
 					ui.Text(c, why+" · 按回车重新开始").NoWrap()
@@ -392,13 +377,78 @@ func (a *App) realTerminal(c *ui.Context, tp *termPanel, key string) {
 				a.termFindMarks(c, tp, body)
 			}
 		}
-		atBottom := tp.st.MaxY <= 0 || tp.st.Y >= tp.st.MaxY-8
-		if !atBottom && tp.t != nil {
-			btn := kit.Btn(c, "↓ 回到底部", kit.BtnOpt{Small: true, Variant: kit.BtnGhost}).Absolute().Right(12).Bottom(10).
-				OnClick(func() { tp.st.Y = math.MaxFloat32; a.redraw() })
-			tp.addOverlay(btn.Bounds())
-		}
+		a.termReturnToBottom(c, tp)
 	})
+}
+
+func (tp *termPanel) readTermScreen(tm *term.Term) *term.Screen {
+	if tp.resizing && tp.scr != nil {
+		tp.useTermScreen(tp.scr)
+	} else {
+		tp.useTermScreen(tm.Snapshot(term.AllHistory))
+	}
+	return tp.scr
+}
+
+func (tp *termPanel) useTermScreen(screen *term.Screen) {
+	previous := tp.scr
+	tp.scr = screen
+	gridChanged := previous != nil && (previous.Cols != screen.Cols || previous.Rows != screen.Rows || previous.Alt != screen.Alt)
+	if gridChanged || (previous != nil && previous.LineBase != screen.LineBase) {
+		tp.cancelSelection()
+		tp.sel, tp.link, tp.hoverOn = termSel{}, nil, false
+	}
+	if tp.st.Y >= tp.st.MaxY || (previous != nil && previous.Alt != screen.Alt) {
+		tp.st.Y = math.MaxFloat32
+	} else if previous != nil && previous != screen {
+		offset := tp.scrollY()
+		row := max(0, int((offset-padYTerm)/termLineH))
+		if mapped, ok := screen.RowFrom(previous, row); ok {
+			tp.st.Y = max(0, offset+float32(mapped-row)*termLineH)
+		}
+	}
+}
+
+func (a *App) paintTerminalScreen(c *ui.Context, tp *termPanel, screen *term.Screen, focused, exited bool) {
+	if runtime.GOOS == "windows" {
+		a.termGrid(c, tp, screen, focused, exited)
+		return
+	}
+	rowCount := len(screen.Lines)
+	contentHeight := 2*padYTerm + float32(rowCount)*termLineH
+	if exited {
+		contentHeight += termLineH + 4
+	}
+	viewHeight := max(tp.viewH, termLineH)
+	offset := clampF(tp.st.Y, 0, max(0, contentHeight-viewHeight))
+	first := min(rowCount, max(0, int((offset-padYTerm)/termLineH)-2))
+	last := min(rowCount, first+int(viewHeight/termLineH)+6)
+	var blocks []term.CmdBlock
+	if tp.t != nil {
+		blocks = tp.t.CommandBlocks()
+	}
+	if first > 0 {
+		ui.Spacer(c).Height(float32(first) * termLineH).Shrink(0)
+	}
+	for row := first; row < last; row++ {
+		cursor := -1
+		if row == screen.CursorY && !screen.CursorHidden && !exited {
+			cursor = screen.CursorX
+		}
+		a.termRow(c, screen.Lines[row], cursor, focused, tp.cellW, tp.preedit, a.termRowDeco(tp, row, screen.Cols, blocks))
+	}
+	if last < rowCount {
+		ui.Spacer(c).Height(float32(rowCount-last) * termLineH).Shrink(0)
+	}
+}
+
+func (a *App) termReturnToBottom(c *ui.Context, tp *termPanel) {
+	if tp.st.MaxY <= 0 || tp.st.Y >= tp.st.MaxY-8 {
+		return
+	}
+	btn := kit.Btn(c, "↓ 回到底部", kit.BtnOpt{Small: true, Variant: kit.BtnGhost}).Absolute().Right(12).Bottom(10).
+		OnClick(func() { tp.st.Y = math.MaxFloat32; a.redraw() })
+	tp.addOverlay(btn.Bounds())
 }
 
 func (a *App) termViewport(c *ui.Context, tp *termPanel, draw func()) {
@@ -410,9 +460,6 @@ func (a *App) termViewport(c *ui.Context, tp *termPanel, draw func()) {
 	bounds := view.Bounds()
 	tp.viewH, tp.viewTop = bounds.H, bounds.Y-tp.bodyR.Y
 	a.scrollTermSelection(c, tp)
-	if tp.st.Y >= tp.st.MaxY {
-		tp.st.Y = math.MaxFloat32
-	}
 	kit.ApplyNativeScroll(view.TrackScroll(&tp.st), key, &tp.st, false, true).Children(func() {
 		ui.Column(c).Padding(padYTerm, padXTerm).Children(draw)
 	})
@@ -464,7 +511,7 @@ func (a *App) termInput(c *ui.Context, tp *termPanel, ev ui.InputEvent) bool {
 		return true
 	}
 	if tp.t == nil {
-		if tp.preview != "grid" && tp.preview != "highlights" {
+		if tp.preview != "grid" && tp.preview != "highlights" && tp.preview != "reflow" {
 			return false
 		}
 	} else if exited, _ := tp.t.Exited(); exited {

@@ -62,6 +62,8 @@ macOS 的原生磨砂即时切换；Windows 11 22H2 或更新版本支持原生�
 
 用标题栏的右侧面板图标显示面板，再点「打开终端」；也可从「视图 → 在右侧打开终端」直接进入。拖动面板左缘可调整宽度，上限取决于当前工作区；缩窗只暂时收窄，双击分隔线可恢复默认。窄窗口下只覆盖编辑区，不挤占底部面板。右侧的 `×` 只隐藏面板，Shell 继续运行；垃圾桶按钮才会结束会话。
 
+右侧和底部终端调整宽度后都会重新排列已保留的普通终端输出。自动折行可展开，程序输出的明确换行和 ANSI 样式保留；全屏程序仍按新的字符格尺寸重绘。
+
 ## 从源码构建
 
 需要 Go 1.27.4。使用 Git 的功能需要在系统中安装 Git；语言服务由对应的语言服务器提供。
@@ -100,6 +102,7 @@ Windows 开发和打包脚本从 NuGet 自动获取已上架的最新[微软 Con
 - `GODE_PROJECT` 选择工作区，`GODE_HOME` 隔离数据目录，`GODE_THEME` / `GODE_SCHEME` 选择外观，`GODE_WIN_W` / `GODE_WIN_H` 设置窗口尺寸。
 - `GODE_SCREEN=settings` 配合 `GODE_TAB=appearance` 直达外观设置。`GODE_ED` 或 `cmd/shot -ed` 可定位到编辑器状态，例如 `closeall`、`refs:demo`、`scope:hover`、`lightbox`。
 - `rightpanel:live` 打开真实项目的右侧终端；演示模式可用 `rightpanel:panel`、`rightpanel:grid`、`rightpanel:find`、`rightpanel:empty`、`rightpanel:no-project`、`rightpanel:loading`、`rightpanel:error` 或 `rightpanel:confirm`。
+- `rightpanel:reflow`、`termstate:reflow` 使用同一个终端内核演示长历史、中英文混排和宽度重排，不启动 Shell。
 - `winmenu:文件` 预览 Windows 顶栏菜单；`pop:layout`、`pop:notice`、`pop:notice-empty` 预览布局和通知浮层。
 - `wallpaper:sample`、`wallpaper:work`、`wallpaper:empty`、`wallpaper:loading`、`wallpaper:error`、`wallpaper:file-limit`、`wallpaper:pixel-limit`、`wallpaper:reduced`、`wallpaper:save-loading`、`wallpaper:save-error` 直达外观状态。`cmd/shot` 是无窗口截图工具，不能验证系统级窗口合成效果。
 

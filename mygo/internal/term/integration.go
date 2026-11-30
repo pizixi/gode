@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/charmbracelet/x/ansi"
+	"github.com/charmbracelet/x/vt"
 	"gode/internal/diag"
 )
 
@@ -25,6 +27,12 @@ func (t *Term) installShellIntegration(shell string) {
 		t.handleOsc133(string(data))
 		return true
 	})
+	t.em.RegisterCsiHandler('J', func(params ansi.Params) bool {
+		if mode, _, _ := params.Param(0, 0); mode == 3 {
+			t.ClearCmdBlocks()
+		}
+		return false
+	})
 	_ = base
 	// 集成脚本在首次 Start 时落到 ~/.gode/shell/,由 sendIntegration 在 shell 起来后 source。
 }
@@ -42,12 +50,6 @@ func (t *Term) handleOsc133(payload string) {
 		t.cmdRunning.Store(true)
 		row := t.currentRow()
 		t.mu.Lock()
-		// 回看被清掉(clear / ⌘K 带 \e[3J)后,旧块的行号已经对不上,整体丢弃
-		if n := t.em.Emulator.ScrollbackLen(); n < t.blockScroll {
-			t.cmdBlocks = nil
-		} else {
-			t.blockScroll = n
-		}
 		t.cmdBlocks = append(t.cmdBlocks, CmdBlock{StartRow: row, ExitOK: true})
 		t.mu.Unlock()
 	case "C": // 命令结束,可带退出码
@@ -75,19 +77,43 @@ func (t *Term) handleOsc133(payload string) {
 // 所以直接用内嵌的无锁 Emulator,绝不能走 SafeEmulator 的加锁版本(会死锁)。
 func (t *Term) currentRow() int {
 	pos := t.em.Emulator.CursorPosition()
-	return pos.Y + t.em.Emulator.ScrollbackLen()
+	history := t.em.Emulator.Scrollback()
+	return history.Base() + history.Len() + pos.Y
 }
 
 // pruneCmdBlocks 丢掉已滚出可视回看区的命令块(清屏 / 大段输出后装饰不错位)。
 func (t *Term) pruneCmdBlocks() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	n := t.em.Emulator.ScrollbackLen()
+	history := t.em.Emulator.Scrollback()
+	first := history.Base() + max(0, history.Len()-ViewportHistory)
 	keep := t.cmdBlocks[:0]
 	for _, b := range t.cmdBlocks {
-		if b.EndRow == 0 || b.EndRow >= n-200 {
+		if b.EndRow == 0 || b.EndRow >= first {
 			keep = append(keep, b)
 		}
+	}
+	t.cmdBlocks = keep
+}
+
+func (t *Term) remapCmdBlocks(mapping *vt.ResizeMap) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	keep := t.cmdBlocks[:0]
+	for _, block := range t.cmdBlocks {
+		start, ok := mapping.Row(block.StartRow)
+		if !ok {
+			continue
+		}
+		block.StartRow = start
+		if block.Done {
+			end, ok := mapping.Row(block.EndRow)
+			if !ok {
+				continue
+			}
+			block.EndRow = end
+		}
+		keep = append(keep, block)
 	}
 	t.cmdBlocks = keep
 }

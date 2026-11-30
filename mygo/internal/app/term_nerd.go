@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"gode/internal/kit"
+	"gode/internal/term"
 	"gode/internal/theme"
 )
 
@@ -62,7 +63,8 @@ func (a *App) nerdWarning(tp *termPanel) string {
 
 // hasPrivateGlyphs 画面里是否有私有区字符(Nerd Font 图标的码位:BMP 私有区与补充私有区 A)。
 func hasPrivateGlyphs(tp *termPanel) bool {
-	for _, ln := range tp.scr.Lines {
+	start := max(0, tp.scr.ScreenTop-term.ViewportHistory)
+	for _, ln := range tp.scr.Lines[start:] {
 		for _, run := range ln {
 			for _, r := range run.Text {
 				if runtime.GOOS == "windows" && isTermPowerline(r) {

@@ -48,7 +48,7 @@ func (a *App) rightTerminalView() rightView {
 				a.termPasteReq = nil
 			}
 		}
-		if tp.t != nil || tp.err != "" || tp.preview == "grid" || tp.preview == "error" {
+		if tp.t != nil || tp.err != "" || tp.preview == "grid" || tp.preview == "error" || tp.preview == "reflow" {
 			view.tools = func(c *ui.Context) {
 				kit.Ib(c.Key("right-term-end"), "trash", kit.IbOpt{Small: true, Tip: "结束右侧终端"}).OnClick(func() {
 					a.confirmEndTerminal(tp, func() { a.endRightTerminal(tp) })
@@ -84,8 +84,8 @@ func (a *App) demoRightPanel(mode string) {
 	case "live":
 		a.startRightTerminal()
 	case "empty":
-	case "loading", "error", "no-project":
-		a.ide.rightTerm = &termPanel{preview: mode}
+	case "loading", "error", "no-project", "reflow":
+		a.ide.rightTerm = &termPanel{preview: mode, focusIt: mode == "reflow"}
 	default:
 		tp := &termPanel{preview: "grid", focusIt: true}
 		a.ide.rightTerm = tp

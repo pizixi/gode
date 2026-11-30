@@ -380,7 +380,7 @@ var settingsTabs = []setTabDef{
 			rTog("term.blink", "光标闪烁", "", true),
 			rSeg(pTermCursorDim, "非聚焦光标", "终端失焦时的光标透明度", 1, "柔和", "标准", "醒目"),
 			rTog("term.copyOnSelect", "选择即复制", "在终端里选中文字(拖选、双击选词、三击选行)松手后自动复制到剪贴板", false),
-			rFld("term.scrollback", "回看行数", "滚轮可回看的历史输出行数;对之后新开的终端生效", "10000", 90, false, ""),
+			rFld("term.scrollback", "回看行数", "保留的历史输出行数上限，自动折行不额外计数；对新开的终端生效", "10000", 90, false, ""),
 			rStp(pTermWheel, "滚轮灵敏度", "回看历史时每次滚动的行数(鼠标跟踪模式仍转发给 shell)", 3, 1, 5, 1, "行"),
 			rTog(pTermLigatures, "字体连字", "calt / liga;仅对支持连字的字体生效", false),
 			rTog("term.nerdFallback", "无 Nerd Font 时回退", "所选 Nerd 字体未安装时改用系统等宽并保留 CJK / Emoji 回退链", true),

@@ -2,6 +2,7 @@
   const sideScroll = ['左侧栏滚动条', '文件、搜索与源代码管理的滚动轨道贴侧栏右缘；行高亮和按钮不伸入轨道，标题与拖拽行为不变。预览：#page=work&amp;side-scroll=1。', '已实现 · 未实机测试'];
   const work = [
     ['编辑器工作台', '文件、搜索、源代码管理、编辑器标签与底部面板共用同一工作台。', '已实现 · 未实机测试'],
+    ['编辑时保留预览标签', '斜体预览首次修改内容后变为普通标签，并显示未保存圆点。再单击其他文件不会替换该标签；保存或撤销也不恢复预览。自动保留不等于「固定标签」菜单的缩窄置左。预览：#page=work&amp;preview-tab=clean 或 edited；演示版：GODE_ED=filepreview:clean 或 filepreview:edited。', '待实现 · 未实机测试'],
     sideScroll,
     ['无打开标签', '显示「开始编辑」和打开文件夹、打开文件入口；已有项目时可继续从文件树打开。', '已实现 · 未实机测试'],
     ['恢复与切换项目', '从本地工作区注册表和最近目录打开；恢复编辑器标签与底部面板。', '已实现 · 未实机测试'],
@@ -9,6 +10,9 @@
     ['源码与更新源', '关于页打开 gode 的 GitHub 仓库；macOS 支持应用内更新，Windows 与 Linux 从发布页手动下载。Linux 在「设置 → 关于」提供「打开发布页」。', '已实现 · 未实机测试'],
     ['迷你地图', '保留 Git、查找与同词高亮；自动滑块仍在停止滚动 3 秒后隐藏，常驻模式不变。', '已实现 · 未实机测试'],
     ['编辑器内查找', '粘性函数标题与右上角查找栏相交时，查找栏绘制在上方并优先接收输入；露出的标题仍能点击跳转。预览：#page=work&amp;find-sticky=1；开发版：GODE_ED=find:self.routes.get,scroll:18。', '已实现 · 未实机测试'],
+  ];
+  const editorSettings = [
+    ['单击打开预览标签', '设置 → 编辑器 → 文件树。默认开启：单击未打开的文件复用预览位，双击保留；关闭时单击直接打开为普通标签。设置立即生效并自动保存，不改变其他入口。预览：#page=editor-settings；关闭态：#page=editor-settings&amp;file-preview=0。开发版：GODE_SCREEN=settings GODE_TAB=editor。', '待实现 · 未实机测试'],
   ];
   const appearance = [
     ['选择 / 清除壁纸', '设置 → 外观 → 壁纸与窗口。本地图片居中覆盖窗口，主题颜色遮罩保持编辑器和控件可读。取消选择不修改；首次默认无壁纸。', '已实现 · 未实机测试'],
@@ -28,13 +32,16 @@
     ['Windows 应用图标', '固定深色棋盘放大到约 87% 底板宽度。安装包、任务栏、托盘、设置及关于共用素材。', '已实现 · 未实机测试'],
     ['macOS 棋盘样式', '应用图标的四种外观与各主题配色同步放大；其它样式与单色菜单栏模板不变。', '已实现 · 未实机测试'],
   ];
+  const terminalReflow = ['终端历史重排', '调整窗体或面板尺寸，稳定后按新列数重排普通屏幕与回看。拉窄显示续行，拉宽合并自动折行，保留显式换行、格宽和 ANSI 样式；选区复制不加入软换行。可滚动查看全部已保留的历史，缩放时尽量停在正在读的行，停在底部时跟随输出。备用屏幕不重排，仍由全屏程序重绘。预览：#page=right-panel&amp;right=reflow 或 #page=terminal&amp;term=reflow；开发版：GODE_ED=rightpanel:reflow 或 termstate:reflow。', '已实现 · 未实机测试'];
   const rightPanel = [
     ['右侧面板容器', '标题栏右侧图标、视图菜单与命令面板负责显隐；未打开视图时显示空态，不会启动 Shell。右侧目前只提供终端视图，其他视图未做。预览：#page=right-panel；开发版：GODE_ED=rightpanel:panel。', '已实现 · 未实机测试'],
     ['自适应分隔线', '拖左边缘时不设固定上限，并排时最多占用工作区宽度扣除编辑区的 300 px。空间不足以并排时成为贴右浮层，最多铺满编辑区。缩窗只限制显示宽度，放大时恢复首选宽度；双击恢复默认 360 px。底部面板的宽度、位置、样式和标签不变；底部最大化时右侧暂不显示。', '已实现 · 未实机测试'],
     ['独立终端', '从空面板点「打开终端」，或通过视图菜单、命令面板的「在右侧打开终端」启动当前项目的独立 Shell。右侧共用底部终端的字体、配色、输入、查找与滚动；隐藏保留会话，结束按钮按终端设置确认，切换项目或退出时清理。开发版：真实模式 GODE_ED=rightpanel:live，演示模式 GODE_ED=rightpanel:grid；查找：rightpanel:find。', '已实现 · 未实机测试'],
     ['空态、启动和错误', '无项目时可打开文件夹；结束会话后可重新启动。启动中可取消，失败可重试。预览：#page=right-panel&amp;right=no-project、empty、loading、error 或 confirm；开发版：GODE_ED=rightpanel:no-project、empty、loading、error 或 confirm。', '已实现 · 未实机测试'],
+    terminalReflow,
   ];
   const terminal = [
+    terminalReflow,
     ['滚轮回看', '向上滚动查看较早的输出，向下回到最新输出。滚轮一次只移动设定的行数，触控板按实际位移滚动。终端程序的鼠标上报不变。', 'Windows x64 滚轮实测；触控板仅自动测试；macOS / Linux 仅编译'],
     ['跨页拖选', '按住左键拖到正文上下缘，视口继续滚动，选区从原起点延伸；拖选中也可用滚轮。松手立即停止，失去捕获则取消本次选择且不写剪贴板。预览：终端页的多屏输出；开发版：GODE_ED=termstate:grid。', 'Windows x64 双向拖选与复制实测；滚轮拖选、取消有自动测试；macOS / Linux 仅编译'],
     ['TUI 拖选与右键复制', '有选区时右键复制并取消高亮，不发送鼠标事件或粘贴；无选区时按原设置弹出菜单或粘贴。开启鼠标上报的 TUI 中，按住 Shift 或 Alt 可拖选；回看历史时鼠标也保留给终端。普通点击、拖动和滚轮仍发送给程序。开发版：GODE_ED=termstate:grid 可预览选择与复制。', '已实现 · 未实机测试'],
@@ -50,7 +57,7 @@
     ['Windows 状态栏图标', '表盘、时钟等 Nerd Font 图标按实际可见轮廓优先平移，放不下时保持长宽比等比缩小，不切掉边缘，也不改变状态栏底色或下一格的位置。没有覆盖的字形仍沿用字体回退。开发版：GODE_ED=termstate:grid。', '已实现 · 未实机测试'],
   ];
   window.STATUS_BLOCK = (page) => {
-    const rows = page === 'appearance' ? appearance : page === 'title-menus' ? titleMenus : page === 'brand' ? brand : page === 'terminal' ? terminal : page === 'right-panel' ? rightPanel : ['work', 'empty'].includes(page) ? work : [['编辑器能力', '沿用原有编辑器实现；此页只展示界面参考。', '未实机测试'], ...(['search', 'scm'].includes(page) ? [sideScroll] : [])];
+    const rows = page === 'appearance' ? appearance : page === 'editor-settings' ? editorSettings : page === 'title-menus' ? titleMenus : page === 'brand' ? brand : page === 'terminal' ? terminal : page === 'right-panel' ? rightPanel : ['work', 'empty'].includes(page) ? work : [['编辑器能力', '沿用原有编辑器实现；此页只展示界面参考。', '未实机测试'], ...(['search', 'scm'].includes(page) ? [sideScroll] : [])];
     return `<section class="ds"><h2>实现状态</h2><table><thead><tr><th>功能</th><th>行为</th><th>状态</th></tr></thead><tbody>${rows.map(row => `<tr>${row.map(text => `<td>${text}</td>`).join('')}</tr>`).join('')}</tbody></table></section>`;
   };
 })();

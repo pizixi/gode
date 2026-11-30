@@ -216,23 +216,24 @@ func (s termSel) span(row, cols int) (c0, c1 int, ok bool) {
 	return c0, c1, c1 > c0
 }
 
-// selectedText 取选区文字:每行去掉尾部空白,行间用换行。
+// selectedText 取选区文字，只在显式换行处断行。
 func (tp *termPanel) selectedText() string {
 	if !tp.sel.on || tp.scr == nil {
 		return ""
 	}
 	from, to := tp.sel.norm()
-	var rows []string
-	for y := max(0, from.row); y <= to.row && y < len(tp.scr.Lines); y++ {
+	var text strings.Builder
+	last := min(to.row, len(tp.scr.Lines)-1)
+	for y := max(0, from.row); y <= last; y++ {
 		cells := lineCells(tp.scr.Lines[y])
 		var s string
 		if c0, c1, ok := tp.sel.span(y, len(cells)); ok {
 			c0, c1 = expandTermCols(cells, c0, c1)
 			s = strings.Join(cells[c0:c1], "")
 		}
-		rows = append(rows, strings.TrimRight(s, " "))
+		appendTermText(&text, s, tp.scr.SoftWrapped(y), y < last)
 	}
-	return strings.Join(rows, "\n")
+	return text.String()
 }
 
 // rowsText 取 [from, to) 行的文字:每行去尾部空白,首尾空行去掉。
@@ -241,11 +242,22 @@ func (tp *termPanel) rowsText(from, to int) string {
 		return ""
 	}
 	from, to = max(from, 0), min(to, len(tp.scr.Lines))
-	var rows []string
+	var text strings.Builder
 	for y := from; y < to; y++ {
-		rows = append(rows, strings.TrimRight(strings.Join(lineCells(tp.scr.Lines[y]), ""), " "))
+		line := strings.Join(lineCells(tp.scr.Lines[y]), "")
+		appendTermText(&text, line, tp.scr.SoftWrapped(y), y+1 < to)
 	}
-	return strings.Trim(strings.Join(rows, "\n"), "\n")
+	return strings.Trim(text.String(), "\n")
+}
+
+func appendTermText(text *strings.Builder, line string, wrapped, more bool) {
+	if !wrapped {
+		line = strings.TrimRight(line, " ")
+	}
+	text.WriteString(line)
+	if more && !wrapped {
+		text.WriteByte('\n')
+	}
 }
 
 // copyCmdOutput 复制一条命令的输出(命令装饰圆点的点击动作)。

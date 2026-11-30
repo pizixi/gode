@@ -1,7 +1,9 @@
 package app
 
 import (
+	"math"
 	"slices"
+	"strings"
 	"testing"
 
 	"gode/internal/term"
@@ -23,6 +25,41 @@ func fakeScreen(lines ...string) *term.Screen {
 		s.Lines = append(s.Lines, term.Line{{Text: l}})
 	}
 	return s
+}
+
+func TestTermCopyKeepsOnlyExplicitLineBreaks(t *testing.T) {
+	const want = "12345中👩‍💻  续行\n结束"
+	terminal := term.NewPreview(6, 2, "12345中👩‍💻  续行\r\n结束")
+	for _, cols := range []int{6, 4, 26} {
+		terminal.Resize(cols, 2)
+		panel := &termPanel{scr: terminal.Snapshot(term.AllHistory)}
+		panel.selectAll()
+		if got := panel.selectedText(); got != want {
+			t.Fatalf("%d 列复制输出不应插入软换行或丢失字素：%q", cols, got)
+		}
+	}
+}
+
+func TestTerminalReflowRestoresHistoryAnchorOrFollowsTail(t *testing.T) {
+	terminal := term.NewPreview(40, 3, strings.Repeat("历史 · 需要自动折行的输出\r\n", 14)+"提示符")
+	before := terminal.Snapshot(term.AllHistory)
+	panel := &termPanel{scr: before}
+	const row = 3
+	panel.st.MaxY = 10 * termLineH
+	panel.st.Y = padYTerm + (row+.5)*termLineH
+	terminal.Resize(12, 3)
+	after := terminal.Snapshot(term.AllHistory)
+	mapped, ok := after.RowFrom(before, row)
+	panel.useTermScreen(after)
+	if want := padYTerm + (float32(mapped)+.5)*termLineH; !ok || mapped <= row || math.Abs(float64(panel.st.Y-want)) > .01 {
+		t.Fatalf("应保留正在阅读的行和相对偏移：映射 %d，偏移 %v，期望 %v", mapped, panel.st.Y, want)
+	}
+	panel.st.Y = panel.st.MaxY
+	terminal.Resize(28, 5)
+	panel.useTermScreen(terminal.Snapshot(term.AllHistory))
+	if panel.st.Y != math.MaxFloat32 {
+		t.Fatal("停在底部时重排应继续跟随最新输出")
+	}
 }
 
 func TestTermSelectionCopyAndWord(t *testing.T) {

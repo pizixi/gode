@@ -16,7 +16,8 @@ func (a *App) termFindMarks(c *ui.Context, tp *termPanel, body ui.Element) {
 	trackW := float32(3)
 	ui.Box(c).Absolute().Right(4).Top(6).Width(trackW).Height(height).
 		Background(t.Bd2).Radius(2).PassThrough()
-	for _, h := range tp.find.hits {
+	previous := -1
+	for index, h := range tp.find.hits {
 		y := float32(h.row) * termLineH
 		hh := termLineH
 		if hh < 2 {
@@ -25,11 +26,14 @@ func (a *App) termFindMarks(c *ui.Context, tp *termPanel, body ui.Element) {
 		rel := y / total
 		top := 6 + rel*height
 		col := t.Warn.Alpha(.85)
-		if tp.find.open && tp.find.cur < len(tp.find.hits) {
-			cur := tp.find.hits[tp.find.cur]
-			if cur.row == h.row && cur.c0 == h.c0 {
-				col = t.Ac
-			}
+		current := tp.find.open && index == tp.find.cur
+		bucket := int(top)
+		if bucket == previous && !current {
+			continue
+		}
+		previous = bucket
+		if current {
+			col = t.Ac
 		}
 		ui.Box(c).Absolute().Right(4).Top(top).Width(trackW).Height(hh).Background(col).Radius(1).PassThrough()
 	}

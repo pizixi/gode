@@ -295,7 +295,7 @@ func (a *App) EditorDemo(spec string) {
 				a.screen = ScreenWork
 				a.ide.bottomOpen, a.ide.bottomTab = true, "term"
 				a.ide.tpc().preview = ""
-			case "error", "loading", "grid", "highlights":
+			case "error", "loading", "grid", "highlights", "reflow":
 				a.screen = ScreenWork
 				a.ide.bottomOpen, a.ide.bottomTab = true, "term"
 				a.ide.tpc().preview = arg

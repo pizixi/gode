@@ -18,6 +18,16 @@ const TermPreviewError = "终端启动失败: 找不到 Shell，请在终端设�
 const TermGridTitle = "✳ Claude Code"
 const TermSingleTabTitle = "✳ Claude Code · router-demo · 校对窄窗口的终端标题与操作按钮"
 
+func TermReflowOutput() string {
+	var output strings.Builder
+	output.WriteString("\x1b[32m›\x1b[0m router-demo · 构建输出\r\n")
+	for index := 1; index <= 24; index++ {
+		fmt.Fprintf(&output, "%02d  \x1b[32m[完成]\x1b[0m 读取路由规则 · 中文 👩‍💻 é · src/handlers/router/normalize_and_validate_path.rs · \x1b[4m已保留行尾\x1b[0m\r\n", index)
+	}
+	output.WriteString("\x1b[32m›\x1b[0m 所有规则已校验 ")
+	return output.String()
+}
+
 func TermGridLines() []TermLine {
 	lines := make([]TermLine, 0, 48)
 	for row := 1; row <= 36; row++ {
