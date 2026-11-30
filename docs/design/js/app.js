@@ -40,12 +40,19 @@
   editorPreview.previewTab = params.get('preview-tab');
   state.session = params.get('project-session');
   state.restore = params.get('restore') !== '0';
-  const sessionEditor = () => state.session === 'loading' ? `<div class="ide-proto-empty" role="status">正在恢复文件…</div>` : state.session === 'missing' ? `<div class="ide-proto-empty">${ic('file', 's20')}<p class="t3">无法打开:找不到文件</p><div class="f g2"><button class="btn" ${action('session-dismiss')}>在资源管理器中显示</button><button class="btn" ${action('session-dismiss')}>用默认应用打开</button></div></div>` : IDE.editor(editorPreview);
+  const sessionEditor = () => {
+    if (state.session === 'loading') return '<div class="ide-proto-empty" role="status">正在恢复文件…</div>';
+    if (state.session === 'missing') return `<div class="ide-proto-empty">${ic('file', 's20')}<p class="t3">无法打开:找不到文件</p><div class="f g2"><button class="btn" ${action('session-dismiss')}>在资源管理器中显示</button><button class="btn" ${action('session-dismiss')}>用默认应用打开</button></div></div>`;
+    const banner = state.session === 'draft-conflict'
+      ? `<div class="draft-note" role="status"><span class="grow">已恢复草稿。磁盘上的文件已被修改。</span><button class="btn sm" ${action('draft-compare')}>比较差异</button><button class="btn sm ghost" ${action('session-dismiss')}>重新载入</button></div>`
+      : state.session === 'draft' ? '<div class="draft-note" role="status">已恢复未保存草稿。保存后写入磁盘。</div>' : '';
+    return banner + (state.session === 'draft-compare' ? IDE.diffView() : IDE.editor(editorPreview));
+  };
   const work = (page) => `<div class="ide-proto-body">${state.scheme === 'c' ? `<aside class="ide-proto-rail">${buttons()}</aside>` : ''}${state.side ? sidebar() : ''}<section class="ide-proto-main"><div class="ide-proto-editor-row" style="--right-width:${state.rightWidth}px"><div class="ide-proto-editor">${page === 'empty' ? empty() : page === 'merge' ? WS.conflict() : page === 'diff' ? IDE.diffView() : page === 'work' ? sessionEditor() : IDE.editor({})}</div>${state.rightOpen ? IDE.rightPanel(state) : ''}</div>${state.panel || page === 'problems' ? IDE.bpanel(page === 'problems' ? 'problems' : 'term', { history: page === 'terminal', reflow: page === 'terminal' && params.get('term') === 'reflow' }) : ''}</section></div>`;
   const desc = (title, detail, control) => `<div class="set-row"><div class="grow"><div class="m">${title}</div><div class="d">${detail}</div></div>${control}</div>`;
   const restoreLabel = '恢复上次的项目与布局';
   const general = () => `<div class="ide-proto-settings"><div class="f ai jb g2"><h2>通用</h2><button class="btn" ${action('work')}>关闭</button></div><div class="set-grp"><div class="gt">启动与窗口</div><div class="card">
-    ${desc(restoreLabel, '启动时打开上次的项目；每个文件夹和工作区分别记住标签、分栏和面板布局。', `<button type="button" class="tog${state.restore ? ' on' : ''}" role="switch" aria-label="${restoreLabel}" aria-checked="${state.restore}" ${action('toggle-restore')}></button>`)}
+    ${desc(restoreLabel, '启动时打开上次的项目；记住项目布局，并在本机保留最近的未保存文本草稿。', `<button type="button" class="tog${state.restore ? ' on' : ''}" role="switch" aria-label="${restoreLabel}" aria-checked="${state.restore}" ${action('toggle-restore')}></button>`)}
     </div></div></div>`;
   const filePreviewLabel = '单击打开预览标签';
   state.filePreview = params.get('file-preview') !== '0';
@@ -184,6 +191,7 @@
     switch (id) {
       case 'toggle-restore': state.restore = !state.restore; break;
       case 'session-dismiss': state.session = ''; break;
+      case 'draft-compare': state.session = 'draft-compare'; break;
       case 'toggle-file-preview':
         state.filePreview = !state.filePreview;
         control.classList.toggle('on', state.filePreview);

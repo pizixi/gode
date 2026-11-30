@@ -210,6 +210,7 @@ func (a *App) applyExtmod(tb *ideTab, snap diskSnap, dirty bool) {
 			if t.buf != nil {
 				setKeepCursor(t, src)
 				t.saved = normEOL(src)
+				t.draftRecovered = false
 				t.eol, t.eolDisk = detectEOL(src), detectEOL(src)
 				t.buf.MarkSaved()
 				t.extBanner = false
@@ -335,12 +336,20 @@ func (a *App) extmodBanner(c *ui.Context, tb *ideTab) {
 		return
 	}
 	if !tb.extBanner {
+		if tb.draftRecovered {
+			ui.Text(c, "已恢复未保存草稿。保存后写入磁盘。").TextColor(t.Tx2).FontSize(theme.FsCap).
+				Padding(6, 12).Background(t.WarnSoft).Shrink(0)
+		}
 		return
 	}
 	ui.Row(c).Shrink(0).Gap(8).Padding(6, 12).Background(t.WarnSoft).BorderWidth(0, 0, 1, 0).BorderColor(t.Warn).
 		AlignItems(ui.Center).FontSize(theme.FsCap).Children(func() {
 		kit.Ic(c, "alert", kit.S12).TextColor(t.Warn)
-		ui.Text(c, "磁盘上的 "+name+" 已被其它程序修改").TextColor(t.Warn).Grow(1)
+		message := "磁盘上的 " + name + " 已被其它程序修改"
+		if tb.draftRecovered {
+			message = "已恢复草稿。磁盘上的文件已被修改。"
+		}
+		ui.Text(c, message).TextColor(t.Warn).Grow(1)
 		kit.Btn(c, "重新载入", kit.BtnOpt{Small: true}).OnClick(func() { a.reloadTabFromDisk(tb, true) })
 		kit.Btn(c, "保留我的", kit.BtnOpt{Small: true, Variant: kit.BtnGhost}).OnClick(func() { a.keepMineExtmod(tb) })
 		kit.Btn(c, "查看差异", kit.BtnOpt{Small: true, Variant: kit.BtnGhost}).OnClick(func() { a.openExtmodDiff(tb) })

@@ -40,7 +40,10 @@ type ideTab struct {
 	virt    string        // 虚拟标签种类，空值表示文件或对比
 	ref     string        // 虚拟标签关联的路径或标识
 
-	restoring bool
+	restoring              bool
+	draftRecovered         bool
+	draftRev, draftVersion uint64
+	draftEOL               string
 
 	lay     int8      // 差异视图:0 跟随偏好 scm.diff,1 左右,2 统一(用户在标签上点过的选择,窄档只是临时强制统一、不改它)
 	dk      string    // 差异来源:head / work / staged / timeline(空 = 其它提交差异)
@@ -689,6 +692,7 @@ func (d *ide) finishTextSave(t *ideTab, text, eol string, version uint64, record
 				continue
 			}
 			tab.saved, tab.eolDisk = text, eol
+			tab.draftRecovered = false
 			tab.extBanner, tab.extKeep = false, false
 			if !tab.extOrphan {
 				tab.extDeleted = false

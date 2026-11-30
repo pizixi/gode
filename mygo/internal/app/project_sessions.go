@@ -75,6 +75,7 @@ func (a *App) loadProjectSessions(home string) {
 	sessions := &a.sessions
 	path := filepath.Join(home, sessionsFile)
 	sessions.writer.path = path
+	a.drafts.writer.path = filepath.Join(home, draftsFile)
 	data, err := os.ReadFile(path)
 	if err == nil {
 		if err = json.Unmarshal(data, &sessions.disk); err == nil {
@@ -154,6 +155,7 @@ func (a *App) rememberProjectRuntime() {
 }
 
 func (a *App) rememberLeavingProject() {
+	a.discardProjectDrafts()
 	if a.proj != "" || a.ws != nil || len(a.ide.tabs) != 0 || len(a.ide.tabs2) != 0 || a.sessions.disk.Last == standaloneKey {
 		a.rememberProjectRuntime()
 	}
@@ -229,6 +231,7 @@ func (a *App) SaveRuntimeState() {
 	if err := sessions.writer.write(sessions.rev, sessions.disk); err == nil {
 		sessions.saved = sessions.rev
 	}
+	a.finishDrafts()
 }
 
 func (writer *sessionWriter) write(rev uint64, disk sessionsDisk) (err error) {

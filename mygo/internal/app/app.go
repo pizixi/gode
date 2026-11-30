@@ -141,6 +141,7 @@ type App struct {
 	motionReplayKey            string
 	motionReplayAt             time.Time
 	sessions                   projectSessions
+	drafts                     projectDrafts
 
 	copyText, toast string
 	delUndo         kit.UndoSlot
@@ -286,6 +287,7 @@ func (a *App) View(c *ui.Context) {
 	}
 	a.root(c)
 	a.autoPersist()
+	a.draftTick(c)
 }
 
 func (a *App) SetClock(clock func() time.Time) { a.clock = clock }

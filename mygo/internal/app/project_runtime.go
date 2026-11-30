@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
 	"os"
 	"slices"
 	"strings"
@@ -276,6 +277,14 @@ func (a *App) demoProjectSession(mode string) {
 	case "confirm-tab", "confirm-group":
 		if mode == "confirm-group" {
 			a.splitEditor(1)
+		}
+	case "draft", "draft-conflict":
+		if tab := a.ide.cur(); tab != nil && tab.buf != nil {
+			base := sha256.Sum256([]byte(tab.saved))
+			if mode == "draft-conflict" {
+				base = sha256.Sum256([]byte("磁盘上的旧版本"))
+			}
+			a.applyDraft(tab, draftText{Path: tab.path, Text: "// 演示：恢复的草稿\n" + tab.saved, Base: base, EOL: tab.eolNow(), DiskEOL: tab.eolSaved()})
 		}
 		for _, tab := range a.ide.tabs {
 			if tab.hasEdits() {

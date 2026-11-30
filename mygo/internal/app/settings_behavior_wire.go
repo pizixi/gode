@@ -40,5 +40,8 @@ func (a *App) ensureWindowCloseHook() {
 }
 
 func (a *App) confirmCloseWindow(closeWindow func()) {
-	a.confirmLeaving("关闭窗口", "关闭", a.allFileTabs(), closeWindow)
+	a.confirmLeaving("关闭窗口", "关闭", a.allFileTabs(), func() {
+		a.drafts.discard = true
+		closeWindow()
+	})
 }

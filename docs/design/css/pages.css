@@ -73,6 +73,7 @@ mark.hit { background: var(--warn-soft); color: inherit; border-radius: 2px; box
 .save-before { width: 420px; }
 .save-before-files { max-height: 144px; overflow: auto; margin: 0; padding: 4px 8px; list-style: none; background: var(--fill-1); border-radius: var(--r-sm); }
 .save-before-files li { padding: 4px 0; overflow-wrap: anywhere; }
+.draft-note { display: flex; align-items: center; gap: 6px; padding: 4px 8px; font-size: var(--fs-ctl); color: var(--tx-2); background: var(--warn-soft); }
 .ctxbar { height: 6px; border-radius: 3px; background: var(--fill-2); display: flex; gap: 1px; overflow: hidden; } .ctxbar i { display: block; height: 100%; }
 .empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 16px 12px; }
 .skel { height: 10px; border-radius: 5px; background: var(--fill-2); animation: skel var(--dur-loop) ease-in-out infinite; } @keyframes skel { 50% { opacity: .4; } }
