@@ -36,8 +36,9 @@
   const rightPanel = [
     ['右侧面板容器', '标题栏右侧图标、视图菜单与命令面板负责显隐；未打开视图时显示空态，不会启动 Shell。右侧目前只提供终端视图，其他视图未做。预览：#page=right-panel；开发版：GODE_ED=rightpanel:panel。', '已实现 · 未实机测试'],
     ['自适应分隔线', '拖左边缘时不设固定上限，并排时最多占用工作区宽度扣除编辑区的 300 px。空间不足以并排时成为贴右浮层，最多铺满编辑区。缩窗只限制显示宽度，放大时恢复首选宽度；双击恢复默认 360 px。底部面板的宽度、位置、样式和标签不变；底部最大化时右侧暂不显示。', '已实现 · 未实机测试'],
-    ['独立终端', '从空面板点「打开终端」，或通过视图菜单、命令面板的「在右侧打开终端」启动当前项目的独立 Shell。右侧共用底部终端的字体、配色、输入、查找与滚动；隐藏保留会话，结束按钮按终端设置确认，切换项目或退出时清理。开发版：真实模式 GODE_ED=rightpanel:live，演示模式 GODE_ED=rightpanel:grid；查找：rightpanel:find。', '已实现 · 未实机测试'],
-    ['空态、启动和错误', '无项目时可打开文件夹；结束会话后可重新启动。启动中可取消，失败可重试。预览：#page=right-panel&amp;right=no-project、empty、loading、error 或 confirm；开发版：GODE_ED=rightpanel:no-project、empty、loading、error 或 confirm。', '已实现 · 未实机测试'],
+    ['顶部工具栏与会话标签', '沿用底部面板的 28 px 顶部栏、会话胶囊与图标按钮。右上角「+」打开或新建终端；新建后自动选中。标签显示自定义名称、程序标题或默认名称，同名追加序号。窄宽优先保留当前标签，长标题省略、悬停看全文，其他会话可从「更多操作」切换，按钮始终可用。菜单也可重命名和关闭当前会话。预览：#page=right-panel&amp;right=tabs、menu 或 rename；开发版：GODE_ED=rightpanel:tabs、menu 或 rename。', '已实现 · 未实机测试'],
+    ['独立终端', '通过顶部「+」可打开多个独立 Shell；视图菜单、命令面板的「在右侧打开终端」优先回到当前会话。右侧共用底部终端的字体、配色、输入、查找与滚动，不共享会话。切换或隐藏保留各会话的输出和回看位置，标签旁的关闭按钮只结束当前会话，按终端设置确认；切换项目或退出时清理。开发版：真实模式 GODE_ED=rightpanel:live，演示模式 GODE_ED=rightpanel:grid；查找：rightpanel:find。', '已实现 · 未实机测试'],
+    ['空态、启动和错误', '隐藏面板不关闭终端；关闭最后一个会话只留下空态和顶部入口。无项目时提示打开文件夹。启动中可取消，失败可在原标签重试。预览：#page=right-panel&amp;right=no-project、empty、loading、error 或 confirm；开发版：GODE_ED=rightpanel:no-project、empty、loading、error 或 confirm。', '已实现 · 未实机测试'],
     terminalReflow,
   ];
   const terminal = [

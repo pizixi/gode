@@ -158,7 +158,7 @@ func (a *App) termPreviewGrid(c *ui.Context, tp *termPanel) {
 			}
 		})
 		kit.Btn(c, "退出预览", kit.BtnOpt{Small: true, Variant: kit.BtnGhost}).OnClick(func() {
-			if tp == a.ide.rightTerm {
+			if tp.rightID != 0 {
 				a.endRightTerminal(tp)
 				return
 			}

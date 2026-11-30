@@ -18,8 +18,16 @@
 .right-panel { position: relative; flex: none; width: clamp(240px, var(--right-width), calc(100cqw - 300px)); min-height: 0; }
 .right-panel-body { display: flex; flex-direction: column; height: 100%; overflow: hidden; background: var(--bg); border-left: 1px solid var(--bd-2); }
 [data-scheme="b"] .right-panel-body { border: 0; border-radius: var(--r-lg); box-shadow: var(--sh-1); }
-.right-panel-head { height: 28px; flex: none; display: flex; align-items: center; gap: 4px; padding: 0 4px 0 10px; border-bottom: 1px solid var(--bd-1); }
-.right-panel-head strong { font-size: var(--fs-ctl); font-weight: var(--fw-medium); }
+.right-panel-head { height: 28px; align-items: center; }
+.right-panel-head > .tab { flex: none; align-self: stretch; font-size: var(--fs-body); }
+.right-term-tabs { flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 1px; }
+.right-term-slot { display: inline-flex; align-items: center; gap: 1px; min-width: 0; }
+.right-term-slot[hidden] { display: none; }
+.right-term-slot .chip { min-width: 0; justify-content: flex-start; flex: 0 1 auto; }
+.right-term-tabs[data-multiple] .chip { max-width: 168px; }
+.right-term-rename .inp { height: 20px; width: 100%; padding-inline: 5px; }
+.right-term-menu { position: absolute; z-index: 3; right: 6px; top: 29px; min-width: 128px; max-width: calc(100% - 12px); max-height: calc(100% - 34px); overflow: auto; }
+.right-term-menu .mi { width: 100%; padding-inline: 8px; text-align: left; }
 .term.term-reflow { white-space: pre-wrap; word-break: break-all; }
 .right-term-state { display: flex; align-items: center; gap: 8px; padding: 6px 10px; }
 .right-term-find { position: absolute; top: 34px; right: 8px; left: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; border-radius: var(--r-md); border: 1px solid var(--bd-2); padding: 3px 4px 3px 8px; background: var(--bg-raised); }

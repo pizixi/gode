@@ -10,7 +10,24 @@
   const previewPlatforms = [['mac', 'macOS'], ['win', 'Windows 11 22H2+'], ['legacy', '旧版 Windows'], ['linux', 'Linux · GTK 3'], ['opaque', '系统降低透明度']];
   const state = { page: params.get('page') || 'work', nav: 'files', panel: true, side: true, theme: params.get('theme') || 'paper', scheme: params.get('scheme') || 'a', wallpaper: '', path: '', blur: 0, opacity: 100, frost: false, platform: params.get('platform') || 'mac', frostAtLaunch: false };
   const rightPreview = params.get('right');
-  Object.assign(state, { rightOpen: false, rightMode: ['grid', 'empty', 'no-project', 'loading', 'error', 'find', 'reflow'].includes(rightPreview) ? rightPreview : rightPreview === 'confirm' ? 'grid' : 'panel', rightWidth: 360, rightConfirm: rightPreview === 'confirm' });
+  const sampleRightTerms = ['tabs', 'menu', 'rename'].includes(rightPreview)
+    ? [{ title: '✳ Claude Code', mode: 'grid' }, { title: '构建 · router-demo', mode: 'reflow' }, { title: '日志 · router-demo', mode: 'grid' }]
+    : ['grid', 'loading', 'error', 'find', 'reflow', 'confirm'].includes(rightPreview)
+      ? [{ title: rightPreview === 'reflow' ? '构建 · router-demo' : '✳ Claude Code', mode: rightPreview === 'confirm' ? 'grid' : rightPreview, busy: rightPreview === 'confirm' }]
+      : [];
+  Object.assign(state, { rightOpen: false, rightEmpty: sampleRightTerms.length || rightPreview === 'empty' ? 'empty' : rightPreview === 'no-project' ? 'no-project' : 'panel', rightTerms: sampleRightTerms, rightActive: 0, rightWidth: 360, rightConfirm: rightPreview === 'confirm', rightMenu: rightPreview === 'menu', rightRename: rightPreview === 'rename' });
+  let rightTermNumber = sampleRightTerms.length;
+  const rightCurrent = () => state.rightTerms[state.rightActive];
+  function newRightTerm() {
+    if (state.rightEmpty === 'no-project') return;
+    state.rightTerms.push({ title: `zsh${++rightTermNumber === 1 ? '' : ` ${rightTermNumber}`}`, mode: 'grid' });
+    state.rightActive = state.rightTerms.length - 1;
+    state.rightEmpty = 'empty';
+  }
+  function closeRightTerm() {
+    state.rightTerms.splice(state.rightActive, 1);
+    state.rightActive = Math.max(0, Math.min(state.rightActive, state.rightTerms.length - 1));
+  }
   document.body.classList.toggle('bare', params.get('bare') === '1');
   const navs = [['files', 'folder', '文件'], ['search', 'search', '搜索'], ['scm', 'branch', '源代码管理']];
   const $ = (selector) => document.querySelector(selector);
@@ -21,7 +38,7 @@
   const sidebar = () => `<aside class="ide-proto-side${params.get('side-scroll') === '1' ? ' side-scroll-preview' : ''}">${state.scheme !== 'c' ? `<div class="ide-proto-tools">${buttons()}</div>` : ''}<div class="side-title">${navs.find(([id]) => id === state.nav)[2]}</div><div class="side-body">${state.nav === 'scm' ? IDE.scm({ graph: true }) : state.nav === 'search' ? IDE.search({ rep: true }) : IDE.tree()}</div></aside>`;
   const editorPreview = params.get('find-sticky') === '1' ? { ov: 'find', sticky: true, scroll: 17 } : {};
   editorPreview.previewTab = params.get('preview-tab');
-  const work = (page) => `<div class="ide-proto-body">${state.scheme === 'c' ? `<aside class="ide-proto-rail">${buttons()}</aside>` : ''}${state.side ? sidebar() : ''}<section class="ide-proto-main"><div class="ide-proto-editor-row" style="--right-width:${state.rightWidth}px"><div class="ide-proto-editor">${page === 'empty' ? empty() : page === 'merge' ? WS.conflict() : page === 'diff' ? IDE.diffView() : IDE.editor(page === 'work' ? editorPreview : {})}</div>${state.rightOpen ? IDE.rightPanel(state.rightMode) : ''}</div>${state.panel || page === 'problems' ? IDE.bpanel(page === 'problems' ? 'problems' : 'term', { history: page === 'terminal', reflow: page === 'terminal' && params.get('term') === 'reflow' }) : ''}</section></div>`;
+  const work = (page) => `<div class="ide-proto-body">${state.scheme === 'c' ? `<aside class="ide-proto-rail">${buttons()}</aside>` : ''}${state.side ? sidebar() : ''}<section class="ide-proto-main"><div class="ide-proto-editor-row" style="--right-width:${state.rightWidth}px"><div class="ide-proto-editor">${page === 'empty' ? empty() : page === 'merge' ? WS.conflict() : page === 'diff' ? IDE.diffView() : IDE.editor(page === 'work' ? editorPreview : {})}</div>${state.rightOpen ? IDE.rightPanel(state) : ''}</div>${state.panel || page === 'problems' ? IDE.bpanel(page === 'problems' ? 'problems' : 'term', { history: page === 'terminal', reflow: page === 'terminal' && params.get('term') === 'reflow' }) : ''}</section></div>`;
   const desc = (title, detail, control) => `<div class="set-row"><div class="grow"><div class="m">${title}</div><div class="d">${detail}</div></div>${control}</div>`;
   const filePreviewLabel = '单击打开预览标签';
   state.filePreview = params.get('file-preview') !== '0';
@@ -81,6 +98,15 @@
     wallpaper.style.backgroundImage = state.wallpaper && state.wallpaper !== sample ? `url("${state.wallpaper}")` : '';
     wallpaper.style.filter = `blur(${state.blur}px)`;
   }
+  function fitRightTabs() {
+    const strip = $('.right-term-tabs');
+    if (!strip) return;
+    const tabs = [...strip.querySelectorAll('.right-term-slot')];
+    const count = Math.max(1, Math.floor((strip.clientWidth - 20) / 73));
+    const end = Math.min(tabs.length, Math.max(count, state.rightActive + 1));
+    tabs.forEach((tab, index) => { tab.hidden = index < end - count || index >= end; });
+    strip.toggleAttribute('data-multiple', Math.min(count, tabs.length) > 1);
+  }
   function render() {
     document.body.dataset.theme = state.theme;
     document.body.dataset.scheme = state.scheme;
@@ -101,6 +127,9 @@
       dialog.addEventListener('cancel', () => { state.rightConfirm = false; render(); });
       dialog.showModal();
     }
+    fitRightTabs();
+    const rename = $('.right-term-rename input');
+    if (rename) { rename.focus(); rename.select(); }
     filterPages();
   }
   function show(page) {
@@ -119,6 +148,11 @@
     if (page) return show(page);
     const control = event.target.closest('[data-action]');
     const id = control?.dataset.action;
+    if (state.rightMenu && id !== 'right-more') {
+      state.rightMenu = false;
+      $('.right-term-menu')?.remove();
+      $('[data-action="right-more"]')?.setAttribute('aria-expanded', 'false');
+    }
     switch (id) {
       case 'toggle-file-preview':
         state.filePreview = !state.filePreview;
@@ -139,18 +173,28 @@
           return show('work');
         }
         state.rightOpen = !state.rightOpen;
+        if (!state.rightOpen) state.rightRename = false;
         break;
       case 'right-open-term':
         state.rightOpen = true;
-        if (state.rightMode === 'panel' || state.rightMode === 'empty') state.rightMode = 'grid';
+        if (!rightCurrent()) newRightTerm();
         if (inSettings()) return show('work');
         break;
-      case 'right-hide': state.rightOpen = false; break;
-      case 'right-start': case 'right-retry': case 'right-folder': case 'right-find-close': state.rightMode = 'grid'; break;
-      case 'right-cancel': case 'right-preview-exit': state.rightMode = 'empty'; break;
-      case 'right-end': state.rightConfirm = true; break;
+      case 'right-new-term': state.rightRename = false; newRightTerm(); break;
+      case 'right-hide': state.rightOpen = state.rightRename = false; break;
+      case 'right-select': state.rightRename = false; state.rightActive = Number(control.dataset.index); break;
+      case 'right-more': state.rightMenu = !state.rightMenu; break;
+      case 'right-rename': state.rightRename = true; break;
+      case 'right-folder': state.rightEmpty = 'empty'; break;
+      case 'right-retry': case 'right-find-close': rightCurrent().mode = 'grid'; break;
+      case 'right-cancel': case 'right-preview-exit': state.rightRename = false; closeRightTerm(); break;
+      case 'right-end':
+        state.rightRename = false;
+        if (rightCurrent()?.busy) state.rightConfirm = true;
+        else closeRightTerm();
+        break;
       case 'right-end-cancel': state.rightConfirm = false; break;
-      case 'right-end-confirm': state.rightConfirm = false; state.rightMode = 'empty'; break;
+      case 'right-end-confirm': state.rightConfirm = false; closeRightTerm(); break;
       case 'files': state.nav = id; return show('work');
       case 'search': case 'scm': state.side = true; return show(id);
       case 'appearance': case 'work': return show(id);
@@ -160,8 +204,24 @@
   });
   document.addEventListener('dblclick', event => {
     const handle = event.target.closest('.right-sash');
-    if (handle) handle.closest('.ide-proto-editor-row').style.setProperty('--right-width', `${state.rightWidth = 360}px`);
+    if (handle) {
+      handle.closest('.ide-proto-editor-row').style.setProperty('--right-width', `${state.rightWidth = 360}px`);
+      fitRightTabs();
+    }
   });
+  document.addEventListener('submit', event => {
+    if (!event.target.matches('.right-term-rename')) return;
+    event.preventDefault();
+    rightCurrent().label = event.target.elements.title.value.trim();
+    state.rightRename = false;
+    render();
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !state.rightMenu && !state.rightRename) return;
+    state.rightMenu = state.rightRename = false;
+    render();
+  });
+  window.addEventListener('resize', fitRightTabs);
   document.addEventListener('pointerdown', event => {
     const handle = event.target.closest('.right-sash');
     if (!handle || event.button !== 0) return;
@@ -175,6 +235,7 @@
     handle.onpointermove = move => {
       state.rightWidth = Math.max(Math.min(240, limit), Math.min(limit, startWidth + startX - move.clientX));
       layout.style.setProperty('--right-width', `${state.rightWidth}px`);
+      fitRightTabs();
     };
     handle.onlostpointercapture = () => { handle.onpointermove = null; handle.classList.remove('dragging'); };
   });

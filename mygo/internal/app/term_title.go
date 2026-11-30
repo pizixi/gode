@@ -47,7 +47,14 @@ func (a *App) termTabRawTitle0(i int) string {
 	if i < 0 || i >= len(a.ide.tps) {
 		return ""
 	}
-	tp := a.ide.tps[i]
+	if title := terminalSessionTitle(a.ide.tps[i]); title != "" {
+		return title
+	}
+	// 前台进程名:PTY 层暂未实现
+	return a.termDefaultName(i)
+}
+
+func terminalSessionTitle(tp *termPanel) string {
 	if s := strings.TrimSpace(tp.label); s != "" {
 		return s
 	}
@@ -59,11 +66,7 @@ func (a *App) termTabRawTitle0(i int) string {
 			return s
 		}
 	}
-	if s := strings.TrimSpace(tp.demoTitle); s != "" {
-		return s
-	}
-	// 前台进程名:PTY 层暂未实现
-	return a.termDefaultName(i)
+	return strings.TrimSpace(tp.demoTitle)
 }
 
 // termPathLike 是否应按路径做中间截断。

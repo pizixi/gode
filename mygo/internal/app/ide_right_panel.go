@@ -17,9 +17,9 @@ type rightViewKind string
 const rightViewTerminal rightViewKind = "terminal"
 
 type rightView struct {
-	id, icon, title string
-	tools, body     func(*ui.Context)
-	focus, blur     func()
+	id, icon, title   string
+	tabs, tools, body func(*ui.Context)
+	focus, blur       func()
 }
 
 func (a *App) activeRightView() rightView {
@@ -27,8 +27,8 @@ func (a *App) activeRightView() rightView {
 	case rightViewTerminal:
 		return a.rightTerminalView()
 	default:
-		return rightView{id: "empty", icon: "panelR", title: "右侧面板", body: func(c *ui.Context) {
-			a.paneActionState(c, "还没有打开视图", "打开终端", a.openRightTerminal)
+		return rightView{id: "empty", icon: "panelR", title: "右侧面板", tools: a.rightTerminalNewButton, body: func(c *ui.Context) {
+			a.rightPanelEmptyState(c, "还没有打开视图")
 		}}
 	}
 }
@@ -120,14 +120,31 @@ func (a *App) rightPanel(c *ui.Context) {
 }
 
 func (a *App) rightPanelHeader(c *ui.Context, view rightView) {
-	ui.Row(c).Height(28).Shrink(0).Padding(0, 4, 0, 10).Gap(4).AlignItems(ui.Center).
+	ui.Row(c.Key("right-pane-head")).Height(28).Shrink(0).PaddingX(6).Gap(2).AlignItems(ui.Center).
 		BorderWidth(0, 0, 1, 0).BorderColor(a.tk.Bd1).Children(func() {
-		kit.Ic(c, view.icon, kit.S12)
-		ui.Text(c, view.title).FontWeight(500)
-		ui.Spacer(c).Grow(1)
+		ui.Row(c).Height(28).Shrink(0).PaddingX(7).Gap(5).AlignItems(ui.Center).Children(func() {
+			kit.Ic(c, view.icon, kit.S12)
+			ui.Text(c, view.title).FontWeight(500).SingleLine()
+			if view.id != "empty" {
+				ui.Box(c).Absolute().Left(7).Right(7).Bottom(0).Height(2).Radius(2).Background(a.tk.Ac)
+			}
+		})
+		if view.tabs != nil {
+			view.tabs(c)
+		} else {
+			ui.Spacer(c).Grow(1)
+		}
 		if view.tools != nil {
 			view.tools(c)
 		}
-		kit.Ib(c.Key("right-pane-hide"), "x", kit.IbOpt{Small: true, Tip: "隐藏右侧面板"}).OnClick(a.hideRightPanel)
+		kit.Ib(c.Key("right-pane-hide"), "x", kit.IbOpt{Small: true, Tip: "隐藏右侧面板"}).Shrink(0).OnClick(a.hideRightPanel)
 	})
+}
+
+func (a *App) rightPanelEmptyState(c *ui.Context, message string) {
+	if !a.rightTerminalAvailable() {
+		a.paneActionState(c, "打开项目文件夹后可启动终端", "打开文件夹…", a.openAddProject)
+		return
+	}
+	ui.Text(c, message).Margin(6, 10, 6, 10).TextColor(a.tk.Tx2)
 }

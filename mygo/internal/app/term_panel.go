@@ -43,6 +43,7 @@ type termPanel struct {
 	resizing   bool
 	detached   atomic.Bool
 	launch     atomic.Pointer[term.Term]
+	rightID    int
 	preview    string
 	reflowDemo *term.Term
 	cellW      float32
@@ -88,10 +89,11 @@ func (a *App) redraw() {
 
 // closeTerm 结束当前工作区的终端进程(切项目、重启、退出时)。
 func (a *App) closeTerm() {
-	for tp := range a.ide.terminals {
+	for _, tp := range a.ide.tps {
 		a.detachTerm(tp)
 	}
-	a.ide.tps, a.ide.tpSel, a.ide.rightTerm = nil, 0, nil
+	a.closeRightTerminals()
+	a.ide.tps, a.ide.tpSel = nil, 0
 	a.termFocus, a.termFocusWithin, a.termPasteReq = nil, nil, nil
 }
 
@@ -204,7 +206,7 @@ func (a *App) startTerminal(tp *termPanel, cols, rows int) {
 				return
 			}
 			tp.t, tp.initCmd = tm, ""
-			if tp != a.ide.rightTerm && !a.rightPanelShown() {
+			if tp.rightID == 0 && !a.rightPanelShown() {
 				tp.focusIt = true
 			}
 		}
@@ -243,7 +245,7 @@ func (a *App) termPreview(c *ui.Context, tp *termPanel) bool {
 		})
 	case "loading":
 		a.paneActionState(c, "正在启动终端…", "取消", func() {
-			if tp == a.ide.rightTerm {
+			if tp.rightID != 0 {
 				a.endRightTerminal(tp)
 				return
 			}
@@ -262,8 +264,8 @@ func (a *App) visibleTerminal(tp *termPanel) bool {
 	if tp == nil || tp.detached.Load() || !a.wsShown() {
 		return false
 	}
-	if tp == a.ide.rightTerm {
-		return a.rightPanelShown() && a.ide.rightView == rightViewTerminal
+	if tp.rightID != 0 {
+		return tp == a.ide.rightTerm && a.rightPanelShown() && a.ide.rightView == rightViewTerminal
 	}
 	return a.ide.bottomOpen && a.ide.bottomTab == "term" && len(a.ide.tps) > 0 && a.ide.tpc() == tp
 }
@@ -350,7 +352,7 @@ func (a *App) realTerminal(c *ui.Context, tp *termPanel, key string) {
 			return
 		case tp.starting:
 			a.paneActionState(c, "正在启动终端…", "取消", func() {
-				if tp == a.ide.rightTerm {
+				if tp.rightID != 0 {
 					a.endRightTerminal(tp)
 					return
 				}
@@ -453,7 +455,7 @@ func (a *App) termReturnToBottom(c *ui.Context, tp *termPanel) {
 
 func (a *App) termViewport(c *ui.Context, tp *termPanel, draw func()) {
 	key := "term"
-	if tp == a.ide.rightTerm {
+	if tp.rightID != 0 {
 		key = "right-term"
 	}
 	view := ui.Scroll(c).Key(key).Grow(1).MinHeight(0)
@@ -474,9 +476,15 @@ func (a *App) replaceTerminal(tp *termPanel, message string) {
 		return
 	}
 	a.detachTerm(tp)
-	next := &termPanel{cwd: tp.cwd, cellW: tp.cellW, label: tp.label, err: message, focusIt: message == ""}
-	if tp == a.ide.rightTerm {
-		a.ide.rightTerm = next
+	next := &termPanel{cwd: tp.cwd, cellW: tp.cellW, label: tp.label, err: message, focusIt: message == "", rightID: tp.rightID}
+	if tp.rightID != 0 {
+		a.blurRightTerminal(tp)
+		for index, current := range a.ide.rightTerms {
+			if current == tp {
+				a.ide.rightTerms[index], a.ide.rightTerm = next, next
+				break
+			}
+		}
 	} else {
 		a.ide.tps[a.ide.tpSel] = next
 	}

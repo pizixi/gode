@@ -23,20 +23,57 @@ func TestRightPanelRetainsIndependentTerminal(t *testing.T) {
 	if a.ide.rightTerm != right {
 		t.Fatal("重新打开应继续使用之前的右侧会话")
 	}
+	a.startRightTerminal()
+	second := a.ide.rightTerm
+	if second == right || len(a.ide.rightTerms) != 2 || !a.visibleTerminal(second) || a.visibleTerminal(right) || right.detached.Load() {
+		t.Fatal("新建会话应选中新的标签并保留原会话")
+	}
+	right.find.query, right.st.Y = "历史输出", 64
+	a.selectRightTerminal(right)
+	if !a.visibleTerminal(right) || a.visibleTerminal(second) || right.find.query != "历史输出" || right.st.Y != 64 {
+		t.Fatal("切换标签应还原对应会话的查找和回看位置")
+	}
+	a.openRightTerminal()
+	if a.ide.rightTerm != right || len(a.ide.rightTerms) != 2 {
+		t.Fatal("从视图入口打开应复用当前右侧会话")
+	}
 	a.togglePanelMax()
 	if a.rightPanelShown() || !a.visibleTerminal(bottom) || a.ide.rightTerm != right {
 		t.Fatal("底部最大化应只暂时隐藏右侧面板")
 	}
 	a.togglePanelMax()
 	a.endRightTerminal(right)
-	if !a.rightPanelShown() || !right.detached.Load() || a.ide.rightTerm != nil || a.ide.tpc() != bottom || bottom.detached.Load() {
+	if a.ide.rightTerm != second || !right.detached.Load() || !a.visibleTerminal(second) {
+		t.Fatal("结束当前会话应切换到相邻的会话")
+	}
+	a.endRightTerminal(second)
+	if !a.rightPanelShown() || !second.detached.Load() || a.ide.rightTerm != nil || a.ide.tpc() != bottom || bottom.detached.Load() {
 		t.Fatal("结束右侧会话应留下右侧空态与原来的底部会话")
 	}
 	a.startRightTerminal()
 	right = a.ide.rightTerm
+	a.startRightTerminal()
+	second = a.ide.rightTerm
+	a.replaceTerminal(second, "重试演示")
+	replacement := a.ide.rightTerm
+	if replacement == second || replacement.rightID != second.rightID || !second.detached.Load() || a.ide.rightTerms[1] != replacement {
+		t.Fatal("重试应替换同一个标签内的会话")
+	}
 	a.closeTerm()
-	if a.ide.rightTerm != nil || len(a.ide.tps) != 0 || !right.detached.Load() || !bottom.detached.Load() {
+	if a.ide.rightTerm != nil || len(a.ide.rightTerms) != 0 || len(a.ide.tps) != 0 || !right.detached.Load() || !replacement.detached.Load() || !bottom.detached.Load() {
 		t.Fatal("切换项目时应清理两处的终端会话")
+	}
+}
+
+func TestRightTerminalTabsKeepActiveVisible(test *testing.T) {
+	if start, end := rightTermTabRange(5, 4, 104); start != 4 || end != 5 {
+		test.Fatalf("窄宽应保留激活项：%d 至 %d", start, end)
+	}
+	if start, end := rightTermTabRange(5, 3, 250); start != 1 || end != 4 {
+		test.Fatalf("足够宽时应保留相邻标签：%d 至 %d", start, end)
+	}
+	if start, end := rightTermTabRange(3, 0, 360); start != 0 || end != 3 {
+		test.Fatalf("宽面板应保留全部标签：%d 至 %d", start, end)
 	}
 }
 

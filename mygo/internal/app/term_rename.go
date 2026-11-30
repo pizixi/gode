@@ -18,11 +18,18 @@ type termRen struct {
 
 // termBaseName 是没有重命名 / 终端标题时的基础名:启动目录名,没有目录就用 shell 名。
 func (a *App) termBaseName(i int) string {
-	if i >= 0 && i < len(a.ide.tps) && a.ide.tps[i].cwd != "" {
-		return filepath.Base(a.ide.tps[i].cwd)
+	if i >= 0 && i < len(a.ide.tps) {
+		return terminalBaseName(a.ide.tps[i].cwd, a.proj)
 	}
-	if a.proj != "" {
-		return filepath.Base(a.proj)
+	return terminalBaseName("", a.proj)
+}
+
+func terminalBaseName(cwd, project string) string {
+	if cwd != "" {
+		return filepath.Base(cwd)
+	}
+	if project != "" {
+		return filepath.Base(project)
 	}
 	return shellName()
 }
@@ -86,32 +93,8 @@ func (a *App) termChip(c *ui.Context, i int, tabW float32) {
 		return
 	}
 	raw := a.termTabRawTitle(i)
-	show := raw
 	on := a.ide.tpSel == i
-	chip := ui.ButtonBase(c).Key("term-chip-" + itoa(i)).Height(theme.Px(22)).PaddingX(7).Radius(t.RSm()).Gap(4).
-		AlignItems(ui.Center).FontSize(theme.Px(11.5)).Cursor(ui.CursorPointer).Tooltip(raw)
-	if tabW > 0 {
-		chip.MaxWidth(tabW)
-		show = termTabTitle(raw, max(tabW-termTabPadX-8, 16))
-	} else {
-		chip.Shrink(1)
-	}
-	col := t.Tx2
-	if on {
-		chip.Background(t.Fill2)
-		col = t.Tx1
-	} else if chip.Hovered() {
-		chip.Background(t.Fill1)
-		col = t.Tx1
-	}
-	chip.TextColor(col)
-	chip.Children(func() {
-		kit.Ic(c, "terminal", kit.S12)
-		text := ui.Text(c, show).SingleLine().MinWidth(0)
-		if tabW <= 0 && termPathLike(show) {
-			text.TruncateMiddle()
-		}
-	})
+	chip := a.termSessionChip(c, "term-chip-"+itoa(i), raw, tabW, on)
 	if chip.Clicked() {
 		a.ide.tpSel = i
 		a.ide.tpc().focusIt = true
@@ -132,4 +115,33 @@ func (a *App) termChip(c *ui.Context, i int, tabW float32) {
 	if on && len(a.ide.tps) > 1 {
 		kit.Ib(c, "x", kit.IbOpt{Small: true, Tip: "关闭这个终端"}).OnClick(func() { a.askCloseTermTab(i) })
 	}
+}
+
+func (a *App) termSessionChip(c *ui.Context, key, raw string, tabW float32, on bool) ui.Element {
+	colors := a.tk
+	show := raw
+	chip := ui.ButtonBase(c).Key(key).Height(theme.Px(22)).PaddingX(7).Radius(colors.RSm()).Gap(4).
+		AlignItems(ui.Center).FontSize(theme.Px(11.5)).Cursor(ui.CursorPointer).Tooltip(raw)
+	if tabW > 0 {
+		chip.MaxWidth(tabW)
+		show = termTabTitle(raw, max(tabW-termTabPadX-8, 16))
+	} else {
+		chip.Shrink(1)
+	}
+	col := colors.Tx2
+	if on {
+		chip.Background(colors.Fill2)
+		col = colors.Tx1
+	} else if chip.Hovered() {
+		chip.Background(colors.Fill1)
+		col = colors.Tx1
+	}
+	chip.TextColor(col)
+	return chip.Children(func() {
+		kit.Ic(c, "terminal", kit.S12)
+		text := ui.Text(c, show).SingleLine().MinWidth(0)
+		if tabW <= 0 && termPathLike(show) {
+			text.TruncateMiddle()
+		}
+	})
 }

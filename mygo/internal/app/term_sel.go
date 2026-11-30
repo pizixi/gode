@@ -550,7 +550,7 @@ func (a *App) termFindBar(c *ui.Context, tp *termPanel) {
 	}
 	bar := ui.Row(c).Key("tfind").Absolute().Top(6).Right(16).Height(theme.Px(30)).Padding(0, 4, 0, 8).Gap(4).AlignItems(ui.Center).
 		Background(t.Raised).Radius(t.RMd()).Border(1, t.Bd2)
-	right := tp == a.ide.rightTerm
+	right := tp.rightID != 0
 	compact := right && tp.bodyR.W < 328
 	if right {
 		bar.Left(8).Right(8)
@@ -720,7 +720,7 @@ func (a *App) termMenu(c *ui.Context, body ui.Element, tp *termPanel) {
 			tp.t.ClearCmdBlocks()
 			tp.t.SendText("\x0c") // Ctrl-L
 		}
-		if tp != a.ide.rightTerm {
+		if tp.rightID == 0 {
 			m.Separator()
 			if menuItem(m, "新建终端").Disabled(a.proj == "").Tooltip(map[bool]string{true: "演示模式没有真实终端"}[a.proj == ""]).Chosen() {
 				a.newTerm()

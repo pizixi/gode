@@ -181,9 +181,16 @@ type ide struct {
 	sel  string          // 文件树里选中的路径
 
 	bottomOpen bool
-	rightOpen  bool
-	rightView  rightViewKind
-	rightTerm  *termPanel
+
+	rightOpen          bool
+	rightView          rightViewKind
+	rightTerms         []*termPanel
+	rightTerm          *termPanel
+	rightTermSeq       int
+	rightTermMenu      bool
+	rightTermRename    *rightTermRename
+	rightTermNoProject bool
+
 	onSaved    func(path string) // 保存成功后(语言服务 didSave)
 	beforeSave func(*ideTab)     // 保存前(设置:保存时格式化 / 去行尾空白)
 	onDiskSnap func(*ideTab)     // 打开 / 保存后记录磁盘快照(外部修改检测)
@@ -682,8 +689,10 @@ func (d *ide) terminals(yield func(*termPanel) bool) {
 			return
 		}
 	}
-	if d.rightTerm != nil {
-		yield(d.rightTerm)
+	for _, tp := range d.rightTerms {
+		if !yield(tp) {
+			return
+		}
 	}
 }
 
