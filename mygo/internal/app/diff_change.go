@@ -88,6 +88,7 @@ func (a *App) changeDiff(tab *ideTab, verb, target string, staged bool, hunks []
 		return
 	}
 	beforeOld, beforeNew := tab.dvOld, tab.dvNew
+	tab.cancelDiffLoad()
 	what := verb + target
 	tab.diffBusy, tab.diffIssue, a.sc.busy = true, "", what
 	a.bg("写入选中的差异", func() func() {
@@ -163,11 +164,14 @@ func (a *App) applyDiffSource(tab *ideTab, old, work string) {
 }
 
 func (a *App) diffOperationBar(c *ui.Context, tab *ideTab) {
-	if !tab.diffBusy && tab.diffIssue == "" {
+	if !tab.diffBusy && tab.diffIssue == "" && tab.diffLoadMessage == "" {
 		return
 	}
 	ui.Row(c).Gap(8).Padding(4, 8).Background(a.tk.WarnSoft).AlignItems(ui.Center).Shrink(0).Children(func() {
 		label := tab.diffIssue
+		if label == "" {
+			label = tab.diffLoadMessage
+		}
 		if tab.diffBusy {
 			label = "正在核对版本并写入…"
 		}
@@ -183,6 +187,8 @@ func (a *App) reloadDiffSource(tab *ideTab) {
 		return
 	}
 	src := a.sourceForDiff(tab.dk, tab.path)
+	tab.cancelDiffLoad()
+	tab.diffLoadMessage = ""
 	tab.diffBusy = true
 	a.bg("刷新差异", func() func() {
 		defer diag.SpanSlow("scm", "刷新差异", 250*time.Millisecond)()

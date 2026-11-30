@@ -43,6 +43,7 @@
   editorPreview.searchHit = params.get('match') === '1';
   state.session = params.get('project-session');
   state.diffOperation = params.get('operation');
+  state.paletteLoad = params.get('palette') === 'loading';
   state.restore = params.get('restore') !== '0';
   const sessionEditor = () => {
     if (state.session === 'loading') return '<div class="ide-proto-empty" role="status">正在恢复文件…</div>';
@@ -172,6 +173,12 @@
       dialog.addEventListener('cancel', () => { state.replacement = ''; render(); });
       dialog.showModal();
     }
+    if (state.page === 'work' && state.paletteLoad) {
+      $('#vmain').insertAdjacentHTML('beforeend', '<dialog id="palette-loading" aria-label="命令面板"><div class="dlg save-before"><input class="inp" aria-label="搜索命令与文件" value="router" autofocus><div class="row">Git：打开提交图谱</div><div class="row t3" role="status">正在查找文件…</div><button class="btn ghost" data-action="palette-close">关闭</button></div></dialog>');
+      const dialog = $('#palette-loading');
+      dialog.addEventListener('cancel', () => { state.paletteLoad = false; render(); });
+      dialog.showModal();
+    }
     fitRightTabs();
     const rename = $('.right-term-rename input');
     if (rename) { rename.focus(); rename.select(); }
@@ -206,6 +213,7 @@
       case 'replace-cancel': state.replacement = ''; break;
       case 'replace-preview': state.replacement = 'preview'; break;
       case 'diff-refresh': state.diffOperation = ''; break;
+      case 'palette-close': state.paletteLoad = false; break;
       case 'draft-compare': state.session = 'draft-compare'; break;
       case 'toggle-file-preview':
         state.filePreview = !state.filePreview;

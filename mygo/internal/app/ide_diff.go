@@ -1,16 +1,13 @@
 package app
 
 import (
-	"os"
 	"path"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
-	"gode/internal/diag"
 	"gode/internal/kit"
 	"gode/internal/theme"
-	"gode/internal/vcs"
 )
 
 // 差异标签:对比的三种来源与块级操作。
@@ -50,63 +47,15 @@ func (a *App) openDiffKind(kind, p string, pin bool) {
 		if pin {
 			t.preview = false
 		}
-		d.active, d.sel = id, p
+		if d.tabOn(id, d.paneTabs(d.paneSel)) != t {
+			d.paneSel = 1 - d.paneSel
+		}
+		*d.paneActive(d.paneSel), d.sel = id, p
 		return
 	}
-	// 设置 → 源代码管理 → Diff 大小上限:超过先确认,避免大文件计算 diff 卡界面
-	if !a.diffForce[id] {
-		if st, err := os.Stat(d.fs.Abs(p)); err == nil {
-			if n := st.Size(); vcs.ExceedsDiffLimit(n, a.DiffMaxPref()) {
-				diag.L("app").Info("差异超过大小上限", "path", p, "size", n, "limit", a.DiffMaxPref())
-				a.confirmDlg("文件较大,仍要显示差异?",
-					baseName(p)+" 约 "+itoa(int(n/1024))+" KB,超过设置里的 Diff 大小上限("+a.DiffMaxPref()+")。计算差异可能让界面短暂卡顿。",
-					"仍然显示", false, func() {
-						if a.diffForce == nil {
-							a.diffForce = map[string]bool{}
-						}
-						a.diffForce[id] = true
-						a.openDiffKind(kind, p, pin)
-					})
-				return
-			}
-		}
-	}
-	old, nw, label := a.diffSources(kind, p)
-	d.addDiffTab(id, p, label, old, nw, pin)
-	if t := d.tab(id); t != nil {
-		t.dk, t.dvOld, t.dvNew = kind, old, nw
-		t.dv.Editable = kind != dkStaged
-		a.configureDiff(t)
-		if a.diffIgnoreWS() {
-			a.rebuildDiff(t)
-		}
-	}
-}
-
-// diffSources 取某种差异两侧的最新内容(旧侧 / 新侧)与标题。
-func (a *App) diffSources(kind, p string) (old, nw, label string) {
-	d := a.ide
-	head := func() string { s, _ := d.headOf(p); return s }
-	work := func() string { s, _ := d.fs.Read(p); return s }
-	index := func() string {
-		if r, rel := a.repoAt(p); r != nil {
-			if s, ok := r.Index(rel); ok {
-				return s
-			}
-		}
-		return head()
-	}
-	switch kind {
-	case dkWork:
-		return index(), work(), "暂存区 ↔ 工作区"
-	case dkStaged:
-		old, nw = head(), index()
-		if nw == old { // 演示仓库没有真正的暂存区内容:用工作区的版本代替(真实 git 里暂存的改动不会与 HEAD 相同)
-			nw = work()
-		}
-		return old, nw, "HEAD ↔ 暂存区"
-	}
-	return head(), work(), "HEAD ↔ 工作区"
+	tab := &ideTab{id: id, path: p, dk: kind, diff: true, preview: !pin}
+	d.addTab(tab)
+	a.loadDiff(tab, false, false)
 }
 
 // refreshDiffTabs 在 SCM 重读完成后刷新已打开的差异标签:暂存 / 取消暂存 / 提交 / 外部修改之后,
@@ -116,42 +65,10 @@ func (a *App) refreshDiffTabs() {
 	if d == nil {
 		return
 	}
-	for _, t := range append(append([]*ideTab{}, d.tabs...), d.tabs2...) {
-		if !t.diff || t.dv == nil || t.diffBusy {
-			continue
-		}
-		kind := ""
-		for _, k := range []string{dkWork, dkStaged, dkHead} { // 只处理 HEAD / 暂存区 / 工作区三种标签,提交与比较的差异是固定快照
-			if t.id == diffID(k, t.path) {
-				kind = k
-			}
-		}
-		if kind == "" {
-			continue
-		}
-		old, nw, _ := a.diffSources(kind, t.path)
-		if t.imgd != nil {
-			a.refreshImgDiff(t, old, nw)
-			if !t.imgd.textOK {
-				continue
-			}
-		}
-		changed := false
-		if t.dv.Old.String() != old {
-			t.dv.Old.Reset(old)
-			changed = true
-		}
-		edited := kind != dkStaged && (t.dv.New.Modified() || !a.diffIgnoreWS() && t.dv.New.String() != normEOL(t.dvNew))
-		if !edited && t.dv.New.String() != nw {
-			t.dv.New.Reset(nw)
-			changed = true
-		}
-		if !edited {
-			t.dvNew = nw
-		}
-		t.dvOld = old
-		if changed {
-			a.syncDiffAnns(t)
+	for pane := int8(0); pane <= 1 && (pane == 0 || d.splitDir != 0); pane++ {
+		t := d.curOn(pane)
+		if t != nil && t.diff && t.dv != nil && !t.diffBusy && t.diffLoad == nil && t.dk != "" && t.id == diffID(t.dk, t.path) {
+			a.loadDiff(t, true, true)
 		}
 	}
 }
@@ -238,6 +155,10 @@ func (a *App) diffLayout(tb *ideTab, narrow bool) editor.DiffLayout {
 
 // diffTab 是差异标签的内容:顶栏(文件 / 来源 / 增删 / 上下一处 / 视图切换)+ 差异正文。
 func (a *App) diffTab(c *ui.Context, tb *ideTab) {
+	if tb.dv == nil {
+		a.diffLoadingView(c, tb)
+		return
+	}
 	if tb.imgd != nil { // 图片 / 二进制:并排预览,不走逐行文本对比
 		a.imgDiffTab(c, tb)
 		return
@@ -252,7 +173,7 @@ func (a *App) diffTab(c *ui.Context, tb *ideTab) {
 	narrow := a.wsNarrow()
 	dv.Layout = a.diffLayout(tb, narrow)
 	adds, dels := dv.Stats()
-	hunks := dv.Hunks()
+	hunks := tb.diffHunks
 	ui.Row(c).Height(theme.Px(30)).Shrink(0).PaddingX(12).Gap(8).AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(t.Bd1).Children(func() {
 		a.fileIc(c, path.Base(tb.path))
 		ui.Text(c, path.Base(tb.path)).FontWeight(500).SingleLine().Shrink(0)

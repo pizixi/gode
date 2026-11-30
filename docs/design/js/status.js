@@ -2,6 +2,7 @@
   const sideScroll = ['左侧栏滚动条', '文件、搜索与源代码管理的滚动轨道贴侧栏右缘；行高亮和按钮不伸入轨道，标题与拖拽行为不变。预览：#page=work&amp;side-scroll=1。', '已实现 · 未实机测试'];
   const saveBefore = ['保存后关闭或切换', '关闭标签、编辑器组、窗口或切换项目时，列出即将关闭的未保存文件，可取消、丢弃或保存后继续。后台逐个保存，保存失败停在原处，显示路径和原因。预览：#page=work&amp;project-session=confirm、confirm-tab、confirm-group、confirm-saving 或 confirm-error。演示版：GODE_ED=projectsession:对应状态。', '已实现 · 未实机测试'];
   const work = [
+    ['命令面板后台查找', '命令立即可用。最多缓存 5,000 个文件路径，预览只读取开头 32 KiB，结果更新时保留选中项。预览：#page=work&amp;palette=loading；演示版：GODE_ED=palette-loading。', '已实现 · 未实机测试'],
     ['编辑器工作台', '文件、搜索、源代码管理、编辑器标签与底部面板共用同一工作台。真实模式不初始化演示项目数据。', '已实现 · 未实机测试'],
     ['编辑时保留预览标签', '斜体的文件预览首次修改内容后变为普通标签，并显示未保存圆点。再单击其他文件不会替换该标签；保存或撤销也不恢复预览。可编辑差异的未保存修改也不会被预览替换。自动保留不等于「固定标签」菜单的缩窄置左。预览：#page=work&amp;preview-tab=clean 或 edited；演示版：GODE_ED=filepreview:clean 或 filepreview:edited。', '已实现 · 未实机测试'],
     sideScroll,
@@ -29,6 +30,7 @@
     ['单击打开预览标签', '设置 → 编辑器 → 文件树。默认开启：单击未打开的文件复用预览位，双击保留；关闭时单击直接打开为普通标签。设置立即生效并自动保存，不改变其他入口。预览：#page=editor-settings；关闭态：#page=editor-settings&amp;file-preview=0。开发版：GODE_SCREEN=settings GODE_TAB=editor；演示关闭态：GODE_ED=filepreview:off。', '已实现 · 未实机测试'],
   ];
   const diff = [
+    ['后台加载差异', '先打开标签，最多并行读取两个差异；只定期刷新可见差异，复用未变化的差异注解。设置中的大小上限提供继续入口，加载失败提供重试。预览：#page=diff&amp;operation=loading、large 或 load-error；演示版：GODE_ED=diff-load:loading、large 或 error。', '已实现 · 未实机测试'],
     ['按块与按行操作', '在后台校验暂存区和工作区，再写入选中的差异。显示进行中、版本过期或写入失败，失败时保留选区。预览：#page=diff&amp;operation=busy、stale 或 error；演示版：GODE_ED=diff-operation:对应状态。', '已实现 · 未实机测试'],
   ];
   const appearance = [

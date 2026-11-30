@@ -79,7 +79,9 @@ fn normalize(path: &str) -> String {
     return `<div class="ur ${a ? 'add' : ''}"><span class="no">${a ? '' : r.o[0]}</span><span class="no no2">${r.n[0]}</span><span class="sg">${a ? '+' : ''}</span><span class="tx">${rust((a ? r.n : r.o)[1])}</span></div>`;
   }).join('');
   /** 差异标签。o.unified 统一视图 / o.staged 暂存区 ↔ HEAD / o.sel 选中行后的行级操作条 */
-  IDE.diffView = (o = {}) => `<div class="dv-bar">${ic('diff', 's12')}<b>router.rs</b><span class="t3">${o.staged ? 'HEAD ↔ 暂存区' : '暂存区 ↔ 工作区'}</span>${tag('+4 −2', 'ok')}<span class="grow"></span><span class="t3 fs-cap num">1 / 2</span>
+  IDE.diffView = (o = {}) => ['loading', 'large', 'load-error'].includes(o.operation)
+    ? `<div class="ide-proto-empty" role="status"><strong>router.rs</strong><p class="t2">${o.operation === 'loading' ? '正在加载差异…' : o.operation === 'large' ? '文件超过设置中的差异大小上限。' : '无法加载差异。'}</p>${o.operation === 'loading' ? '' : `<button class="btn" data-action="diff-refresh">${o.operation === 'large' ? '仍然显示' : '重试'}</button>`}</div>`
+    : `<div class="dv-bar">${ic('diff', 's12')}<b>router.rs</b><span class="t3">${o.staged ? 'HEAD ↔ 暂存区' : '暂存区 ↔ 工作区'}</span>${tag('+4 −2', 'ok')}<span class="grow"></span><span class="t3 fs-cap num">1 / 2</span>
       ${ib('chevU', 'sm', '上一处差异 ⌥F5')}${ib('chevD', 'sm', '下一处差异 F5')}${U.seg(['左右', '统一'], o.unified ? 1 : 0)}${ib('wand', 'sm', '忽略空白')}${ib('edit', 'sm', '在差异里直接编辑(右侧)')}${btn('打开文件', 'sm ghost', 'ext')}</div>
     ${o.operation ? `<div class="draft-note" role="status"><span class="grow">${o.operation === 'busy' ? '正在核对版本并写入…' : o.operation === 'stale' ? '暂存区或工作区已变化。差异已刷新，请重新选择。' : '写入失败。请检查文件权限后重试。'}</span>${o.operation === 'busy' ? '' : '<button class="btn sm ghost" data-action="diff-refresh">刷新差异</button>'}</div>` : ''}
     ${o.sel ? `<div class="dv-sel card">${ic('check', 's12 c-ac')}<span class="grow">已选中 2 行</span>${btn('暂存所选行', 'sm soft', 'plus')}${btn('还原所选行', 'sm ghost', 'undo')}</div>` : ''}

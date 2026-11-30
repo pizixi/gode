@@ -18,30 +18,36 @@ var ideLog = diag.L("ide")
 
 // ideTab 是编辑区的一个标签:真文件,或某个文件的左右对比(HEAD ↔ 工作区)。
 type ideTab struct {
-	id         string // 文件 = 相对路径;对比 = "diff:" + 相对路径
-	path       string // 相对项目根的路径
-	diff       bool
-	dvOld      string // 差异标签上次载入的旧侧 / 新侧(refreshDiffTabs 用来判断工作区一侧有没有被用户改过)
-	dvNew      string
-	diffBusy   bool
-	diffIssue  string
-	label      string // 对比标签的说明,如「HEAD ↔ 工作区」「a3f9c21 的改动」
-	preview    bool   // 预览标签(斜体,下一次单击会被替换)
-	pinned     bool   // 固定标签:缩成图标宽、排在最左、「关闭其他」不关
-	buf        *editor.Buffer
-	st         *editor.State
-	dv         *editor.DiffState
-	imgd       *imgDiffState // 图片 / 二进制文件的差异:不逐行对比,改成并排预览(ide_imgdiff.go)
-	dirtyM     dirtyMemo     // dirty() 的比较结果缓存
-	saved      string        // 最近一次落盘的内容(已把 \r\n 归一成 \n,与缓冲区同口径;判断是否有未保存修改)
-	eol        string        // 保存时使用的行尾(空 = LF;状态栏可切换,ide_eol.go)
-	eolDisk    string        // 磁盘上现在的行尾
-	err        string        // 读取失败 / 太大时的提示
-	reveal     *[3]int       // 待选中的范围:行、起止列(下一次渲染时应用)
-	searchMark uint64
-	headKey    string // 上次用于 DiffBase 的 HEAD 文本摘要(ide_gutter.go)
-	virt       string // 虚拟标签种类，空值表示文件或对比
-	ref        string // 虚拟标签关联的路径或标识
+	id              string // 文件 = 相对路径;对比 = "diff:" + 相对路径
+	path            string // 相对项目根的路径
+	diff            bool
+	dvOld           string // 差异标签上次载入的旧侧 / 新侧(refreshDiffTabs 用来判断工作区一侧有没有被用户改过)
+	dvNew           string
+	diffBusy        bool
+	diffIssue       string
+	diffLoad        *diffLoadTask
+	diffLoadMessage string
+	diffLarge       bool
+	diffHunks       []editor.DiffHunk
+	diffAnnVersion  [2]uint64
+	diffAnnReady    bool
+	label           string // 对比标签的说明,如「HEAD ↔ 工作区」「a3f9c21 的改动」
+	preview         bool   // 预览标签(斜体,下一次单击会被替换)
+	pinned          bool   // 固定标签:缩成图标宽、排在最左、「关闭其他」不关
+	buf             *editor.Buffer
+	st              *editor.State
+	dv              *editor.DiffState
+	imgd            *imgDiffState // 图片 / 二进制文件的差异:不逐行对比,改成并排预览(ide_imgdiff.go)
+	dirtyM          dirtyMemo     // dirty() 的比较结果缓存
+	saved           string        // 最近一次落盘的内容(已把 \r\n 归一成 \n,与缓冲区同口径;判断是否有未保存修改)
+	eol             string        // 保存时使用的行尾(空 = LF;状态栏可切换,ide_eol.go)
+	eolDisk         string        // 磁盘上现在的行尾
+	err             string        // 读取失败 / 太大时的提示
+	reveal          *[3]int       // 待选中的范围:行、起止列(下一次渲染时应用)
+	searchMark      uint64
+	headKey         string // 上次用于 DiffBase 的 HEAD 文本摘要(ide_gutter.go)
+	virt            string // 虚拟标签种类，空值表示文件或对比
+	ref             string // 虚拟标签关联的路径或标识
 
 	restoring              bool
 	draftRecovered         bool
@@ -272,8 +278,11 @@ type ide struct {
 	textCache      map[string]string   // 读盘缓存(引用 / 定义索引用)
 	symCache       map[string]symEntry // 符号缓存
 
-	filesCache []string                     // allFiles 的缓存
-	listCache  map[string][]workspace.Entry // 目录列表缓存
+	filesCache     []string // allFiles 的缓存
+	filesScan      *fileListScan
+	filesEpoch     uint64
+	filesTruncated bool
+	listCache      map[string][]workspace.Entry // 目录列表缓存
 	// 目录列表的后台读取(见 ide_tree_async.go):缓存失效后不在界面线程同步读盘,否则磁盘慢 / 系统弹权限提示时整个界面冻住,
 	listLast  map[string][]workspace.Entry // 每个目录最近一次读到的列表:重读期间继续显示它,树不闪空
 	listPend  map[string]bool              // 正在后台读的目录
@@ -312,6 +321,12 @@ func newIDE() *ide {
 // dropLists 清掉目录列表缓存、文件搜索缓存和拍平的文件树行(刷新 / 切换显示隐藏文件 / 文件变化后调用)。
 // 树行缓存不会逐帧检查目录列表，必须一并清 treeLineBuf，下一帧才会重新读取并拍平。
 func (d *ide) dropLists() {
+	if d.filesScan != nil {
+		d.filesScan.cancel()
+		d.filesScan = nil
+	}
+	d.filesEpoch++
+	d.filesTruncated = false
 	d.listCache, d.filesCache, d.treeLineBuf = nil, nil, nil
 }
 
@@ -319,6 +334,11 @@ func (d *ide) useFS(fs workspace.FS, git map[string]string, head func(string) (s
 	if d.restoreCancel != nil {
 		d.restoreCancel()
 		d.restoreCancel = nil
+	}
+	for _, tabs := range [][]*ideTab{d.tabs, d.tabs2} {
+		for _, tab := range tabs {
+			tab.cancelDiffLoad()
+		}
 	}
 	d.fs, d.git, d.headOf = fs, git, head
 	d.dirGit = nil
@@ -563,6 +583,12 @@ func (d *ide) applyDiffSnapshot(t *ideTab, old, nw, label, hash string, pin bool
 }
 
 func (d *ide) addDiffTab(id, p, label, oldSrc, newSrc string, pin bool) {
+	t := &ideTab{id: id, path: p, diff: true, label: label, preview: !pin, dvOld: oldSrc, dvNew: newSrc}
+	t.dv, t.imgd = makeDiffState(p, oldSrc, newSrc)
+	d.addTab(t)
+}
+
+func makeDiffState(p, oldSrc, newSrc string) (*editor.DiffState, *imgDiffState) {
 	lang := editor.LanguageFor(path.Base(p))
 	md := diffMediaState(p, oldSrc, newSrc)
 	if md != nil && !md.textOK { // 图片 / 二进制:缓冲区留空,免得把字节当文本逐行算差异
@@ -571,9 +597,7 @@ func (d *ide) addDiffTab(id, p, label, oldSrc, newSrc string, pin bool) {
 	old, nw := editor.NewBuffer(oldSrc), editor.NewBuffer(newSrc)
 	old.SetLanguage(lang)
 	nw.SetLanguage(lang)
-	t := &ideTab{id: id, path: p, diff: true, label: label, preview: !pin, imgd: md,
-		dv: &editor.DiffState{Old: old, New: nw, ContextLines: 4}}
-	d.addTab(t)
+	return &editor.DiffState{Old: old, New: nw, ContextLines: 4}, md
 }
 
 func (d *ide) addTab(t *ideTab) {
@@ -598,6 +622,7 @@ func (d *ide) addTabTo(pane int8, t *ideTab) {
 		for index, previous := range *tabs { // 替换已有预览标签,原位
 			previous.keepEditedPreview()
 			if previous.preview {
+				previous.cancelDiffLoad()
 				d.saveFolds(previous)
 				(*tabs)[index] = t
 				*active, d.sel = t.id, t.path
@@ -630,6 +655,7 @@ func (d *ide) closeOnPane(id string, tabs *[]*ideTab, active *string) {
 			continue
 		}
 		d.saveFolds(t)
+		t.cancelDiffLoad()
 		*tabs = append((*tabs)[:i], (*tabs)[i+1:]...)
 		if isFileTab(t) && !t.diff && !(workspace.IsExternalPath(t.path) && t.diskRO) {
 			d.closed = append(d.closed, t.path)

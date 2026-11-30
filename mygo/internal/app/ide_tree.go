@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"strings"
 	"time"
 
@@ -436,30 +437,40 @@ func (d *ide) allFiles() []string {
 		return d.filesCache
 	}
 	defer diag.SpanSlow("ide", "枚举项目文件", 50*time.Millisecond)()
+	d.filesCache, d.filesTruncated = collectProjectFiles(context.Background(), d.fs)
+	d.filesEpoch++
+	return d.filesCache
+}
+
+const projectFileLimit = 5000
+
+func collectProjectFiles(ctx context.Context, fs workspace.FS) ([]string, bool) {
 	out := []string{}
-	var walk func(dir string)
-	walk = func(dir string) {
-		if len(out) >= 5000 {
-			return
-		}
-		es, err := d.fs.List(dir)
+	var walk func(dir string) bool
+	walk = func(dir string) bool {
+		es, err := fs.List(dir)
 		if err != nil {
-			return
+			return true
 		}
 		for _, e := range es {
+			if ctx.Err() != nil || len(out) >= projectFileLimit {
+				return false
+			}
 			if strings.HasPrefix(e.Name, ".") || e.Name == "target" || e.Name == "node_modules" {
 				continue
 			}
 			if e.Dir {
-				walk(e.Path)
+				if !walk(e.Path) {
+					return false
+				}
 			} else {
 				out = append(out, e.Path)
 			}
 		}
+		return true
 	}
-	walk("")
-	d.filesCache = out
-	return out
+	complete := walk("")
+	return out, !complete
 }
 
 // outlineRows 是左栏「大纲」:当前文件的符号树(来自文本符号索引,Markdown 取标题),点击跳转并高亮光标所在项。

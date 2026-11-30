@@ -19,16 +19,22 @@ import (
 
 // palState 是面板的临时状态,每次打开重置。
 type palState struct {
-	query    string
-	sel      int
-	sub      string // "" = 主列表;"theme" = 主题二级列表
-	origPal  string // 进入主题列表时的主题,Esc 时还原
-	lastSel  int    // 上一帧的选中项(变了才滚动到可见)
-	lastQ    string
-	listSt   ui.ScrollState
-	preview  string // 文件预览缓存的路径
-	previewT string
-	palAt    time.Time // 列表 stagger 起点
+	query        string
+	sel          int
+	sub          string // "" = 主列表;"theme" = 主题二级列表
+	origPal      string // 进入主题列表时的主题,Esc 时还原
+	lastSel      int    // 上一帧的选中项(变了才滚动到可见)
+	lastQ        string
+	listSt       ui.ScrollState
+	preview      string
+	previewLines []string
+	previewWork  *palettePreviewWork
+	rankQ        string
+	rankEpoch    uint64
+	ranked       []scored
+	selectedKey  string
+	demoScanning bool
+	palAt        time.Time // 列表 stagger 起点
 }
 
 // palItem 是列表里的一项。
@@ -278,18 +284,12 @@ func (a *App) palItems() []palItem {
 			fs = append(fs, scored{a.fileItem(p), 0, i})
 		}
 	} else {
-		for i, p := range a.ide.allFiles() {
-			if sc := fuzzy(q, p); sc >= 0 {
-				fs = append(fs, scored{a.fileItem(p), sc + fileNameBonus(q, p), i})
-			}
-		}
+		fs = append(fs, a.rankedPaletteFiles(q)...)
 		if cand := a.paletteAbsFile(q); cand != nil {
 			fs = append([]scored{*cand}, fs...)
 		}
 	}
-	for _, g := range [][]scored{cs, fs} {
-		sort.SliceStable(g, func(i, j int) bool { return g[i].score > g[j].score })
-	}
+	sort.SliceStable(cs, func(i, j int) bool { return cs[i].score > cs[j].score })
 	if len(fs) > 20 {
 		fs = fs[:20]
 	}
@@ -370,17 +370,29 @@ func (a *App) paletteView(c *ui.Context) {
 	}
 	// 上下 / 回车只在面板开着时处理;输入框不吃 Up / Down
 	items := a.palItems()
+	if a.pq.query == a.pq.lastQ && a.pq.selectedKey != "" {
+		for i, item := range items {
+			if paletteItemKey(item) == a.pq.selectedKey {
+				a.pq.sel = i
+				break
+			}
+		}
+	}
 	if a.pq.sel >= len(items) {
 		a.pq.sel = len(items) - 1
 	}
 	if a.pq.sel < 0 {
 		a.pq.sel = 0
 	}
+	if len(items) > 0 {
+		a.pq.selectedKey = paletteItemKey(items[a.pq.sel])
+	}
 	move := func(d int) {
 		if len(items) == 0 {
 			return
 		}
 		a.pq.sel = (a.pq.sel + d + len(items)) % len(items)
+		a.pq.selectedKey = paletteItemKey(items[a.pq.sel])
 	}
 	run := func(i int) {
 		if i < 0 || i >= len(items) {
@@ -454,7 +466,13 @@ func (a *App) paletteView(c *ui.Context) {
 					ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() { kit.Kbd(c, "⏎"); ui.Text(c, "执行") })
 					ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() { kit.Kbd(c, "esc"); ui.Text(c, "关闭") })
 					ui.Spacer(c).Grow(1)
-					ui.Text(c, "共 "+itoa(len(items))+" 项")
+					hint := "共 " + itoa(len(items)) + " 项"
+					if a.pq.demoScanning || a.ide.filesScan != nil && a.pq.query != "" {
+						hint = "正在查找文件…"
+					} else if a.ide.filesTruncated && a.pq.query != "" {
+						hint = "文件范围已达上限"
+					}
+					ui.Text(c, hint)
 				})
 			})
 		})
@@ -590,25 +608,6 @@ func (a *App) palPreview(c *ui.Context, items []palItem) {
 			}
 		}
 	})
-}
-
-// filePreview 取文件开头 n 行(预览栏用;缓存最近一次,避免每帧读文件)。
-func (a *App) filePreview(p string, n int) []string {
-	if a.pq.preview != p {
-		txt, err := a.ide.fs.Read(p)
-		if err != nil {
-			txt = "(无法预览:" + err.Error() + ")"
-		}
-		a.pq.preview, a.pq.previewT = p, txt
-	}
-	lines := strings.Split(a.pq.previewT, "\n")
-	if len(lines) > n {
-		lines = lines[:n]
-	}
-	for i, l := range lines {
-		lines[i] = strings.ReplaceAll(l, "\t", "    ")
-	}
-	return lines
 }
 
 // OpenPalette 打开命令面板并预填查询(截图 / 调试用)。

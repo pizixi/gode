@@ -37,8 +37,18 @@ func (a *App) setupDiffView(tb *ideTab) {
 
 func (a *App) syncDiffAnns(tb *ideTab) {
 	dv := tb.dv
-	var anns []editor.DiffAnnotation
-	for i, h := range dv.Hunks() {
+	if dv.Comparing() {
+		tb.diffAnnReady, tb.diffHunks, dv.Annotations = false, nil, nil
+		return
+	}
+	ver := [2]uint64{dv.Old.Version(), dv.New.Version()}
+	if tb.diffAnnReady && tb.diffAnnVersion == ver {
+		return
+	}
+	tb.diffAnnReady, tb.diffAnnVersion = true, ver
+	tb.diffHunks = dv.Hunks()
+	anns := make([]editor.DiffAnnotation, 0, len(tb.diffHunks))
+	for i, h := range tb.diffHunks {
 		line := h.NewStart
 		if line < 0 {
 			line = h.OldStart
@@ -52,20 +62,14 @@ func (a *App) syncDiffAnns(tb *ideTab) {
 }
 
 func (a *App) hunkAnnBar(c *ui.Context, tb *ideTab, i int) {
+	if i < 0 || i >= len(tb.diffHunks) {
+		return
+	}
 	tk := a.tk
 	bar := ui.Row(c).Height(theme.Px(24)).PaddingX(4).Gap(4).AlignItems(ui.Center).Background(tk.Raised).Border(1, tk.Bd2).Radius(tk.RSm())
-	act := &editor.DiffHunkActions{Index: i, Hunk: dvHunk(tb.dv, i)}
+	act := &editor.DiffHunkActions{Index: i, Hunk: tb.diffHunks[i]}
 	// 按钮必须在 bar 的 Children 里创建,否则成了注解容器的兄弟节点:纵向堆叠并盖住代码行。
 	bar.Children(func() { a.hunkBar(c, bar, act, tb) })
-}
-
-func dvHunk(dv *editor.DiffState, i int) editor.DiffHunk {
-	hs := dv.Hunks()
-	if i < 0 || i >= len(hs) {
-		return editor.DiffHunk{}
-	}
-	h := hs[i]
-	return editor.DiffHunk{OldStart: h.OldStart, OldEnd: h.OldEnd, NewStart: h.NewStart, NewEnd: h.NewEnd}
 }
 
 // diffLineSel 在行号选区上显示行级暂存/还原。
@@ -139,6 +143,10 @@ func alignWSForDiff(old, nw string) string {
 func (a *App) diffIgnoreWS() bool { return a.prefs.Bool(pDiffIgnWS, false) }
 
 func (a *App) toggleDiffIgnoreWS(tb *ideTab) {
+	if tb.dv.New.Modified() {
+		tb.diffIssue = "请先保存这个文件的修改，再切换空白差异显示。"
+		return
+	}
 	on := !a.diffIgnoreWS()
 	a.prefs.Set(pDiffIgnWS, on)
 	a.rebuildDiff(tb)
@@ -149,14 +157,5 @@ func (a *App) rebuildDiff(tb *ideTab) {
 	if tb == nil || tb.dv == nil {
 		return
 	}
-	old := tb.dv.Old.String()
-	work, err := a.ide.fs.Read(tb.path)
-	if err != nil {
-		work = tb.dv.New.String()
-	}
-	if a.diffIgnoreWS() {
-		work = alignWSForDiff(old, work)
-	}
-	tb.dv.New.Reset(work)
-	a.syncDiffAnns(tb)
+	a.applyDiffSource(tb, tb.dvOld, tb.dvNew)
 }

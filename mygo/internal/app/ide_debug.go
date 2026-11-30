@@ -69,6 +69,15 @@ func (a *App) EditorDemo(spec string) {
 		case "diff-operation":
 			a.demoDiffOperation(arg)
 			continue
+		case "diff-load":
+			a.demoDiffLoad(arg)
+			continue
+		case "palette-loading":
+			if a.runDemo {
+				a.OpenPalette("router")
+				a.pq.demoScanning = true
+			}
+			continue
 		case "windowclose":
 			if a.runDemo && arg == "confirm" {
 				a.confirmCloseWindow(func() {})
