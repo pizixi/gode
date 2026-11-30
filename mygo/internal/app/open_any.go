@@ -72,6 +72,8 @@ func (a *App) openAnyFile(p string, line, col int) bool {
 			a.revealWorkspace()
 			log.Info("打开工作区文件", "path", rel)
 			return true
+		} else if errors.Is(err, workspace.ErrTooLarge) && viewerKind(rel) == "" {
+			return a.openLargeCandidate(rel, line)
 		}
 	}
 	abs, ok := a.resolveUserPath(p)
@@ -87,6 +89,9 @@ func (a *App) openAnyFile(p string, line, col int) bool {
 		a.toast = "这是文件夹,请用「添加项目」打开:" + filepath.Base(abs)
 		return false
 	}
+	if st.Size() > workspace.MaxRead && viewerKind(abs) == "" {
+		return a.openLargeCandidate(abs, line)
+	}
 	if _, err := a.ide.fs.Read(abs); err != nil {
 		a.toastOpenReadErr(abs, err)
 		return false
@@ -99,6 +104,17 @@ func (a *App) openAnyFile(p string, line, col int) bool {
 	}
 	a.revealWorkspace()
 	log.Info("打开文件", "path", abs, "external", workspace.IsExternalPath(abs))
+	return true
+}
+
+func (a *App) openLargeCandidate(path string, line int) bool {
+	a.screen = ScreenWork
+	a.ide.openFile(path, true)
+	if tab := a.ide.tab(path); tab != nil && line > 0 && tab.tooLarge {
+		a.openLargeText(tab, line)
+	}
+	a.revealWorkspace()
+	log.Info("打开大文本", "path", path)
 	return true
 }
 

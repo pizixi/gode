@@ -199,6 +199,10 @@ func (a *App) viewerLoad(tb *ideTab) {
 
 // viewerTab 是查看器标签的内容(顶部面包屑由调用方先画)。
 func (a *App) viewerTab(c *ui.Context, tb *ideTab) {
+	if tb.large != nil {
+		a.largeTextView(c, tb)
+		return
+	}
 	a.viewerLoad(tb)
 	v, t := tb.vw, a.tk
 	switch {
@@ -236,7 +240,7 @@ func (a *App) errView(c *ui.Context, tb *ideTab) { a.viewerFail(c, tb, tb.err) }
 
 func (a *App) viewerFail(c *ui.Context, tb *ideTab, msg string) {
 	t := a.tk
-	demo := a.proj == ""
+	demo := a.runDemo
 	tip := ""
 	if demo {
 		tip = "演示模式没有真实文件"
@@ -245,6 +249,9 @@ func (a *App) viewerFail(c *ui.Context, tb *ideTab, msg string) {
 		kit.Ic(c, "file", kit.S20).TextColor(t.Tx4)
 		ui.Text(c, msg).TextColor(t.Tx3)
 		ui.Row(c).Gap(8).Children(func() {
+			if tb.tooLarge {
+				kit.Btn(c, "只读查看", kit.BtnOpt{Small: true, Variant: kit.BtnPri}).OnClick(func() { a.openLargeText(tb, 1) })
+			}
 			kit.Btn(c, desktopLabel("在访达中显示"), kit.BtnOpt{Small: true, Icon: "folder", Disabled: demo, Tip: tip}).OnClick(func() { a.revealInFinder(a.absPath(tb.path)) })
 			kit.Btn(c, "用默认应用打开", kit.BtnOpt{Small: true, Icon: "ext", Disabled: demo, Tip: tip}).OnClick(func() { a.openDefault(tb.path) })
 		})

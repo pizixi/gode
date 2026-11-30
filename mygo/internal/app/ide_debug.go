@@ -79,6 +79,9 @@ func (a *App) EditorDemo(spec string) {
 		case "diff-load":
 			a.demoDiffLoad(arg)
 			continue
+		case "large-text":
+			a.demoLargeText(arg)
+			continue
 		case "palette-loading":
 			if a.runDemo {
 				a.OpenPalette("router")

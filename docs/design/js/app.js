@@ -43,10 +43,12 @@
   editorPreview.previewTab = params.get('preview-tab');
   editorPreview.searchHit = params.get('match') === '1';
   state.session = params.get('project-session');
+  state.largeText = params.get('large-text');
   state.diffOperation = params.get('operation');
   state.paletteLoad = params.get('palette');
   state.restore = params.get('restore') !== '0';
   const sessionEditor = () => {
+    if (state.largeText) return IDE.largeText(state.largeText);
     if (state.session === 'loading') return '<div class="ide-proto-empty" role="status">正在恢复文件…</div>';
     if (state.session === 'missing') return `<div class="ide-proto-empty">${ic('file', 's20')}<p class="t3">无法打开:找不到文件</p><div class="f g2"><button class="btn" ${action('session-dismiss')}>在资源管理器中显示</button><button class="btn" ${action('session-dismiss')}>用默认应用打开</button></div></div>`;
     const banner = state.session === 'draft-conflict'
@@ -223,6 +225,7 @@
       case 'diff-refresh': state.diffOperation = ''; break;
       case 'palette-close': state.paletteLoad = false; break;
       case 'search-ignored': state.searchIgnored = !state.searchIgnored; break;
+      case 'large-read': state.largeText = 'ready'; break;
       case 'draft-compare': state.session = 'draft-compare'; break;
       case 'toggle-file-preview':
         state.filePreview = !state.filePreview;

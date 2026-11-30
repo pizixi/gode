@@ -11,6 +11,10 @@
     return `<dialog ${attrs} aria-label="${action}前保存修改"><div class="dlg save-before"><strong>${action}前保存修改？</strong><p class="t2">以下 2 个文件有未保存的修改。</p><ul class="save-before-files" aria-label="未保存文件"><li>src/router.rs</li><li>tests/router_test.rs</li></ul>${saving ? '<p class="t3" role="status">正在保存 1 / 2…</p>' : state === 'error' ? '<p class="c-err" role="alert">tests/router_test.rs 保存失败，请检查写入权限后重试。</p>' : ''}<div class="f ai g2"><span class="grow"></span><button class="btn ghost" data-leave="cancel" ${saving ? 'disabled' : 'autofocus'}>取消</button><button class="btn danger" data-leave="discard" ${saving ? 'disabled' : ''}>${discard}</button><button class="btn pri" data-leave="save" ${saving ? 'disabled' : ''}>${save}</button></div></div></dialog>`;
   };
 
+  IDE.largeText = mode => mode === 'entry'
+    ? '<div class="ide-proto-empty"><strong>server.log 超过 8 MiB</strong><p class="t3">可分段只读查看 UTF-8 文本。</p><button class="btn pri" data-action="large-read">只读查看</button></div>'
+    : `<div class="dv-bar"><b>只读</b><span class="grow t3">第 1–512 行</span><button class="btn sm" disabled>上一页</button><button class="btn sm" data-action="large-read">下一页</button></div><div class="dv-bar"><input class="inp grow" aria-label="查找文本" placeholder="在文件中查找"><button class="btn sm" data-action="large-read">查找下一处</button><input class="inp" type="number" aria-label="行号" placeholder="跳到行" style="width:72px"></div>${mode === 'loading' || mode === 'error' ? `<div class="draft-note" role="status"><span class="grow">${mode === 'loading' ? '正在读取…' : '无法读取这一页，请重试。'}</span><button class="btn sm" data-action="large-read">${mode === 'loading' ? '停止' : '重试'}</button></div>` : ''}<div class="src mono"><div class="ln">[10:33:20] 启动工作区</div><div class="ln">[10:33:21] 开始读取日志</div></div>`;
+
   const SRC = `use std::collections::HashMap;
 
 /// 路由表:路径 → 处理器

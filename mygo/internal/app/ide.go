@@ -76,8 +76,10 @@ type ideTab struct {
 	blameShown bool
 	inlayVer   uint64 // 内联提示已应用到哪一版缓冲区
 
-	viewer string       // 非文本查看器的种类:image / table(空 = 文本标签),见 ide_viewer.go
-	vw     *viewerState // 查看器状态(载入结果、缩放、当前工作表)
+	viewer   string       // 非文本查看器的种类:image / table(空 = 文本标签),见 ide_viewer.go
+	vw       *viewerState // 查看器状态(载入结果、缩放、当前工作表)
+	large    *largeText
+	tooLarge bool
 
 	md     *mdState // Markdown 所见即所得的状态(edit_md.go)
 	mdMode int8     // Markdown 视图:0 跟随偏好,mdWysiwyg / mdSource = 在标签上手动选的
@@ -338,6 +340,7 @@ func (d *ide) useFS(fs workspace.FS, git map[string]string, head func(string) (s
 	for _, tabs := range [][]*ideTab{d.tabs, d.tabs2} {
 		for _, tab := range tabs {
 			tab.cancelDiffLoad()
+			tab.cancelLargeRead()
 		}
 	}
 	d.fs, d.git, d.headOf = fs, git, head
@@ -461,6 +464,7 @@ func (d *ide) openFile(p string, pin bool) {
 func (d *ide) loadText(t *ideTab) {
 	p := t.path
 	src, err := d.fs.Read(p)
+	t.tooLarge = errors.Is(err, workspace.ErrTooLarge)
 	switch {
 	case err != nil:
 		t.err = "无法打开:" + friendlyReadErr(err)
@@ -623,6 +627,7 @@ func (d *ide) addTabTo(pane int8, t *ideTab) {
 			previous.keepEditedPreview()
 			if previous.preview {
 				previous.cancelDiffLoad()
+				previous.cancelLargeRead()
 				d.saveFolds(previous)
 				(*tabs)[index] = t
 				*active, d.sel = t.id, t.path
@@ -656,6 +661,7 @@ func (d *ide) closeOnPane(id string, tabs *[]*ideTab, active *string) {
 		}
 		d.saveFolds(t)
 		t.cancelDiffLoad()
+		t.cancelLargeRead()
 		*tabs = append((*tabs)[:i], (*tabs)[i+1:]...)
 		if isFileTab(t) && !t.diff && !(workspace.IsExternalPath(t.path) && t.diskRO) {
 			d.closed = append(d.closed, t.path)
