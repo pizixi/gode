@@ -111,6 +111,9 @@ func (a *App) askProjectSwitch(run func()) {
 func (a *App) showProjectWorkbench() { a.screen = ScreenWork }
 
 func (a *App) switchProjectFS(fs workspace.FS, git map[string]string, head func(string) (string, bool)) {
+	if task := a.sr.replaceTask; task != nil {
+		task.cancel()
+	}
 	if a.sr.cancel != nil {
 		a.sr.cancel()
 	}

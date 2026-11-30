@@ -58,9 +58,13 @@ func (a *App) EditorDemo(spec string) {
 			continue
 		case "search-hit":
 			if a.runDemo {
+				a.OpenSearch()
 				a.sr.demoJump = true
 				a.SetSearch("match_path", "", false)
 			}
+			continue
+		case "search-replace":
+			a.demoSearchReplace(arg)
 			continue
 		case "windowclose":
 			if a.runDemo && arg == "confirm" {

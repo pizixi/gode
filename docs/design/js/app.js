@@ -36,7 +36,8 @@
   const buttons = () => navs.map(([id, icon, title]) => ib(icon, state.nav === id ? 'on' : '', title, action(id))).join('');
   const toolbar = () => `<div class="ide-proto-toolbar">${ib('panelL', '', '切换侧栏', action('side'))}<strong>gode</strong><span class="t3 ell">router-demo</span><span class="grow"></span>${ib('search', '', '搜索', action('search'))}${ib('terminal', '', '切换底部面板', action('panel'))}${ib('panelR', state.rightOpen && !inSettings() ? 'on' : '', '右侧面板', `${action('right-panel')} aria-label="右侧面板" aria-expanded="${state.rightOpen && !inSettings()}"`)}${ib('gear', '', '设置', action('appearance'))}</div>`;
   const empty = () => `<div class="ide-proto-empty"><strong>开始编辑</strong><p class="t3">打开文件或文件夹,开始在工作区中编辑。</p><button class="btn pri" ${action('work')}>打开文件夹…</button><button class="btn" ${action('work')}>打开文件…</button></div>`;
-  const sidebar = () => `<aside class="ide-proto-side${params.get('side-scroll') === '1' ? ' side-scroll-preview' : ''}">${state.scheme !== 'c' ? `<div class="ide-proto-tools">${buttons()}</div>` : ''}<div class="side-title">${navs.find(([id]) => id === state.nav)[2]}</div><div class="side-body">${state.nav === 'scm' ? IDE.scm({ graph: true }) : state.nav === 'search' ? IDE.search({ rep: true, selected: editorPreview.searchHit }) : IDE.tree()}</div></aside>`;
+  state.replacement = params.get('replace');
+  const sidebar = () => `<aside class="ide-proto-side${params.get('side-scroll') === '1' ? ' side-scroll-preview' : ''}">${state.scheme !== 'c' ? `<div class="ide-proto-tools">${buttons()}</div>` : ''}<div class="side-title">${navs.find(([id]) => id === state.nav)[2]}</div><div class="side-body">${state.nav === 'scm' ? IDE.scm({ graph: true }) : state.nav === 'search' ? IDE.search({ rep: true, selected: editorPreview.searchHit, replacement: state.replacement }) : IDE.tree()}</div></aside>`;
   const editorPreview = params.get('find-sticky') === '1' ? { ov: 'find', sticky: true, scroll: 17 } : {};
   editorPreview.previewTab = params.get('preview-tab');
   editorPreview.searchHit = params.get('match') === '1';
@@ -164,6 +165,12 @@
     if (state.page === 'work' && state.session === 'save-error') {
       $('.ide-proto-content').insertAdjacentHTML('beforeend', `<div class="pop" role="status" style="position:absolute;right:12px;bottom:35px;padding:10px"><strong>项目会话未保存</strong><p class="t3">请检查应用数据目录是否可写。</p><button class="btn" ${action('session-dismiss')}>重试保存</button></div>`);
     }
+    if (state.nav === 'search' && state.replacement === 'preview') {
+      $('#vmain').insertAdjacentHTML('beforeend', IDE.replacePreview());
+      const dialog = $('#replace-preview');
+      dialog.addEventListener('cancel', () => { state.replacement = ''; render(); });
+      dialog.showModal();
+    }
     fitRightTabs();
     const rename = $('.right-term-rename input');
     if (rename) { rename.focus(); rename.select(); }
@@ -194,6 +201,9 @@
       case 'toggle-restore': state.restore = !state.restore; break;
       case 'session-dismiss': state.session = ''; break;
       case 'search-hit': editorPreview.searchHit = true; break;
+      case 'replace-start': state.replacement = 'writing'; break;
+      case 'replace-cancel': state.replacement = ''; break;
+      case 'replace-preview': state.replacement = 'preview'; break;
       case 'draft-compare': state.session = 'draft-compare'; break;
       case 'toggle-file-preview':
         state.filePreview = !state.filePreview;

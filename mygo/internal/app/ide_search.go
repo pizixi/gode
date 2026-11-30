@@ -35,6 +35,8 @@ type searchState struct {
 	markSeq               uint64
 	mark                  searchJump
 	demoJump              bool
+	replaceTask           *searchReplaceTask
+	replaceReport         string
 	list                  ui.ListState
 	listH                 float32 // 结果列表视口高(上一帧);落下动效要靠它才知道哪些行在视野里
 	rows                  []srow
@@ -145,12 +147,16 @@ func (a *App) setSearchScope(name string) {
 // searchTick 每帧调用:查询或选项变了就安排一次搜索。
 func (a *App) searchTick() {
 	s := &a.sr
-	sig := strings.Join([]string{s.query, s.scope, s.inc, s.exc, b2s(s.cs), b2s(s.word), b2s(s.re)}, "\x00")
+	sig := s.signature()
 	if sig == s.sig {
 		return
 	}
 	s.sig = sig
 	a.runSearch(false)
+}
+
+func (s *searchState) signature() string {
+	return strings.Join([]string{s.query, s.scope, s.inc, s.exc, b2s(s.cs), b2s(s.word), b2s(s.re)}, "\x00")
 }
 
 func b2s(b bool) string {
@@ -163,6 +169,7 @@ func b2s(b bool) string {
 // runSearch 取消旧搜索并开新的;immediate 为真时不防抖(测试、手动刷新),且无窗口时同步执行。
 func (a *App) runSearch(immediate bool) {
 	s := &a.sr
+	s.sig = s.signature()
 	if s.cancel != nil {
 		s.cancel()
 	}
@@ -186,7 +193,7 @@ func (a *App) runSearch(immediate bool) {
 				return
 			}
 		}
-		end := diag.SpanSlow("search", "项目搜索", 400*time.Millisecond, "q", q.Text)
+		end := diag.SpanSlow("search", "项目搜索", 400*time.Millisecond)
 		res, err := search.Run(ctx, fs, q)
 		end()
 		apply := func() {
@@ -205,7 +212,7 @@ func (a *App) runSearch(immediate bool) {
 				a.sr.demoJump = false
 				a.openSearchMatch(res.Files[0].Matches[0], false)
 			}
-			log.Debug("搜索完成", "q", q.Text, "files", len(res.Files), "total", res.Total)
+			log.Debug("搜索完成", "files", len(res.Files), "total", res.Total)
 		}
 		if a.win != nil {
 			a.win.Update(apply)
@@ -234,37 +241,12 @@ func (a *App) replaceOne() {
 	if row.match == nil {
 		return
 	}
-	m := *row.match
-	picks := []search.Match{m}
-	n, err := search.Replace(a.ide.fs, s.q(), s.repl, picks)
-	if err != nil {
-		a.toast = "替换失败:" + err.Error()
-		return
-	}
-	if n > 0 {
-		a.toast = "已替换 1 处"
-	}
-	a.ide.reloadOpen()
-	a.runSearch(true)
+	a.prepareSearchReplace([]search.Match{*row.match}, false)
 }
 
 // replaceAll 替换列出的匹配并重搜。
 func (a *App) replaceAll() {
-	s := &a.sr
-	picks := s.live()
-	if len(picks) == 0 {
-		return
-	}
-	n, err := search.Replace(a.ide.fs, s.q(), s.repl, picks)
-	if err != nil {
-		log.Warn("替换失败", "err", err)
-		a.toast = "替换失败:" + err.Error()
-	} else {
-		a.toast = "已替换 " + itoa(n) + " 处"
-		log.Info("全部替换", "n", n)
-	}
-	a.ide.reloadOpen() // 已打开的标签读回磁盘新内容
-	a.runSearch(true)
+	a.prepareSearchReplace(a.sr.live(), true)
 }
 
 // ───────── 视图 ─────────
@@ -295,7 +277,11 @@ func (a *App) searchView(c *ui.Context) {
 					ui.Box(c).Width(14).Shrink(0)
 					box := a.searchBox(c, "sr-r", "swap", &s.repl, "替换", func() {
 						a.toggleBtn(c, "AB", &s.pc, "保留大小写 ⌥⌘P")
-						kit.Ib(c, "check", kit.IbOpt{Small: true, Tip: "全部替换 ⌥⌘↩"}).OnClick(a.replaceAll)
+						tip := "预览替换"
+						if s.res.Truncated {
+							tip = "替换已列出的命中"
+						}
+						kit.Ib(c, "check", kit.IbOpt{Small: true, Tip: tip, Disabled: s.running || s.replaceTask != nil}).OnClick(a.replaceAll)
 					}, false)
 					box.OnSubmit(a.replaceOne)
 				})
@@ -331,6 +317,7 @@ func (a *App) searchView(c *ui.Context) {
 				}
 			}
 		})
+		a.searchReplaceFeedback(c)
 		// 摘要行
 		if s.done || s.running || s.err != "" {
 			ui.Row(c).Padding(0, 8, 4, 8).Gap(2).AlignItems(ui.Center).FontSize(theme.FsCap).TextColor(t.Tx3).Shrink(0).Children(func() {

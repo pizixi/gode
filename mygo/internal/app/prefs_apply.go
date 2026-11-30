@@ -157,7 +157,7 @@ func (a *App) applyEditorPrefs(tb *ideTab) {
 // autosave 自动保存:「延时」= 最后一次修改 1.5 秒后写盘;「失焦」= 切到别的标签时写盘。
 // 每帧调用一次,只读标志与时间戳。
 func (a *App) autosave() {
-	if a.pd.leave != nil && a.pd.open {
+	if a.pd.leave != nil && a.pd.open || a.sr.replaceTask != nil && a.sr.replaceTask.writing {
 		return
 	}
 	d := a.ide

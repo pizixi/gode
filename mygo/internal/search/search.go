@@ -4,6 +4,7 @@ package search
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"regexp"
 	"sort"
@@ -45,6 +46,7 @@ type Match struct {
 type FileResult struct {
 	Path    string
 	Matches []Match
+	Digest  [sha256.Size]byte
 }
 
 // Result 是搜索结果。
@@ -168,6 +170,9 @@ func searchFile(fs workspace.FS, p string, re *regexp.Regexp, room int, regex bo
 				// 同一行的命中共用文本，避免结果继续持有整份文件。
 				text = strings.Clone(line)
 			}
+			if len(fr.Matches) == 0 {
+				fr.Digest = sha256.Sum256([]byte(src))
+			}
 			fr.Matches = append(fr.Matches, Match{Path: p, Line: lineNumber, Col: col, End: end, Text: text})
 			if len(fr.Matches) >= room {
 				return fr
@@ -183,7 +188,7 @@ func searchFile(fs workspace.FS, p string, re *regexp.Regexp, room int, regex bo
 // Replace 只替换 picks 列出的那些命中(被用户忽略的不动),返回替换处数。
 // 正则查询里 repl 可用 $1 / ${name} 引用捕获组;PreserveCase 时按原文大小写风格调整。
 func Replace(fs workspace.FS, q Query, repl string, picks []Match) (int, error) {
-	re, err := Compile(q)
+	r, err := NewReplacer(q, repl)
 	if err != nil {
 		return 0, err
 	}
@@ -197,44 +202,163 @@ func Replace(fs workspace.FS, q Query, repl string, picks []Match) (int, error) 
 		if !ok {
 			continue
 		}
-		lines := strings.Split(src, "\n")
-		sort.Slice(ms, func(i, j int) bool { // 同一行从右往左替换,前面的列不受影响
-			if ms[i].Line != ms[j].Line {
-				return ms[i].Line < ms[j].Line
-			}
-			return ms[i].Col > ms[j].Col
-		})
-		for _, m := range ms {
-			if m.Line >= len(lines) {
-				continue
-			}
-			line := lines[m.Line]
-			cr := ""
-			if strings.HasSuffix(line, "\r") {
-				line, cr = line[:len(line)-1], "\r"
-			}
-			for _, sm := range re.FindAllStringSubmatchIndex(line, -1) {
-				if sm[1] == sm[0] || utf8.RuneCountInString(line[:sm[0]]) != m.Col {
-					continue
-				}
-				out := repl
-				if q.Regex {
-					out = string(re.ExpandString(nil, repl, line, sm))
-				}
-				if q.PreserveCase {
-					out = matchCase(line[sm[0]:sm[1]], out)
-				}
-				line = line[:sm[0]] + out + line[sm[1]:]
-				total++
-				break
-			}
-			lines[m.Line] = line + cr
-		}
-		if err := fs.Write(p, strings.Join(lines, "\n")); err != nil {
+		out, n, err := r.rewrite(src, ms)
+		if err != nil {
 			return total, err
 		}
+		if n == 0 {
+			continue
+		}
+		if err := fs.Write(p, out); err != nil {
+			return total, err
+		}
+		total += n
 	}
 	return total, nil
+}
+
+// Replacer 在一批文件中共用编译过的查询。
+type Replacer struct {
+	re                     *regexp.Regexp
+	repl                   string
+	captures, preserveCase bool
+}
+
+func NewReplacer(q Query, repl string) (Replacer, error) {
+	re, err := Compile(q)
+	return Replacer{re: re, repl: repl, captures: q.Regex && strings.Contains(repl, "$"), preserveCase: q.PreserveCase}, err
+}
+
+// WriteFile 只修改与搜索时版本一致的文件，返回实际写入的内容和命中数。
+func (r Replacer) WriteFile(fs workspace.FS, f FileResult) (string, int, error) {
+	src, ok := readable(fs, f.Path)
+	if !ok {
+		return "", 0, errors.New("文件无法读取或超出搜索大小限制")
+	}
+	if sha256.Sum256([]byte(src)) != f.Digest {
+		return "", 0, errors.New("文件在搜索后已变化")
+	}
+	out, n, err := r.rewrite(src, f.Matches)
+	if err != nil || n == 0 {
+		return "", 0, err
+	}
+	if err := fs.Write(f.Path, out); err != nil {
+		return "", 0, err
+	}
+	return out, n, nil
+}
+
+func (r Replacer) rewrite(src string, ms []Match) (string, int, error) {
+	lines := strings.Split(src, "\n")
+	sort.Slice(ms, func(i, j int) bool {
+		if ms[i].Line != ms[j].Line {
+			return ms[i].Line < ms[j].Line
+		}
+		return ms[i].Col < ms[j].Col
+	})
+	total, size := 0, len(src)
+	for len(ms) > 0 {
+		m := ms[0]
+		i := 1
+		for i < len(ms) && ms[i].Line == m.Line {
+			i++
+		}
+		picks := ms[:i]
+		ms = ms[i:]
+		if m.Line < 0 || m.Line >= len(lines) {
+			continue
+		}
+		raw := lines[m.Line]
+		line := strings.TrimSuffix(raw, "\r")
+		out, n, err := r.rewriteLine(line, picks)
+		if err != nil {
+			return "", 0, err
+		}
+		size += len(out) - len(line)
+		if size > workspace.MaxRead {
+			return "", 0, errors.New("替换后的文件超出编辑器大小限制")
+		}
+		if n > 0 {
+			lines[m.Line] = out + raw[len(line):]
+			total += n
+		}
+	}
+	if total == 0 {
+		return src, 0, nil
+	}
+	return strings.Join(lines, "\n"), total, nil
+}
+
+func (r Replacer) rewriteLine(line string, picks []Match) (string, int, error) {
+	if len(picks) == 0 || picks[0].Text != line {
+		return line, 0, nil
+	}
+	var matches [][]int
+	if r.captures {
+		matches = r.re.FindAllStringSubmatchIndex(line, -1)
+	}
+	var out strings.Builder
+	var at, col, last, count int
+	for _, m := range picks {
+		if m.Col < col || m.End <= m.Col {
+			continue
+		}
+		from := at + bytesForRunes(line[at:], m.Col-col)
+		to := from + bytesForRunes(line[from:], m.End-m.Col)
+		at, col = to, m.End
+		replacement := r.repl
+		if r.captures {
+			for len(matches) > 0 && matches[0][0] < from {
+				matches = matches[1:]
+			}
+			if len(matches) == 0 || matches[0][0] != from || matches[0][1] != to {
+				continue
+			}
+			replacement = string(r.re.ExpandString(nil, r.repl, line, matches[0]))
+		}
+		if r.preserveCase {
+			replacement = matchCase(line[from:to], replacement)
+		}
+		if replacement == line[from:to] {
+			continue
+		}
+		if out.Len()+from-last+len(replacement) > workspace.MaxRead {
+			return "", 0, errors.New("替换后的行超出编辑器大小限制")
+		}
+		out.WriteString(line[last:from])
+		out.WriteString(replacement)
+		last = to
+		count++
+	}
+	if count == 0 {
+		return line, 0, nil
+	}
+	if out.Len()+len(line)-last > workspace.MaxRead {
+		return "", 0, errors.New("替换后的行超出编辑器大小限制")
+	}
+	out.WriteString(line[last:])
+	return out.String(), count, nil
+}
+
+func bytesForRunes(text string, count int) int {
+	for pos := range text {
+		if count == 0 {
+			return pos
+		}
+		count--
+	}
+	return len(text)
+}
+
+func (r Replacer) Sample(m Match) (string, string) {
+	out, _, err := r.rewriteLine(m.Text, []Match{m})
+	if err != nil {
+		return "", ""
+	}
+	before, hit, after := Preview(m, 46)
+	lo := bytesForRunes(out, max(0, m.Col-12))
+	hi := lo + bytesForRunes(out[lo:], 50)
+	return before + hit + after, out[lo:hi]
 }
 
 // matchCase 让 repl 沿用 orig 的大小写风格:全大写 / 全小写 / 首字母大写。
