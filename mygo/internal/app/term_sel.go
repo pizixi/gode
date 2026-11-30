@@ -11,7 +11,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/charmbracelet/x/ansi"
 	"github.com/egoist/mygo/ui"
 
 	"gode/internal/kit"
@@ -135,9 +134,7 @@ func lineCells(ln term.Line) []string {
 	var cells []string
 	last := -1
 	for _, r := range ln {
-		for remaining := r.Text; remaining != ""; {
-			g, w := ansi.FirstGraphemeCluster(remaining, ansi.GraphemeWidth)
-			remaining = remaining[len(g):]
+		for g, w := range r.Cells() {
 			switch {
 			case w == 0:
 				if last >= 0 {

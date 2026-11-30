@@ -11,7 +11,6 @@ import (
 	"time"
 
 	uv "github.com/charmbracelet/ultraviolet"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/egoist/mygo/ui"
 
 	"gode/internal/kit"
@@ -688,7 +687,7 @@ func (a *App) termRow(c *ui.Context, ln term.Line, cx int, focused bool, cellW f
 	ui.Row(c).Height(termLineH).Shrink(0).AlignItems(ui.Center).Children(func() {
 		col := 0
 		for _, r := range ln {
-			w := ansi.StringWidth(r.Text)
+			w := r.Columns()
 			if bg, ok := runBackground(t, r); ok {
 				ui.Box(c).Absolute().Left(float32(col)*cellW).Top(0).Size(float32(w)*cellW, termLineH).Background(bg)
 			}
@@ -800,8 +799,8 @@ func runSpan(t *theme.Tokens, r term.Run, text string) ui.Span {
 // lineHasWide 这一行有没有占 2 格的字符。
 func lineHasWide(ln term.Line) bool {
 	for _, r := range ln {
-		for _, ch := range r.Text {
-			if ch >= 0x1100 && ansi.StringWidth(string(ch)) == 2 {
+		for _, width := range r.Cells() {
+			if width > 1 {
 				return true
 			}
 		}
@@ -820,29 +819,28 @@ func termSegments(t *theme.Tokens, ln term.Line) []rowSeg {
 	var out []rowSeg
 	col := 0
 	for _, r := range ln {
-		var cur []rune
+		var cur strings.Builder
 		curCol := col
 		flush := func() {
-			if len(cur) > 0 {
-				out = append(out, rowSeg{col: curCol, span: runSpan(t, r, string(cur))})
-				cur = cur[:0]
+			if cur.Len() > 0 {
+				out = append(out, rowSeg{col: curCol, span: runSpan(t, r, cur.String())})
+				cur.Reset()
 			}
 		}
-		for _, ch := range r.Text {
-			w := ansi.StringWidth(string(ch))
+		for cluster, w := range r.Cells() {
 			switch {
 			case w == 0: // 组合符 / 变体选择符:跟着前一个字
-				cur = append(cur, ch)
+				cur.WriteString(cluster)
 			case w >= 2:
 				flush()
-				out = append(out, rowSeg{col: col, span: runSpan(t, r, string(ch))})
+				out = append(out, rowSeg{col: col, span: runSpan(t, r, cluster)})
 				col += w
 				curCol = col
 			default:
-				if len(cur) == 0 {
+				if cur.Len() == 0 {
 					curCol = col
 				}
-				cur = append(cur, ch)
+				cur.WriteString(cluster)
 				col += w
 			}
 		}

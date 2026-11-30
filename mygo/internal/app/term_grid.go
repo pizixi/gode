@@ -3,7 +3,6 @@ package app
 import (
 	"math"
 
-	"github.com/charmbracelet/x/ansi"
 	"github.com/egoist/mygo/ui"
 	"gode/internal/demo"
 	"gode/internal/kit"
@@ -204,7 +203,7 @@ func paintTermGridRow(painter *ui.Painter, cache *termGridCache, colors *theme.T
 	}
 	column := 0
 	for _, run := range line {
-		end := column + ansi.StringWidth(run.Text)
+		end := column + run.Columns()
 		if background, ok := runBackground(colors, run); ok {
 			fillCols(column, end, 0, bounds.H, background)
 		}
@@ -244,9 +243,10 @@ func paintTermGridRow(painter *ui.Painter, cache *termGridCache, colors *theme.T
 		}
 		base := runSpan(colors, run, "")
 		var adjusted [6]ui.Color
-		for remaining := run.Text; remaining != "" && column < cells.cols; {
-			cluster, width := ansi.FirstGraphemeCluster(remaining, ansi.GraphemeWidth)
-			remaining = remaining[len(cluster):]
+		for cluster, width := range run.Cells() {
+			if column >= cells.cols {
+				break
+			}
 			if width <= 0 {
 				continue
 			}

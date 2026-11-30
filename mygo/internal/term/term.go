@@ -340,6 +340,8 @@ type Run struct {
 	Underline bool
 	Reverse   bool
 	Strike    bool
+	columns   int
+	cells     []runCell
 }
 
 // Line 是一行(尾部空白已去掉)。
@@ -399,21 +401,24 @@ func (t *Term) line(cols int, at func(x int) *uv.Cell) Line {
 	var out Line
 	var cur Run
 	var sb strings.Builder
+	var columns int
+	var cells []runCell
 	flush := func() {
 		if sb.Len() > 0 {
-			cur.Text = sb.String()
-			out = append(out, cur)
+			run := cur
+			run.Text, run.columns, run.cells = sb.String(), columns, cells
+			out = append(out, run)
 			sb.Reset()
+			columns, cells = 0, nil
 		}
 	}
-	for x := 0; x < cols; x++ {
+	for x := 0; x < cols; {
 		c := at(x)
 		var r Run
 		text := " "
+		width := 1
 		if c != nil {
-			if c.Width == 0 && c.Content == "" {
-				continue // 宽字符的后半格
-			}
+			width = max(1, min(c.Width, cols-x))
 			if c.Content != "" {
 				text = c.Content
 			}
@@ -423,7 +428,12 @@ func (t *Term) line(cols int, at func(x int) *uv.Cell) Line {
 			flush()
 		}
 		cur = r
+		if width != 1 || len(text) != 1 {
+			cells = append(cells, runCell{start: sb.Len(), end: sb.Len() + len(text), width: width})
+		}
 		sb.WriteString(text)
+		columns += width
+		x += width
 	}
 	flush()
 	// 去掉尾部只有空格的默认样式段
@@ -432,20 +442,25 @@ func (t *Term) line(cols int, at func(x int) *uv.Cell) Line {
 		if last.Bg.Kind != 0 || last.Reverse || last.Underline {
 			break
 		}
-		trimmed := strings.TrimRight(last.Text, " ")
-		if trimmed == "" {
+		start := 0
+		if count := len(last.cells); count > 0 {
+			start = last.cells[count-1].end
+		}
+		end := start + len(strings.TrimRight(last.Text[start:], " "))
+		if end == 0 {
 			out = out[:len(out)-1]
 			continue
 		}
-		last.Text = trimmed
+		last.columns -= len(last.Text) - end
+		last.Text = last.Text[:end]
 		break
 	}
 	return out
 }
 
 func sameStyle(a, b Run) bool {
-	a.Text, b.Text = "", ""
-	return a == b
+	return a.Fg == b.Fg && a.Bg == b.Bg && a.Bold == b.Bold && a.Dim == b.Dim && a.Italic == b.Italic &&
+		a.Underline == b.Underline && a.Reverse == b.Reverse && a.Strike == b.Strike
 }
 
 func runOf(s uv.Style) Run {

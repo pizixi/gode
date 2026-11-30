@@ -36,6 +36,19 @@ func TestTermSegmentsWideChars(t *testing.T) {
 	}
 }
 
+func TestTermSegmentsKeepGraphemesTogether(t *testing.T) {
+	colors := theme.Resolve(theme.Find("paper"), theme.FindScheme("a"), "")
+	line := term.Line{{Text: "a中́👩‍💻é"}}
+	var got [][2]string
+	for _, segment := range termSegments(colors, line) {
+		got = append(got, [2]string{itoa(segment.col), segment.span.Text})
+	}
+	want := [][2]string{{"0", "a"}, {"1", "中́"}, {"3", "👩‍💻"}, {"5", "é"}}
+	if !slices.Equal(got, want) {
+		t.Fatalf("字素分段为 %v，想要 %v", got, want)
+	}
+}
+
 func TestTermGridBackgroundFitsVisibleCells(t *testing.T) {
 	colors := theme.Resolve(theme.Find("paper"), theme.FindScheme("a"), "")
 	const cellWidth = 8

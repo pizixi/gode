@@ -141,6 +141,9 @@ test matches_ignoring_case ... <span class="p">ok</span>
 test matches_trailing_slash ... <span class="p">ok</span>
 test result: <span class="p">ok</span>. 12 passed; 0 failed
 <span class="p">➜</span> <b>router-demo</b> <span class="d">git:(</span><span class="e">main</span><span class="d">)</span> <span class="caret"></span>`;
+  const termGridSample = () => `┌──────────────┐
+│<span class="term-ansi"><mark class="term-current">中文</mark></span> 👩‍💻 <mark class="term-match">ABC</mark> é │
+└──────────────┘  <mark class="term-selection">选区</mark>`;
   const prob = (lv, msg, src, ln) => `<div class="row">${ic(lv === 'err' ? 'errc' : 'alert', 's12 ' + (lv === 'err' ? 'c-err' : 'c-warn'))}<span class="ell">${msg}</span><span class="t4 fs-cap nw">${src}</span><span class="aux">${ln}</span></div>`;
   const refr = (pre, mid, post, line, col, on, def) => `<motion class="car-fx"><button type="button" class="row ref-hit ${on ? 'on' : ''}" style="padding-left:22px"><span class="ref-ln">${line}</span><span class="ell mono grow">${pre}<mark class="hit">${mid}</mark>${post}</span>${def ? '<span class="tag ac">定义</span>' : ''}<span class="aux nw">${col}</span></button></motion>`;
   const refGrp = (file, dir, n, fold, on) => `<motion class="car-fx"><button type="button" class="row ref-grp ${fold ? 'fold' : ''} ${on ? 'on' : ''}"><span class="w12">${ic(fold ? 'chevR' : 'chevD', 's12 car')}</span>${ic('code', 's12')}<b class="nw">${file}</b><span class="t4 fs-micro ell grow">${dir}</span>${fold ? cnt(n, 'ac') : cnt(n)}</button></motion>`;
@@ -152,7 +155,7 @@ test result: <span class="p">ok</span>. 12 passed; 0 failed
     ${which === 'problems' ? `<div class="grow scroll" style="padding:2px 6px"><div class="grp-h">${ic('chevD', 's12')}${ic('code', 's12')}<span class="grow">router.rs</span>${cnt(2)}</div>${prob('warn', '`fallback` 字段从未被读取', 'rust-analyzer', '行 5')}${prob('warn', '未使用的变量:`h`', 'rust-analyzer', '行 11')}
       <div class="grp-h">${ic('chevD', 's12')}${ic('code', 's12')}<span class="grow">router_test.rs</span>${cnt(1)}</div>${prob('err', '找不到函数 `normalize`,需要 `use crate::router::normalize`', 'rust-analyzer', '行 8')}</div>`
       : which === 'refs' ? `<div class="grow scroll" style="padding:2px 6px">${refGrp('router.rs', 'src', 3, 0, 0)}${refr('let key = ', 'normalize', '(path);', 12, 17, 1, 0)}${refr('let key = ', 'normalize', '(path);', 18, 17, 0, 0)}${refr('fn ', 'normalize', '(path: &str) → String {', 23, 4, 0, 1)}${refGrp('router_test.rs', 'tests', 1, 1, 0)}<span class="tag info" style="margin:2px 8px">测试</span></div>`
-      : o.history ? `<div class="term term-history grow" tabindex="0" aria-label="终端历史示例，可滚动和跨页选字"><span class="term-ansi"><mark class="term-current">中文</mark></span> 👩‍💻 <mark class="term-match">ABC</mark> é  <mark class="term-selection">选区</mark>\n${Array.from({ length: 30 }, (_, index) => `${String(index + 1).padStart(2, '0')}  构建输出 · router-demo`).join('\n')}\n${IDE.termLines()}</div>`
+      : o.history ? `<div class="term term-history grow" tabindex="0" aria-label="终端历史示例，可滚动和跨页选字">${termGridSample()}\n${Array.from({ length: 30 }, (_, index) => `${String(index + 1).padStart(2, '0')}  构建输出 · router-demo`).join('\n')}\n${IDE.termLines()}</div>`
       : `<div class="term grow">${IDE.termLines()}</div>`}</div>`;
 
   const tr = (d, name, o = {}) => `<div class="row tr ${o.dir ? 'dir' : ''} ${o.on ? 'on' : ''} ${o.g ? 'g' + o.g.toLowerCase() : ''}" style="--d:${d}">${o.dir ? ic(o.open ? 'chevD' : 'chevR', 's12 car') : '<span style="width:12px"></span>'}${ic(o.dir ? 'folder' : o.icon || 'fileText', 's12')}<span class="ell">${name}</span>${o.g ? `<span class="g">${o.g}</span>` : ''}</div>`;
