@@ -11,6 +11,13 @@ var indentLog = diag.L("ide-indent")
 // indentMenu 是状态栏「空格:4 / Tab」点开的菜单(设计稿 ide-nav 三区清单):
 // 跟随文件(自动检测)/ 空格 2 / 空格 4 / 制表符;选择写偏好 editor.indent(0 = 空格 2,1 = 空格 4,2 = Tab,没设置 = 自动)。
 func (a *App) indentMenu(m *ui.Menu) {
+	if tab := a.ide.cur(); tab != nil {
+		menuItem(m, a.indentSource(tab)).Disabled(true)
+		if menuItem(m, "重新读取项目规则").Chosen() {
+			a.refreshProjectRules()
+		}
+		m.Separator()
+	}
 	has := a.prefs.Has(pEdIndent)
 	cur := a.prefs.Int(pEdIndent, 1)
 	opts := []struct {

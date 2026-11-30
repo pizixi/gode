@@ -113,6 +113,13 @@ func (a *App) applyEditorPrefs(tb *ideTab) {
 	if !a.prefs.Has(pEdIndent) {
 		st.TabSize, st.Indent = 0, editor.IndentAuto
 	}
+	a.ensureProjectRules(tb)
+	if tb.rules.width > 0 {
+		st.TabSize = tb.rules.width
+	}
+	if tb.rules.indent != editor.IndentAuto {
+		st.Indent = tb.rules.indent
+	}
 	st.SoftWrap = a.prefs.Bool(pEdWrap, false)
 	if a.prefs.Bool(pEdNumbers, true) {
 		st.LineNumbers = editor.LineNumbersOn

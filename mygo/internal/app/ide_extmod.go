@@ -231,6 +231,9 @@ func (a *App) applyExtmod(tb *ideTab, snap diskSnap, dirty bool) {
 		}
 		a.setDiskSnap(tb.path, snap)
 		a.markExtmodAlerted(tb.path, snap)
+		if path.Base(tb.path) == ".editorconfig" {
+			a.ide.dropProjectRules()
+		}
 		a.toast = "已从磁盘重新载入 " + name
 		extmodLog.Info("外部修改自动重载", "path", tb.path)
 		return
@@ -278,6 +281,9 @@ func (a *App) reloadTabFromDisk(tb *ideTab, user bool) {
 	}
 	a.recordDiskSnap(tb)
 	a.ide.invalidate()
+	if path.Base(tb.path) == ".editorconfig" {
+		a.ide.dropProjectRules()
+	}
 	if user {
 		name := path.Base(tb.path)
 		a.toast = "已从磁盘重新载入 " + name

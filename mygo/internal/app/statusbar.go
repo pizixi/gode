@@ -91,6 +91,7 @@ func (a *App) statusbar(c *ui.Context) {
 		}
 		ui.Row(c).Key("sb-ide").Gap(6).AlignItems(ui.Center).Shrink(0).Children(func() {
 			if tab := a.ide.cur(); tab != nil && !tab.diff && tab.st != nil {
+				a.ensureProjectRules(tab)
 				p := tab.st.CursorPos()
 				// 点光标位置 = 转到行(与 VS Code 一致,键盘 ⌃G 同一入口)
 				a.sbItem(c, "pos", func() { ui.Text(c, "行 "+itoa(p.Line+1)+",列 "+itoa(p.Col+1)).FontFeatures("tnum") }).OnClick(a.openGotoLine)
@@ -101,9 +102,9 @@ func (a *App) statusbar(c *ui.Context) {
 				if tier >= 1 {
 					// 窄了先让出缩进 / 编码 / 行尾(低频,命令面板与右键里仍可改)
 				} else if tab.st.Indent == editor.IndentTabs {
-					kit.MenuBtn(a.sbItem(c, "indent", func() { ui.Text(c, "Tab") }).Tooltip("缩进方式(点击切换)"), a.indentMenu)
+					kit.MenuBtn(a.sbItem(c, "indent", func() { ui.Text(c, "Tab") }).Tooltip(a.indentSource(tab)), a.indentMenu)
 				} else {
-					kit.MenuBtn(a.sbItem(c, "indent", func() { ui.Text(c, "空格:"+itoa(indent)) }).Tooltip("缩进方式(点击切换)"), a.indentMenu)
+					kit.MenuBtn(a.sbItem(c, "indent", func() { ui.Text(c, "空格:"+itoa(indent)) }).Tooltip(a.indentSource(tab)), a.indentMenu)
 				}
 				if n := a.prefs.Int(pEdFont, edFontDefault); tier < 2 && a.prefs.Has(pEdFont) && n != edFontDefault {
 					// 字号被改过:状态栏常驻提示,点一下恢复默认(⌘0)
@@ -119,7 +120,7 @@ func (a *App) statusbar(c *ui.Context) {
 				}
 				if tier < 1 {
 					kit.MenuBtn(a.sbItem(c, "enc", func() { ui.Text(c, tab.encoding.label()) }).Tooltip("文件编码 · 以其他编码重新打开"), a.encMenu)
-					kit.MenuBtn(a.sbItem(c, "eol", func() { ui.Text(c, eolLabel(tab.eolNow())) }).Tooltip("行尾序列(点击切换)"), a.eolMenu)
+					kit.MenuBtn(a.sbItem(c, "eol", func() { ui.Text(c, eolLabel(tab.targetEOL())) }).Tooltip(tab.eolSource()), a.eolMenu)
 				}
 				if tier < 2 {
 					kit.MenuBtn(a.sbItem(c, "lang", func() { ui.Text(c, langLabel(tab)) }).Tooltip("语言模式(点击切换)"), a.langMenu)

@@ -121,10 +121,7 @@ func (a *App) formatBuiltin(tb *ideTab) bool {
 	if tb == nil || tb.buf == nil {
 		return false
 	}
-	width := 2
-	if a.prefs.Int(pEdIndent, 1) == 1 {
-		width = 4
-	}
+	width := a.formatIndentWidth(tb)
 	src := tb.buf.String()
 	out, by, err := builtinFormat(tb.path, src, width)
 	switch {
@@ -161,33 +158,45 @@ func firstLine(s string) string {
 	return s
 }
 
-// beforeSave 是保存前的整理(设置:保存时格式化 / 保存时去掉行尾空白)。
-// 所见即所得里的 Markdown 以文档为准,保存前不再整理,免得自动保存把正在输入的光标冲掉。
+// beforeSave 按编辑器偏好和项目末尾换行规则整理待写入的文本。
+// 所见即所得的 Markdown 只应用末尾换行规则，以免格式化影响正在编辑的内容。
 func (a *App) beforeSave(tb *ideTab) {
 	if tb == nil || tb.diff || tb.buf == nil || tb.virt != "" || tb.diskRO {
 		return
 	}
-	if isMarkdownFile(tb.path) && !a.mdSource(tb) {
-		return
-	}
+	a.ensureProjectRules(tb)
 	fmtOn, trimOn := a.prefs.Bool(pFmtSave, false), a.prefs.Bool(pTrimSave, false)
-	if !fmtOn && !trimOn {
+	if isMarkdownFile(tb.path) && !a.mdSource(tb) {
+		fmtOn, trimOn = false, false
+	}
+	if !fmtOn && !trimOn && tb.rules.final == 0 {
 		return
 	}
 	src := tb.buf.String()
 	out := src
 	if fmtOn {
-		width := 2
-		if a.prefs.Int(pEdIndent, 1) == 1 {
-			width = 4
-		}
-		if o, _, err := builtinFormat(tb.path, src, width); err == nil {
+		if o, _, err := builtinFormat(tb.path, src, a.formatIndentWidth(tb)); err == nil {
 			out = o
 		}
-	} else {
+	} else if trimOn {
 		out = formatText(src)
 	}
+	out = applyFinalNewline(out, tb.rules.final)
 	if out != src {
 		setKeepCursor(tb, out)
+	}
+}
+
+func (a *App) formatIndentWidth(tab *ideTab) int {
+	if tab.rules.width > 0 {
+		return tab.rules.width
+	}
+	switch a.prefs.Int(pEdIndent, 1) {
+	case 1, 2:
+		return 4
+	case 3:
+		return 8
+	default:
+		return 2
 	}
 }

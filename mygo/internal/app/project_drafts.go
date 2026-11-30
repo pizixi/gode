@@ -251,6 +251,7 @@ func (a *App) applyDraft(tab *ideTab, file draftText) {
 	for _, other := range a.tabsForPath(tab.path) {
 		if other.buf == tab.buf {
 			other.eol, other.draftRecovered, other.extBanner, other.extKeep = file.EOL, true, conflict, conflict
+			other.eolManual = file.EOL != file.DiskEOL
 		}
 	}
 	if conflict {

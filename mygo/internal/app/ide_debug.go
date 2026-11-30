@@ -85,6 +85,9 @@ func (a *App) EditorDemo(spec string) {
 		case "file-encoding":
 			a.demoFileEncoding(arg)
 			continue
+		case "editorconfig":
+			a.demoProjectRules(arg)
+			continue
 		case "palette-loading":
 			if a.runDemo {
 				a.OpenPalette("router")

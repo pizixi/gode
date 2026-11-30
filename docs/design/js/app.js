@@ -45,6 +45,7 @@
   state.session = params.get('project-session');
   state.largeText = params.get('large-text');
   state.encoding = params.get('encoding');
+  state.editorRules = params.get('editorconfig');
   state.commandNavigation = params.get('term') === 'commands' || params.get('right') === 'commands';
   state.diffOperation = params.get('operation');
   state.paletteLoad = params.get('palette');
@@ -195,6 +196,9 @@
     if (state.commandNavigation && ['terminal', 'right-panel'].includes(state.page)) {
       $('.ide-proto-content').insertAdjacentHTML('beforeend', IDE.commandNavigation());
     }
+    if (state.page === 'work' && state.editorRules) {
+      $('.ide-proto-content').insertAdjacentHTML('beforeend', IDE.editorRulesMenu(state.editorRules));
+    }
     fitRightTabs();
     const rename = $('.right-term-rename input');
     if (rename) { rename.focus(); rename.select(); }
@@ -234,6 +238,7 @@
       case 'large-read': state.largeText = 'ready'; break;
       case 'encoding-open': state.encoding = 'gb18030'; break;
       case 'terminal-command': state.commandNavigation = false; break;
+      case 'read-editor-rules': state.editorRules = 'project'; break;
       case 'draft-compare': state.session = 'draft-compare'; break;
       case 'toggle-file-preview':
         state.filePreview = !state.filePreview;

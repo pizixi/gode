@@ -114,7 +114,7 @@ func (a *App) saveNextBeforeLeaving(save *leaveSave) {
 		d.beforeSave(tab)
 	}
 	p, text, version := tab.path, buf.String(), buf.Version()
-	base, diskEOL, eol := tab.saved, tab.eolSaved(), tab.eolNow()
+	base, diskEOL, eol := tab.saved, tab.eolSaved(), tab.targetEOL()
 	format, diff := tab.encoding, tab.diff
 	if diff {
 		base = tab.dvNew

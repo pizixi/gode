@@ -42,8 +42,9 @@ type ideTab struct {
 	saved           string        // 最近一次落盘的内容(已把 \r\n 归一成 \n,与缓冲区同口径;判断是否有未保存修改)
 	eol             string        // 保存时使用的行尾(空 = LF;状态栏可切换,ide_eol.go)
 	eolDisk         string        // 磁盘上现在的行尾
-	err             string        // 读取失败 / 太大时的提示
-	reveal          *[3]int       // 待选中的范围:行、起止列(下一次渲染时应用)
+	eolManual       bool
+	err             string  // 读取失败 / 太大时的提示
+	reveal          *[3]int // 待选中的范围:行、起止列(下一次渲染时应用)
 	searchMark      uint64
 	headKey         string // 上次用于 DiffBase 的 HEAD 文本摘要(ide_gutter.go)
 	virt            string // 虚拟标签种类，空值表示文件或对比
@@ -82,6 +83,9 @@ type ideTab struct {
 	tooLarge                    bool
 	encoding                    fileEncoding
 	encodingIssue, encodingBusy bool
+	rules                       fileRules
+	rulesCache                  *projectRuleCache
+	rulesLoading, rulesError    bool
 
 	md     *mdState // Markdown 所见即所得的状态(edit_md.go)
 	mdMode int8     // Markdown 视图:0 跟随偏好,mdWysiwyg / mdSource = 在标签上手动选的
@@ -286,6 +290,7 @@ type ide struct {
 	filesScan     *fileListScan
 	filesEpoch    uint64
 	pickerCatalog searchCatalog
+	ruleCache     *projectRuleCache
 	listCache     map[string][]workspace.Entry // 目录列表缓存
 	// 目录列表的后台读取(见 ide_tree_async.go):缓存失效后不在界面线程同步读盘,否则磁盘慢 / 系统弹权限提示时整个界面冻住,
 	listLast  map[string][]workspace.Entry // 每个目录最近一次读到的列表:重读期间继续显示它,树不闪空
@@ -325,6 +330,7 @@ func newIDE() *ide {
 // dropLists 清掉目录列表缓存、文件搜索缓存和拍平的文件树行(刷新 / 切换显示隐藏文件 / 文件变化后调用)。
 // 树行缓存不会逐帧检查目录列表，必须一并清 treeLineBuf，下一帧才会重新读取并拍平。
 func (d *ide) dropLists() {
+	d.dropProjectRules()
 	if d.filesScan != nil {
 		d.filesScan.cancel()
 		d.filesScan = nil
@@ -501,6 +507,7 @@ func (d *ide) initFileText(t *ideTab, text string, format fileEncoding) {
 	t.saved = normEOL(text)
 	t.eol = detectEOL(text)
 	t.eolDisk = t.eol
+	t.eolManual = false
 	t.st = &editor.State{Buffer: t.buf, ReadOnly: workspace.IsExternalPath(t.path) && t.diskRO}
 }
 
@@ -527,6 +534,7 @@ func (d *ide) syncSavedFile(p, src string) {
 			t.buf.MarkSaved()
 		}
 		t.saved, t.eol, t.eolDisk = text, eol, eol
+		t.eolManual = false
 		t.encoding = format
 	}
 }
@@ -720,7 +728,8 @@ func (d *ide) save() error {
 	}
 	t.keepEditedPreview()
 	s := t.buf.String()
-	written, err := t.encoding.encode(withEOL(s, t.eolNow()))
+	eol := t.targetEOL()
+	written, err := t.encoding.encode(withEOL(s, eol))
 	if err != nil {
 		return err
 	}
@@ -728,7 +737,7 @@ func (d *ide) save() error {
 		ideLog.Error("保存失败", "path", t.path, "err", err)
 		return err
 	}
-	d.finishTextSave(t, s, t.eolNow(), t.buf.Version(), true)
+	d.finishTextSave(t, s, eol, t.buf.Version(), true)
 	return nil
 }
 
@@ -740,6 +749,9 @@ func (d *ide) finishTextSave(t *ideTab, text, eol string, version uint64, record
 				continue
 			}
 			tab.saved, tab.eolDisk = text, eol
+			if !tab.eolManual {
+				tab.eol = eol
+			}
 			tab.draftRecovered = false
 			tab.extBanner, tab.extKeep = false, false
 			if !tab.extOrphan {
@@ -754,7 +766,7 @@ func (d *ide) finishTextSave(t *ideTab, text, eol string, version uint64, record
 		d.onSaved(t.path)
 	}
 	d.invalidate()
-	if path.Base(t.path) == ".gitignore" {
+	if path.Base(t.path) == ".gitignore" || path.Base(t.path) == ".editorconfig" {
 		d.dropLists()
 	}
 	if recordSnap && d.onDiskSnap != nil {

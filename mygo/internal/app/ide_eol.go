@@ -65,13 +65,27 @@ func (a *App) eolMenu(m *ui.Menu) {
 		return
 	}
 	ro := tb.st != nil && tb.st.ReadOnly
+	menuItem(m, tb.eolSource()).Disabled(true)
+	if tb.rules.final != 0 {
+		label := "项目规则要求保留文件末尾换行"
+		if tb.rules.final < 0 {
+			label = "项目规则要求移除文件末尾换行"
+		}
+		menuItem(m, label).Disabled(true)
+	}
+	if tb.rules.eol != "" && menuItem(m, "遵循项目行尾").Radio(!tb.eolManual).Disabled(ro).Chosen() {
+		tb.eolManual, tb.eol = false, tb.eolSaved()
+	}
+	if menuItem(m, "重新读取项目规则").Chosen() {
+		a.refreshProjectRules()
+	}
 	for _, o := range []struct{ label, eol string }{{"LF(\\n,macOS / Linux)", eolLF}, {"CRLF(\\r\\n,Windows)", eolCRLF}, {"CR(\\r,经典 Mac)", eolCR}} {
-		it := menuItem(m, o.label).Radio(tb.eolNow() == o.eol)
+		it := menuItem(m, o.label).Radio(tb.targetEOL() == o.eol)
 		if ro {
 			it.Disabled(true).Tooltip("只读文件不能改行尾")
 		}
-		if it.Chosen() && tb.eolNow() != o.eol {
-			tb.eol = o.eol
+		if it.Chosen() {
+			tb.eol, tb.eolManual = o.eol, true
 			eolLog.Info("切换行尾", "path", tb.path, "eol", eolLabel(o.eol))
 			a.toast = "行尾:" + eolLabel(o.eol) + "(保存后生效)"
 		}
