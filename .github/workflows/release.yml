@@ -169,7 +169,22 @@ jobs:
           sha256sum "${assets[@]}" > SHA256SUMS.txt
           digest=$(awk -v name="$dmg" '$2 == name {print $1}' SHA256SUMS.txt)
           notes="$RUNNER_TEMP/gode-release-notes.md"
-          cat > "$notes" <<EOF
+          changes="$GITHUB_WORKSPACE/docs/releases/$tag.md"
+          previous=$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude "$tag" "$GITHUB_SHA" 2>/dev/null || true)
+          {
+            printf '## 更新内容\n\n'
+            if [ -s "$changes" ]; then
+              cat "$changes"
+            else
+              git log --no-merges -n 30 --format='- %s' "${previous:+$previous..}$GITHUB_SHA"
+            fi
+            if [ -n "$previous" ]; then
+              printf '\n[查看完整变更：%s → %s](%s/%s/compare/%s...%s)\n' \
+                "$previous" "$tag" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$previous" "$tag"
+            fi
+            printf '\n'
+          } > "$notes"
+          cat >> "$notes" <<EOF
           ## 下载与安装
 
           - **macOS 13 及以上（Intel / Apple Silicon）**：打开 \`$dmg\`，将 gode 拖到「应用程序」。
