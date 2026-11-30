@@ -24,7 +24,7 @@ func TermGridLines() []TermLine {
 	return append(lines, []TermLine{
 		{Segs: []TermSeg{{Text: `PS C:\项目\demo> `, Kind: 'b'}, {Text: "运行示例（演示）"}}},
 		{Segs: []TermSeg{{Text: "┌────────────────┐"}}},
-		{Segs: []TermSeg{{Text: "│ "}, {Text: "中文", Kind: 'a'}, {Text: " 👩‍💻 ABC é │", Kind: 'p'}}},
+		{Segs: []TermSeg{{Text: "│ "}, {Text: "中文", Kind: 'a'}, {Text: " 👩‍💻 ABC é  ", Kind: 'p'}, {Text: "│"}}},
 		{Segs: []TermSeg{{Text: "└────────────────┘"}}},
 		{Segs: []TermSeg{{Text: "进度 ████████░░░░ 67%", Kind: 'p'}}},
 		{Segs: []TermSeg{{Text: `PS C:\项目\demo> `, Kind: 'b'}}},

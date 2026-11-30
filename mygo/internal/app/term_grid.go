@@ -90,7 +90,7 @@ func (a *App) termPreviewGrid(c *ui.Context, tp *termPanel) {
 		if tp.preview == "highlights" {
 			tp.find = termFind{open: true, query: "中文|ABC|é", re: true}
 			row := len(screen.Lines) - 2
-			tp.sel = termSel{on: true, a: cellPos{row, 5}, b: cellPos{row, 12}}
+			tp.sel = termSel{on: true, a: cellPos{row, 0}, b: cellPos{row, 3}}
 		}
 	}
 	ui.Column(c).Grow(1).MinHeight(0).Clip().Children(func() {
