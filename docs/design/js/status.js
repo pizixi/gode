@@ -1,6 +1,8 @@
 (() => {
+  const sideScroll = ['左侧栏滚动条', '文件、搜索与源代码管理的滚动轨道贴侧栏右缘；行高亮和按钮不伸入轨道，标题与拖拽行为不变。预览：#page=work&amp;side-scroll=1。', '已实现 · 未实机测试'];
   const work = [
     ['编辑器工作台', '文件、搜索、源代码管理、编辑器标签与底部面板共用同一工作台。', '已实现 · 未实机测试'],
+    sideScroll,
     ['无打开标签', '显示「开始编辑」和打开文件夹、打开文件入口；已有项目时可继续从文件树打开。', '已实现 · 未实机测试'],
     ['恢复与切换项目', '从本地工作区注册表和最近目录打开；恢复编辑器标签与底部面板。', '已实现 · 未实机测试'],
     ['项目名称与数据目录', '窗口、关于、菜单和日志使用 gode。默认数据目录为用户目录下的 .gode，也可指定应用数据目录。', '已实现 · 未实机测试'],
@@ -26,7 +28,7 @@
     ['macOS 棋盘样式', '应用图标的四种外观与各主题配色同步放大；其它样式与单色菜单栏模板不变。', '已实现 · 未实机测试'],
   ];
   window.STATUS_BLOCK = (page) => {
-    const rows = page === 'appearance' ? appearance : page === 'title-menus' ? titleMenus : page === 'brand' ? brand : ['work', 'empty'].includes(page) ? work : [['编辑器能力', '沿用原有编辑器实现；此页只展示界面参考。', '未实机测试']];
+    const rows = page === 'appearance' ? appearance : page === 'title-menus' ? titleMenus : page === 'brand' ? brand : ['work', 'empty'].includes(page) ? work : [['编辑器能力', '沿用原有编辑器实现；此页只展示界面参考。', '未实机测试'], ...(['search', 'scm'].includes(page) ? [sideScroll] : [])];
     return `<section class="ds"><h2>实现状态</h2><table><thead><tr><th>功能</th><th>行为</th><th>状态</th></tr></thead><tbody>${rows.map(row => `<tr>${row.map(text => `<td>${text}</td>`).join('')}</tr>`).join('')}</tbody></table></section>`;
   };
 })();

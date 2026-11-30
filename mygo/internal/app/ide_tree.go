@@ -128,7 +128,7 @@ func (a *App) filesView(c *ui.Context) {
 					} else {
 						if d.fltActive() {
 							// 过滤结果是递归画出来的(没有虚拟列表),自己放进一个滚动容器
-							kit.VScroll(c).Key("files").TrackScroll(&d.treeSt).Grow(1).MinHeight(0).Children(func() {
+							sideVScroll(c, "files", &d.treeSt).Grow(1).MinHeight(0).Children(func() {
 								ui.Column(c).Children(func() { a.treeFiltered(c, "", 0) })
 							})
 						} else {
@@ -147,7 +147,7 @@ func (a *App) filesView(c *ui.Context) {
 									a.treeLineAt(c, lines[i], i)
 								}
 							}).Grow(1).MinHeight(0).TrackScroll(&d.treeSt)
-							treeBox, haveTree = kit.ApplyNativeScroll(list, "files", &d.treeSt, false, true), true // 滚动条显示策略与活动追踪
+							treeBox, haveTree = kit.ApplyNativeScroll(sideScrollEdge(c, list), "files", &d.treeSt, false, true), true // 滚动条显示策略与活动追踪
 						}
 					}
 				}
@@ -200,7 +200,7 @@ func (a *App) filesView(c *ui.Context) {
 					if open {
 						body := ui.Column(c).Key("sec-body-" + name).Height(bodyH).Shrink(0)
 						body.Children(func() {
-							scroll := kit.VScroll(c).Key("sec-scroll-" + name).Grow(1).MinHeight(0)
+							scroll := sideVScroll(c, "sec-scroll-"+name, nil).Grow(1).MinHeight(0)
 							scroll.OnShortcut(0, ui.KeyUp, func() {
 								if name == "时间线" {
 									a.timelineStep(-1)

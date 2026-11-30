@@ -340,6 +340,7 @@ func (a *App) searchView(c *ui.Context) {
 					a.searchRow(c, s.rows[i], i)
 				}
 			}).Grow(1).MinHeight(0)
+			sideScrollEdge(c, list)
 			if b := list.Bounds(); b.H > 0 {
 				s.listH = b.H
 			}

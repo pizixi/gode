@@ -95,7 +95,7 @@ func (a *App) scmChanges(c *ui.Context, staged, work, conf []vcs.Change) {
 	t := a.tk
 	s := &a.sc
 	{
-		kit.VScroll(c).Key("scm").Grow(1).MinHeight(0).Children(func() {
+		sideVScroll(c, "scm", nil).Grow(1).MinHeight(0).Children(func() {
 			content := ui.Column(c).Padding(0, 0, 8, 0)
 			defer func() { s.contentH = content.Bounds().H }()
 			content.Children(func() {

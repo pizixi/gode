@@ -9,6 +9,8 @@ import (
 	"gode/internal/theme"
 )
 
+const sideContentInset = 6
+
 var navs = []struct{ id, icon, name, shortcut string }{
 	{"files", "folder", "文件", "goFiles"}, {"search", "search", "搜索", "goSearch"}, {"scm", "branch", "源代码管理", "goScm"},
 }
@@ -60,7 +62,7 @@ func (a *App) side(c *ui.Context) {
 
 func (a *App) sideContent(c *ui.Context) {
 	a.sideTop(c)
-	ui.Column(c).Grow(1).MinHeight(0).PaddingX(6).Clip().Children(func() {
+	ui.Column(c).Grow(1).MinHeight(0).PaddingX(sideContentInset).Clip().Children(func() {
 		swap := ui.Column(c).Key("nav-swap").Grow(1).MinHeight(0)
 		if progress := kit.SwapProgress(a.navSwapAt, a.frameSoon); progress < 1 {
 			swap.Opacity(progress)
@@ -77,6 +79,20 @@ func (a *App) sideContent(c *ui.Context) {
 			}
 		})
 	})
+}
+
+func sideScrollEdge(c *ui.Context, el ui.Element) ui.Element {
+	style := c.Theme()
+	trackWidth := style.ScrollbarStyle.Resolve(style).TrackWidth
+	return el.MarginEnd(-sideContentInset).PaddingEnd(max(sideContentInset, trackWidth))
+}
+
+func sideVScroll(c *ui.Context, key string, state *ui.ScrollState) ui.Element {
+	scroll := sideScrollEdge(c, ui.Scroll(c).Key(key))
+	if state != nil {
+		scroll.TrackScroll(state)
+	}
+	return kit.ApplyNativeScroll(scroll, key, state, false, true)
 }
 
 func navTitle(id string) string {

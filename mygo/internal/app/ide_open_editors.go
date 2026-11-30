@@ -56,7 +56,7 @@ func (a *App) openedEditorsSection(c *ui.Context) {
 		if !open {
 			return
 		}
-		kit.VScroll(c).Key("oe-scroll").MaxHeight(openEditorsMaxH).Children(func() {
+		sideVScroll(c, "oe-scroll", nil).MaxHeight(openEditorsMaxH).Children(func() {
 			ui.Column(c).Children(func() {
 				for _, tb := range tabs {
 					a.openedEditorRow(c, tb)

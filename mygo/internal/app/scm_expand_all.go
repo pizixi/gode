@@ -63,7 +63,7 @@ func (a *App) scmExpandAllView(c *ui.Context) {
 		if !open {
 			return
 		}
-		kit.VScroll(c).Key("scm-expand").Grow(1).MinHeight(0).Children(func() {
+		sideVScroll(c, "scm-expand", nil).Grow(1).MinHeight(0).Children(func() {
 			ui.Column(c).Padding(0, 0, 8, 0).Gap(10).Children(func() {
 				for _, i := range a.repoOrder() {
 					i := i

@@ -13,7 +13,11 @@
 .ide-proto-status{border-top:1px solid var(--bd-2);border-bottom:0;font-size:11px}
 .ide-proto-body{display:flex;flex:1;min-width:0;min-height:0}
 .ide-proto-rail{display:flex;flex-direction:column;gap:6px;padding:6px;border-right:1px solid var(--bd-2)}
-.ide-proto-side{width:235px;flex:none;border-right:1px solid var(--bd-2);overflow:auto}
+.ide-proto-side{width:235px;flex:none;display:flex;flex-direction:column;border-right:1px solid var(--bd-2);overflow:hidden}
+.ide-proto-side .side-body{display:flex;flex-direction:column}
+.ide-proto-side .side-body>:not(.side-scroll){flex-shrink:0}
+.ide-proto-side .side-scroll{min-height:0;overflow:hidden auto;margin-inline-end:-6px;padding-inline-end:12px;scrollbar-width:thin;scrollbar-color:var(--tx-4) transparent}
+.side-scroll-preview .side-scroll{max-height:108px}
 .ide-proto-main{display:flex;flex-direction:column;flex:1;min-width:0;overflow:hidden}
 .ide-proto-empty{margin:auto;text-align:center;line-height:2.5}
 .ide-proto-settings{width:min(750px,100%);flex:1;margin:auto;padding:20px 24px}

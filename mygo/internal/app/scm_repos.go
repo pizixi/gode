@@ -40,7 +40,7 @@ func (a *App) repoOverview(c *ui.Context) {
 			return
 		}
 		// 仓库块固定在顶部:最多显示 scmRepoMaxRows 行,超出在块内滚动,不把下面的提交框挤出去
-		kit.VScroll(c).Key("scm-repos").MaxHeight(scmRepoMaxRows*scmRepoRowH + 4).Children(func() {
+		sideVScroll(c, "scm-repos", nil).MaxHeight(scmRepoMaxRows*scmRepoRowH + 4).Children(func() {
 			ui.Column(c).Children(func() { a.repoRows(c) })
 		})
 	})
