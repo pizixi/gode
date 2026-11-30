@@ -110,7 +110,7 @@ func Run(ctx context.Context, fs workspace.FS, q Query) (Result, error) {
 			if len(inc) > 0 && !anyMatch(inc, e.Path) || anyMatch(exc, e.Path) {
 				continue
 			}
-			fr := searchFile(fs, e.Path, re, MaxMatches-res.Total)
+			fr := searchFile(fs, e.Path, re, MaxMatches-res.Total, q.Regex)
 			if len(fr.Matches) == 0 {
 				continue
 			}
@@ -142,23 +142,38 @@ func readable(fs workspace.FS, p string) (string, bool) {
 	return src, true
 }
 
-func searchFile(fs workspace.FS, p string, re *regexp.Regexp, room int) FileResult {
+func searchFile(fs workspace.FS, p string, re *regexp.Regexp, room int, regex bool) FileResult {
 	fr := FileResult{Path: p}
 	src, ok := readable(fs, p)
 	if !ok {
 		return fr
 	}
-	for i, line := range strings.Split(src, "\n") {
+	lineNumber := 0
+	for line := range strings.SplitSeq(src, "\n") {
 		line = strings.TrimSuffix(line, "\r")
-		for _, loc := range re.FindAllStringIndex(line, -1) {
+		limit := -1
+		if !regex { // 字面量不会匹配空串，可以按剩余名额限制匹配数。
+			limit = room - len(fr.Matches)
+		}
+		var prevByte, prevCol int
+		var text string
+		for _, loc := range re.FindAllStringIndex(line, limit) {
 			if loc[1] == loc[0] { // 空匹配(如 a* )不算
 				continue
 			}
-			fr.Matches = append(fr.Matches, Match{Path: p, Line: i, Col: utf8.RuneCountInString(line[:loc[0]]), End: utf8.RuneCountInString(line[:loc[1]]), Text: line})
+			col := prevCol + utf8.RuneCountInString(line[prevByte:loc[0]])
+			end := col + utf8.RuneCountInString(line[loc[0]:loc[1]])
+			prevByte, prevCol = loc[1], end
+			if text == "" {
+				// 同一行的命中共用文本，避免结果继续持有整份文件。
+				text = strings.Clone(line)
+			}
+			fr.Matches = append(fr.Matches, Match{Path: p, Line: lineNumber, Col: col, End: end, Text: text})
 			if len(fr.Matches) >= room {
 				return fr
 			}
 		}
+		lineNumber++
 	}
 	return fr
 }

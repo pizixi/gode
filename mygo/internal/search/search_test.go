@@ -2,6 +2,7 @@ package search
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -48,6 +49,30 @@ func TestRunBasics(t *testing.T) {
 	// 非法正则报错
 	if _, err := Run(context.Background(), fixture(), Query{Text: "(", Regex: true}); err == nil {
 		t.Fatal("非法正则应报错")
+	}
+}
+
+func TestRunDenseUnicodeLineLimit(t *testing.T) {
+	line := strings.Repeat("甲猫", MaxMatches+1)
+	fs := workspace.NewMem("p", map[string]string{"dense.txt": line + "\r\n猫"})
+	queries := map[string]Query{
+		"字面量":      {Text: "猫"},
+		"可匹配空串的正则": {Text: `猫|x*`, Regex: true},
+	}
+	for name, q := range queries {
+		t.Run(name, func(t *testing.T) {
+			res, err := Run(context.Background(), fs, q)
+			if err != nil || res.Total != MaxMatches || !res.Truncated || len(res.Files) != 1 {
+				t.Fatalf("预期截断到 %d 处，实际 %d 处、截断 %t、错误 %v", MaxMatches, res.Total, res.Truncated, err)
+			}
+			matches := res.Files[0].Matches
+			if first := matches[0]; first.Line != 0 || first.Col != 1 || first.End != 2 || first.Text != line {
+				t.Fatalf("首个命中的行列或文本不对，行 %d，列 %d-%d", first.Line, first.Col, first.End)
+			}
+			if last := matches[len(matches)-1]; last.Line != 0 || last.Col != MaxMatches*2-1 || last.End != MaxMatches*2 {
+				t.Fatalf("末尾命中应在首行停在上限，行 %d，列 %d-%d", last.Line, last.Col, last.End)
+			}
+		})
 	}
 }
 
