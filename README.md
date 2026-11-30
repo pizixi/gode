@@ -68,7 +68,7 @@ scripts/dev.sh
 
 本机打包使用 `scripts/package.sh --dmg`（macOS）或 `scripts/package.ps1 -Arch amd64`（Windows ARM64 使用 `-Arch arm64`）。Linux 可在 `mygo/` 下运行 `unset GOROOT; CGO_ENABLED=0 go tool mygo build -platform linux/amd64 -o ../dist`，运行需要 GTK 3。全平台发布在默认分支的 GitHub Actions 中手动运行「发布」工作流，所有包齐全后才创建 Release。
 
-Windows 开发和打包脚本会从 NuGet 自动获取[微软 ConPTY](https://www.nuget.org/packages/Microsoft.Windows.Console.ConPTY)的最新稳定版，校验官方 SHA-512 后将对应架构的组件嵌入 `gode.exe`。首次打开终端时，组件释放到 `%LOCALAPPDATA%\gode\conpty` 下并按内容分目录复用；终端不需要联网、预装 Windows Terminal 或保留任何同级 DLL。直接运行 `go build ./...` 不下载此组件；未内嵌或内嵌组件不可用时，编辑器使用系统 ConPTY。
+Windows 开发和打包脚本从 NuGet 自动获取已上架的最新[微软 ConPTY](https://www.nuget.org/packages/Microsoft.Windows.Console.ConPTY)（含预览版，同版本号优先稳定版），校验官方 SHA-512 后将对应架构的组件嵌入 `gode.exe`。首次打开终端时，组件释放到 `%LOCALAPPDATA%\gode\conpty` 下并按内容分目录复用；终端不需要联网、预装 Windows Terminal 或保留任何同级 DLL。直接运行 `go build ./...` 不下载此组件；未内嵌或内嵌组件不可用时，编辑器使用系统 ConPTY。
 
 <details>
 <summary>调试入口</summary>

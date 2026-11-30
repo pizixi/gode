@@ -6,16 +6,17 @@ function Initialize-GodeConPTY {
     $id = 'microsoft.windows.console.conpty'
     $feed = 'https://api.nuget.org/v3-flatcontainer'
     $index = Invoke-RestMethod -Uri "$feed/$id/index.json" -UseBasicParsing -TimeoutSec 15
-    $stable = $index.versions | Where-Object { $_ -match '^\d+\.\d+\.\d+$' } | Sort-Object { [version]$_ } -Descending
+    $versions = $index.versions | Where-Object { $_ -match '^\d+\.\d+\.\d+(?:-preview)?$' } |
+        Sort-Object -Property @{ Expression = { [version]($_ -replace '-preview$', '') } }, @{ Expression = { $_ -notlike '*-preview' } } -Descending
     $version = $null
-    foreach ($candidate in $stable) {
+    foreach ($candidate in $versions) {
         $registration = Invoke-RestMethod -Uri "https://api.nuget.org/v3/registration5-gz-semver2/$id/$candidate.json" -UseBasicParsing -TimeoutSec 15
         if ($registration.listed) {
             $version = $candidate
             break
         }
     }
-    if (!$version) { throw 'NuGet 未提供微软 ConPTY 的稳定版。' }
+    if (!$version) { throw 'NuGet 未提供已上架的微软 ConPTY。' }
 
     $catalog = [uri]$registration.catalogEntry
     if (!$catalog -or !$catalog.IsAbsoluteUri -or $catalog.Scheme -ne 'https' -or $catalog.Host -ne 'api.nuget.org' -or $catalog.AbsolutePath -notlike "/v3/catalog0/data/*/$id.$version.json") {
