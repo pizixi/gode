@@ -1,9 +1,6 @@
 package app
 
 import (
-	"sort"
-	"strings"
-
 	"github.com/egoist/mygo/ui"
 	"gode/internal/workspace"
 )
@@ -18,44 +15,47 @@ type treeLine struct {
 	newKind string // new / newdir / rename
 }
 
-func (a *App) treeOpenSig() string {
-	d := a.ide
-	if d.open == nil {
-		return ""
-	}
-	keys := make([]string, 0, len(d.open))
-	for k, on := range d.open {
-		if on {
-			keys = append(keys, k)
+type treeLineKey struct {
+	project, filter      string
+	operation, dir, path string
+	rootShut, multiRoot  bool
+}
+
+func (d *ide) treeLineOpenMatches() bool {
+	count := 0
+	for dir, expanded := range d.open {
+		if !expanded {
+			continue
 		}
+		if !d.treeOpenSet[dir] {
+			return false
+		}
+		count++
 	}
-	sort.Strings(keys)
-	o := aSigOr(a.fo.kind, a.fo.path)
-	return strings.Join(keys, "\n") + "|" + d.fltKey + "|" + itoa(bool01(d.rootShut)) + "|" + o + "|" + d.fs.Name()
-}
-
-func aSigOr(kind, path string) string {
-	if kind == "" {
-		return ""
-	}
-	return kind + ":" + path
-}
-
-func bool01(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
+	return count == len(d.treeOpenSet)
 }
 
 func (a *App) treeLineCache() []treeLine {
 	d := a.ide
-	sig := a.treeOpenSig()
-	if sig == d.treeLineSig && d.treeLineBuf != nil {
+	key := treeLineKey{
+		project: d.fs.Name(), filter: d.fltKey,
+		operation: a.fo.kind, dir: a.fo.dir, path: a.fo.path,
+		rootShut: d.rootShut, multiRoot: a.multiRoot(),
+	}
+	sameOpen := d.treeLineOpenMatches()
+	if sameOpen && key == d.treeLineKey && d.treeLineBuf != nil {
 		return d.treeLineBuf
 	}
+	if !sameOpen {
+		d.treeOpenSet = make(map[string]bool)
+		for dir, expanded := range d.open {
+			if expanded {
+				d.treeOpenSet[dir] = true
+			}
+		}
+	}
 	d.treeLineBuf = a.buildTreeLines()
-	d.treeLineSig = sig
+	d.treeLineKey = key
 	return d.treeLineBuf
 }
 

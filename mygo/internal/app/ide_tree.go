@@ -112,8 +112,9 @@ func (a *App) filesView(c *ui.Context) {
 							}
 							flt := kit.Ib(c, "filter", kit.IbOpt{Small: true, Tip: map[bool]string{true: "关闭过滤", false: "过滤文件(⌘F)"}[d.fltOpen]})
 							flt.OnClick(a.toggleTreeFilter)
-							shut := kit.Ib(c, "collapseAll", kit.IbOpt{Small: true, Tip: map[bool]string{true: "全部收起", false: "没有展开的文件夹"}[a.treeOpenCount() > 0]})
-							if a.treeOpenCount() > 0 {
+							hasOpen := a.treeOpenCount() > 0
+							shut := kit.Ib(c, "collapseAll", kit.IbOpt{Small: true, Tip: map[bool]string{true: "全部收起", false: "没有展开的文件夹"}[hasOpen]})
+							if hasOpen {
 								shut.OnClick(a.collapseTree)
 							} else {
 								shut.Opacity(0.4).Cursor(ui.CursorDefault)

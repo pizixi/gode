@@ -226,7 +226,8 @@ type ide struct {
 	treeSt      ui.ScrollState  // 文件树的滚动状态
 	treeList    ui.ListState    // 文件树虚拟列表(只构建视口内行)
 	treeLineBuf []treeLine      // 拍平的树行(见 ide_tree_flat.go)
-	treeLineSig string          // 展开 / 过滤等签名,变了才重算拍平
+	treeLineKey treeLineKey     // 拍平时的项目、过滤与文件操作状态
+	treeOpenSet map[string]bool // 拍平时展开的目录
 	treeIdx     int             // 本帧已画的树行数(算目标行的内容位置)
 	treeHit     int             // 目标行的行序号(-1 = 本帧没画到)
 	treeH       float32         // 文件树视口高度(上一帧估算)
@@ -292,8 +293,7 @@ func newIDE() *ide {
 }
 
 // dropLists 清掉目录列表缓存、文件搜索缓存和拍平的文件树行(刷新 / 切换显示隐藏文件 / 文件变化后调用)。
-// 树行缓存(treeLineCache)的签名只看展开 / 过滤 / 重命名,不看目录列表,所以只清 listCache 树不会重建、界面不变;
-// 必须一并清 treeLineBuf,下一帧才会重新 listing(后台重读)并拍平。
+// 树行缓存不会逐帧检查目录列表，必须一并清 treeLineBuf，下一帧才会重新读取并拍平。
 func (d *ide) dropLists() {
 	d.listCache, d.filesCache, d.treeLineBuf = nil, nil, nil
 }
@@ -309,6 +309,7 @@ func (d *ide) useFS(fs workspace.FS, git map[string]string, head func(string) (s
 	d.splitDir, d.splitFrac, d.paneSel = 0, 0, 0
 	d.closed, d.fileFolds, d.lastActive = nil, nil, ""
 	d.open, d.sections, d.rootShut = map[string]bool{}, map[string]bool{}, false
+	d.treeLineKey, d.treeOpenSet = treeLineKey{}, nil
 	d.fltOpen, d.flt, d.fltKey, d.fltVis, d.fltN = false, "", "", nil, 0
 	d.revealed, d.revealTo = "", ""
 	d.treeSt, d.treeList, d.tabSt = ui.ScrollState{}, ui.ListState{}, ui.ScrollState{}
