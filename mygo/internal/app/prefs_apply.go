@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -171,16 +172,13 @@ func (a *App) autosave() {
 	d := a.ide
 	mode := a.prefs.Int(pEdAutosave, 1)
 	cur := d.cur()
-	if mode == 2 && d.lastActive != "" && (cur == nil || cur.id != d.lastActive) {
-		if prev := d.tab(d.lastActive); prev != nil && prev.dirty() && !prev.diff && prev.virt == "" && !prev.extKeep && !prev.extOrphan && !prev.diskRO && !prev.draftRecovered && !prev.encodingBusy {
-			a.saveTab(prev)
+	if prev := d.lastActive; mode == 2 && prev != nil && (cur == nil || cur.id != prev.id) {
+		if (slices.Contains(d.tabs, prev) || slices.Contains(d.tabs2, prev)) &&
+			prev.dirty() && prev.virt == "" && !prev.extKeep && !prev.extOrphan && !prev.diskRO && !prev.draftRecovered && !prev.encodingBusy {
+			a.autosaveTab(prev)
 		}
 	}
-	if cur != nil {
-		d.lastActive = cur.id
-	} else {
-		d.lastActive = ""
-	}
+	d.lastActive = cur
 	if mode != 1 || cur == nil || cur.diff || cur.virt != "" || cur.buf == nil || cur.extKeep || cur.extOrphan || cur.diskRO || cur.draftRecovered || cur.encodingBusy {
 		return
 	}
@@ -190,27 +188,17 @@ func (a *App) autosave() {
 		return
 	}
 	if cur.dirty() && !cur.asAt.IsZero() && time.Since(cur.asAt) >= 1500*time.Millisecond {
-		a.saveTab(cur)
+		a.autosaveTab(cur)
 		cur.asAt = time.Time{}
 	} else if cur.dirty() && a.win != nil {
 		a.redrawSoon() // 还没到点:稍后再看一眼
 	}
 }
 
-// saveTab 保存指定标签(autosave 用;失败只记日志)。
-func (a *App) saveTab(t *ideTab) {
-	prev := d2active(a.ide, t)
-	defer prev()
-	if err := a.ide.save(); err != nil {
+func (a *App) autosaveTab(t *ideTab) {
+	if err := a.ide.saveTab(t); err != nil {
 		ideLog.Warn("自动保存失败", "path", t.path, "err", err)
 	}
-}
-
-// d2active 临时把活动标签切到 t,返回还原函数(save 只保存活动标签)。
-func d2active(d *ide, t *ideTab) func() {
-	old := d.active
-	d.active = t.id
-	return func() { d.active = old }
 }
 
 // edFontDefault 是编辑器字号的默认值(与设置页「字号」一致)。

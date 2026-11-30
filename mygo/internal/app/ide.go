@@ -237,7 +237,7 @@ type ide struct {
 	termSt     ui.ScrollState
 	tps        []*termPanel // 真实终端标签(真实模式),每个一个独立的 shell
 	tpSel      int          // 当前终端标签
-	lastActive string       // 自动保存(失焦):上一帧的活动标签
+	lastActive *ideTab      // 自动保存(失焦):上一帧的活动标签
 	termTabSt  ui.ScrollState
 	termTabIx  int             // 标签条已滚入可见的终端下标
 	termTabW   map[int]float32 // 各终端标签上一帧宽度
@@ -355,7 +355,7 @@ func (d *ide) useFS(fs workspace.FS, git map[string]string, head func(string) (s
 	d.dirGit = nil
 	d.tabs, d.tabs2, d.active, d.active2, d.sel = nil, nil, "", "", ""
 	d.splitDir, d.splitFrac, d.paneSel = 0, 0, 0
-	d.closed, d.fileFolds, d.lastActive = nil, nil, ""
+	d.closed, d.fileFolds, d.lastActive = nil, nil, nil
 	d.open, d.sections, d.rootShut = map[string]bool{}, map[string]bool{}, false
 	d.treeLineKey, d.treeOpenSet = treeLineKey{}, nil
 	d.fltOpen, d.flt, d.fltKey, d.fltVis, d.fltN = false, "", "", nil, 0
@@ -695,8 +695,9 @@ func (d *ide) closeOnPane(id string, tabs *[]*ideTab, active *string) {
 }
 
 // save 保存当前文件。
-func (d *ide) save() error {
-	t := d.cur()
+func (d *ide) save() error { return d.saveTab(d.cur()) }
+
+func (d *ide) saveTab(t *ideTab) error {
 	if t != nil && t.diff && t.dv != nil && t.dv.Editable && t.dk != dkStaged { // 差异的工作区一侧:写回文件
 		if t.diffBusy {
 			return errors.New("差异正在写入，请稍后保存")

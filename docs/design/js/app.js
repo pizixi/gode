@@ -70,7 +70,10 @@
     </div></div></div>`;
   const filePreviewLabel = '单击打开预览标签';
   state.filePreview = params.get('file-preview') !== '0';
-  const editorSettings = () => `<div class="ide-proto-settings"><div class="f ai jb g2"><h2>编辑器</h2><button class="btn" ${action('work')}>关闭</button></div><div class="set-grp"><div class="gt">文件树</div><div class="card">
+  state.autosave = params.get('autosave') === 'focus' ? 2 : 1;
+  const editorSettings = () => `<div class="ide-proto-settings"><div class="f ai jb g2"><h2>编辑器</h2><button class="btn" ${action('work')}>关闭</button></div>
+    <div class="set-grp"><div class="gt">字号与缩进</div><div class="card">${desc('自动保存', '', U.seg(['关', '延时', '失焦'], state.autosave, '', 'editor-autosave'))}</div></div>
+    <div class="set-grp"><div class="gt">文件树</div><div class="card">
     ${desc(filePreviewLabel, '开启时单击预览、双击保留；关闭时单击直接保留。修改预览文件时会自动保留标签。', `<button type="button" class="tog${state.filePreview ? ' on' : ''}" role="switch" aria-label="${filePreviewLabel}" aria-checked="${state.filePreview}" ${action('toggle-file-preview')}></button>`)}
     </div></div></div>`;
   const shortcutSettings = () => `<div class="ide-proto-settings"><div class="f ai jb g2"><h2>快捷键</h2><button class="btn" ${action('work')}>关闭</button></div>
@@ -222,6 +225,11 @@
   document.addEventListener('click', event => {
     const page = event.target.closest('[data-page]')?.dataset.page;
     if (page) return show(page);
+    const autosave = event.target.closest('[data-act="editor-autosave"]');
+    if (autosave) {
+      state.autosave = Number(autosave.dataset.i);
+      return render();
+    }
     const control = event.target.closest('[data-action]');
     const id = control?.dataset.action;
     if (state.rightMenu && id !== 'right-more') {

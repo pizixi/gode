@@ -36,6 +36,7 @@
     ['查找焦点和组字', '查找输入框组字时回车和 Esc 交给输入法；查找结束后返回原编辑分栏或终端。终端无选区时 Ctrl+C 发给前台进程。', '已实现 · 未实机测试'],
   ];
   const editorSettings = [
+    ['自动保存', '默认延时保存。选用「失焦」后，切换文件或分栏时保存离开的文件。可用 #page=editor-settings&amp;autosave=focus 查看设置。', '已实现 · 未实机测试'],
     ['单击打开预览标签', '设置 → 编辑器 → 文件树。默认开启：单击未打开的文件复用预览位，双击保留；关闭时单击直接打开为普通标签。设置立即生效并自动保存，不改变其他入口。预览：#page=editor-settings；关闭态：#page=editor-settings&amp;file-preview=0。开发版：GODE_SCREEN=settings GODE_TAB=editor；演示关闭态：GODE_ED=filepreview:off。', '已实现 · 未实机测试'],
   ];
   const diff = [
