@@ -29,7 +29,6 @@ func TestOSCTitleStreaming(test *testing.T) {
 				stream := oscTitleStream{terminal: terminal}
 				stream.write(data[:split])
 				stream.write(data[split:])
-				terminal.ver.Add(1)
 				screen := terminal.Snapshot(0)
 				if got := terminal.Title(); got != title || text(screen) != "前文正文\n" || bells != 1 || markers != 1 {
 					test.Fatalf("%q…%q 在第 %d 字节分块：标题=%q 正文=%q 响铃=%d 标记=%d", begin, end, split, got, text(screen), bells, markers)
