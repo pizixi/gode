@@ -20,7 +20,7 @@ scripts/gen-lockup.py                         # 锁定版式与样式条 → doc
 
 Windows 在 PowerShell 下用 `Remove-Item Env:GOROOT -ErrorAction SilentlyContinue` 清 `GOROOT`,在 `mygo/` 用 `go build ./...` 编译。重启开发版用 `scripts/dev.ps1 [-Demo|-Real]`；用 `scripts/package.ps1 -Arch amd64` 或 `-Arch arm64` 生成安装包与免安装 ZIP。
 
-双平台发布先同步 `mygo/main.go` 与 `mygo/mygo.json` 的版本号，提交并推送，再在默认分支运行 GitHub Actions 的「发布」工作流。全部平台打包成功后生成校验文件、macOS 更新源与 GitHub Release。主 README 截图为 `docs/screenshot.png`。
+双平台发布先同步 `mygo/main.go` 与 `mygo/mygo.json` 的版本号，提交并推送，再在默认分支运行 GitHub Actions 的「发布」工作流。全部平台打包成功后生成校验文件、macOS 更新源与 GitHub Release。README 使用 `docs/screenshot.png`（亮色）与 `docs/screenshot-dark.png`（暗色）。
 
 运行模式优先级:`--demo` / `--real` / `GODE_DEMO=1|0` > 开发版记住的上次选择 > 真实。常用调试变量:`GODE_PROJECT=<目录>`、`GODE_THEME` / `GODE_SCHEME`、`GODE_SCREEN` + `GODE_TAB`(设置分类)、`GODE_ED=<编辑器动作>`、`GODE_HOME`、`GODE_WIN_W/H`(见 README)。
 默认数据目录为 macOS 的 `~/.gode`、Windows 的 `%USERPROFILE%\.gode`,可用 `GODE_HOME` 覆盖。对应的日志 `logs/gode.log`、崩溃 `crashes/`。**密钥只在本机文件里,不进仓库 / 日志 / 文档 / 提交。**

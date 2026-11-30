@@ -4,9 +4,15 @@
 
 [下载最新版](https://github.com/pizixi/gode/releases/latest) · [浏览所有版本](https://github.com/pizixi/gode/releases) · [查看界面设计](docs/design/index.html)
 
-![gode 原生编辑器的 Windows 演示截图：极光主题、半透明窗口、文件树、Rust 源码和终端](docs/screenshot.png)
+**亮色 · 雾霭**
 
-*Windows 演示模式实景。图中使用「极光」主题、22 px 壁纸模糊和 90% 窗口不透明度；项目和终端输出为演示数据。*
+![gode 亮色主题：文件树、Rust 源码和终端](docs/screenshot.png)
+
+**暗色 · 极光**
+
+![gode 暗色主题：文件树、Rust 源码和终端](docs/screenshot-dark.png)
+
+*从运行中的 Windows 演示窗口捕获，外侧以渐变衬底呈现。两张图均使用 18 px 壁纸模糊，不叠加整窗透明；项目和终端输出为演示数据。*
 
 ## 下载与安装
 
