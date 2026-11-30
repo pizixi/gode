@@ -25,8 +25,6 @@ import (
 // termDebugDone:GODE_TERM_CMD 只对进程里第一个启动的终端生效。
 var termDebugDone bool
 
-const termHistory = 200 // 面板里最多带的历史行数
-
 // 终端字号与行高(设置「终端 → 字号」改它;行高 = 字号 × 1.6)。
 var (
 	termFont   float32 = 13
@@ -208,16 +206,12 @@ func (a *App) startTerminal(tp *termPanel, cols, rows int) {
 }
 
 func (a *App) resizeTerminal(tp *termPanel, cols, rows int) {
-	if runtime.GOOS != "windows" {
-		tp.t.Resize(cols, rows)
-		return
-	}
 	if tp.resizing {
 		return
 	}
 	tp.resizing = true
 	tm := tp.t
-	a.bg("调整 ConPTY 尺寸", func() func() {
+	a.bg("调整伪终端尺寸", func() func() {
 		tm.Resize(cols, rows)
 		return func() { tp.resizing = false }
 	})
@@ -245,7 +239,12 @@ func (a *App) realTerminal(c *ui.Context) {
 	if tp.t == nil && tp.err == "" && !tp.starting && cols >= 4 && rows >= 1 {
 		a.startTerminal(tp, cols, rows)
 	}
-	if tp.t != nil && cols >= 4 && rows >= 1 {
+	var exited bool
+	var why string
+	if tp.t != nil {
+		exited, why = tp.t.Exited()
+	}
+	if tp.t != nil && !exited && cols >= 4 && rows >= 1 {
 		if tc, tr := tp.t.Size(); tc != cols || tr != rows {
 			// 面板尺寸还在逐帧变化(开合动画 / 拖窗口边缘)时先不动 pty:每帧改一次大小会让内核重排整屏、
 			// shell 重画提示符,动画里就是一串卡顿。画面只是被面板裁切 / 留白一小会儿,尺寸稳定 90 ms 后一次到位。
@@ -268,8 +267,11 @@ func (a *App) realTerminal(c *ui.Context) {
 
 	var scr *term.Screen
 	if tp.t != nil {
-		scr = tp.t.Snapshot(termHistory)
+		scr = tp.t.Snapshot(term.ViewportHistory)
 		tp.scr = scr
+		if !scr.SyncUntil.IsZero() {
+			c.After(max(time.Nanosecond, time.Until(scr.SyncUntil)))
+		}
 		// 输入法的候选框跟着光标走
 		body.TextCaret(ui.Rect{
 			X: padX + float32(scr.CursorX)*tp.cellW,
@@ -309,7 +311,6 @@ func (a *App) realTerminal(c *ui.Context) {
 			}
 			return
 		}
-		exited, why := tp.t.Exited()
 		a.termViewport(c, tp, func() {
 			if runtime.GOOS == "windows" {
 				a.termGrid(c, tp, scr, focused, exited)

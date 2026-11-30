@@ -14,7 +14,7 @@ func (a *App) termPointerInput(tp *termPanel, ev ui.InputEvent) bool {
 	}
 	switch ev.Kind {
 	case ui.InputScroll:
-		if !tp.sel.drag && a.termPointerWheel(tp, ev) {
+		if !tp.sel.drag && (a.termPointerWheel(tp, ev) || a.termAlternateWheel(tp, ev)) {
 			return true
 		}
 		if delta := a.termScrollDelta(ev); delta != 0 && tp.st.MaxY > 0 {
@@ -155,4 +155,17 @@ func (a *App) termPointerWheel(tp *termPanel, ev ui.InputEvent) bool {
 	}
 	tp.t.SendMouse(uv.MouseWheelEvent(a.termMousePosition(tp, ev, btn)))
 	return true
+}
+
+func (a *App) termAlternateWheel(tp *termPanel, ev ui.InputEvent) bool {
+	if tp.t == nil || tp.scr == nil || !tp.scr.Alt || ev.DY == 0 || ev.Mods&(ui.Shift|ui.Alt) != 0 {
+		return false
+	}
+	lines := int(a.termScrollDelta(ev) / termLineH)
+	if ev.DY < 0 {
+		lines = min(-1, lines)
+	} else {
+		lines = max(1, lines)
+	}
+	return tp.t.ScrollAlternate(lines)
 }

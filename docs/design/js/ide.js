@@ -148,7 +148,11 @@ test result: <span class="p">ok</span>. 12 passed; 0 failed
 ╭────╮  ╒══╕  ▁▂▃▄▅▆▇█
 ╰────╯  ╘══╛  <span class="term-power-cap left"></span><span class="term-ansi term-power-seg"> main </span><span class="term-power-cap right"></span>
 <span class="term-power-cap left term-model-seg"></span><span class="term-ansi term-power-seg term-model-seg">◇ 模型 Alpha</span><span class="term-power-cap term-power-join"></span><span class="term-ansi term-power-seg"> main </span><span class="term-power-cap right"></span>
-<span class="term-power-cap left"></span><span class="term-ansi term-power-seg">◴ --  ◷ 11-30 15:15 </span><span class="term-power-cap right"></span>`;
+<span class="term-power-cap left"></span><span class="term-ansi term-power-seg">◴ --  ◷ 11-30 15:15 </span><span class="term-power-cap right"></span>
+╭─ 全屏 TUI（示意）────────────╮
+│ 同步期间保留完整画面         │
+│ <span class="p">↑/↓</span> 滚动列表 · Shift 拖选    │
+╰─────────────────────────────╯`;
   const prob = (lv, msg, src, ln) => `<div class="row">${ic(lv === 'err' ? 'errc' : 'alert', 's12 ' + (lv === 'err' ? 'c-err' : 'c-warn'))}<span class="ell">${msg}</span><span class="t4 fs-cap nw">${src}</span><span class="aux">${ln}</span></div>`;
   const refr = (pre, mid, post, line, col, on, def) => `<motion class="car-fx"><button type="button" class="row ref-hit ${on ? 'on' : ''}" style="padding-left:22px"><span class="ref-ln">${line}</span><span class="ell mono grow">${pre}<mark class="hit">${mid}</mark>${post}</span>${def ? '<span class="tag ac">定义</span>' : ''}<span class="aux nw">${col}</span></button></motion>`;
   const refGrp = (file, dir, n, fold, on) => `<motion class="car-fx"><button type="button" class="row ref-grp ${fold ? 'fold' : ''} ${on ? 'on' : ''}"><span class="w12">${ic(fold ? 'chevR' : 'chevD', 's12 car')}</span>${ic('code', 's12')}<b class="nw">${file}</b><span class="t4 fs-micro ell grow">${dir}</span>${fold ? cnt(n, 'ac') : cnt(n)}</button></motion>`;

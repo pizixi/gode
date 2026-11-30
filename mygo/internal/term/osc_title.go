@@ -21,6 +21,9 @@ type oscTitleStream struct {
 }
 
 func (stream *oscTitleStream) write(data []byte) {
+	stream.terminal.screenMu.Lock()
+	defer stream.terminal.screenMu.Unlock()
+	defer func() { stream.terminal.ver++ }()
 	if stream.prefixN > 0 {
 		data = append(stream.prefix[:stream.prefixN:stream.prefixN], data...)
 		stream.prefixN = 0

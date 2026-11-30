@@ -3,7 +3,7 @@
 //
 // 并发模型:读 PTY 的 goroutine 把字节喂给仿真器并通知界面重绘(合并成约 60 fps);
 // 仿真器自己产生的应答(光标位置报告、按键编码)由另一个 goroutine 写回 PTY;
-// 界面线程只调 Snapshot / Resize / 输入方法。快照按「画面版本号」缓存,没变化就不重建。
+// 界面线程只调 Snapshot / Resize / 输入方法。解析一批输出、改网格与读取快照共用画面锁。
 package term
 
 import (
@@ -54,7 +54,14 @@ type Term struct {
 
 	notify  func()
 	pending atomic.Bool // 已有一次待发的通知
-	ver     atomic.Uint64
+
+	screenMu           sync.Mutex
+	ver                uint64
+	cache              *Screen
+	cacheSB            int
+	viewHistory        int
+	frozen             *synchronizedFrame
+	alternateScrollOff bool
 
 	mu       sync.Mutex
 	cols     int
@@ -63,9 +70,6 @@ type Term struct {
 	exited   bool
 	exitText string
 	closed   bool
-	cache    *Screen
-	cacheVer uint64
-	cacheSB  int
 
 	mouseModes  atomic.Uint32 // 鼠标上报模式是否开启(见 mouse.go)
 	cmdRunning  atomic.Bool   // OSC 133:命令是否在运行
@@ -111,18 +115,7 @@ func Start(o Options) (*Term, error) {
 	t := &Term{em: vt.NewSafeEmulator(o.Cols, o.Rows), ptmx: ptmx, readDone: make(chan struct{}), notify: o.Notify, cols: o.Cols, rows: o.Rows, integrated: integrated}
 	t.em.SetScrollbackSize(scroll)
 	t.SetColors(o.FG, o.BG)
-	onBell := o.OnBell
-	cb := vt.Callbacks{
-		Title: t.setTitle,
-		Bell: func() {
-			if onBell != nil {
-				onBell()
-			}
-		},
-	}
-	cb.EnableMode = func(m ansi.Mode) { t.onMouseMode(m, true) }
-	cb.DisableMode = func(m ansi.Mode) { t.onMouseMode(m, false) }
-	t.em.SetCallbacks(cb)
+	t.installDisplayModes(o.OnBell)
 	t.installShellIntegration(shell)
 	log.Info("终端已启动", "shell", shell, "cwd", o.Cwd, "pid", ptmx.pid(), "size", fmt.Sprintf("%dx%d", o.Cols, o.Rows))
 	diag.PerfLog("term", "子进程启动", "kind", "terminal", "pid", ptmx.pid(), "shell", shell)
@@ -175,13 +168,13 @@ func environ(extra []string) []string {
 func (t *Term) readLoop() {
 	defer diag.Recover("term.read")
 	defer close(t.readDone)
+	defer t.releaseSynchronizedFrame()
 	buf := make([]byte, 32*1024)
 	output := oscTitleStream{terminal: t}
 	for {
 		n, err := t.ptmx.Read(buf)
 		if n > 0 {
 			output.write(buf[:n])
-			t.ver.Add(1)
 			t.poke()
 		}
 		if err != nil {
@@ -227,7 +220,6 @@ func (t *Term) waitLoop(started time.Time) {
 	text := t.exitText
 	t.mu.Unlock()
 	log.Info("终端进程退出", "pid", t.ptmx.pid(), "code", code, "result", text, "耗时", time.Since(started))
-	t.ver.Add(1)
 	t.poke()
 }
 
@@ -269,23 +261,28 @@ func (t *Term) Size() (cols, rows int) {
 	return t.cols, t.rows
 }
 
-// Resize 改大小:通知内核(shell 收到 SIGWINCH)并重排仿真器画面。
+// Resize 先重排仿真器画面，再通知伪终端，使程序的重绘输出进入新网格。
 func (t *Term) Resize(cols, rows int) {
 	if cols < 2 || rows < 1 {
 		return
 	}
+	t.screenMu.Lock()
 	t.mu.Lock()
-	if t.closed || (cols == t.cols && rows == t.rows) {
+	if t.closed || t.exited || (cols == t.cols && rows == t.rows) {
 		t.mu.Unlock()
+		t.screenMu.Unlock()
 		return
 	}
 	t.cols, t.rows = cols, rows
 	t.mu.Unlock()
+	t.em.Resize(cols, rows)
+	t.ver++
+	t.screenMu.Unlock()
+	defer diag.SpanSlow("term", "调整伪终端尺寸", 50*time.Millisecond)()
 	if err := t.ptmx.resize(cols, rows); err != nil && err != io.ErrClosedPipe {
 		log.Debug("调整终端尺寸失败", "err", err, "cols", cols, "rows", rows)
 	}
-	t.em.Resize(cols, rows)
-	t.ver.Add(1)
+	t.poke()
 }
 
 // SendKey 发一个按键(仿真器按当前模式编码:应用光标键、修饰键等)。
@@ -362,42 +359,7 @@ type Screen struct {
 	CursorHidden bool
 	Alt          bool // 备用屏幕(vim / less / htop 等全屏程序)
 	Ver          uint64
-}
-
-// Snapshot 取画面;history 是最多带上的历史行数(备用屏幕下不带)。画面没变且参数相同时复用上次的结果。
-func (t *Term) Snapshot(history int) *Screen {
-	ver := t.ver.Load()
-	t.mu.Lock()
-	if t.cache != nil && t.cacheVer == ver && t.cacheSB == history {
-		s := t.cache
-		t.mu.Unlock()
-		return s
-	}
-	cols, rows := t.cols, t.rows
-	t.mu.Unlock()
-
-	s := &Screen{Cols: cols, Rows: rows, Ver: ver, Alt: t.em.IsAltScreen()}
-	if !s.Alt && history > 0 {
-		n := t.em.ScrollbackLen()
-		from := max(0, n-history)
-		s.LineBase = from
-		for y := from; y < n; y++ {
-			s.Lines = append(s.Lines, t.line(cols, func(x int) *uv.Cell { return t.em.ScrollbackCellAt(x, y) }))
-		}
-	}
-	s.ScreenTop = len(s.Lines)
-	for y := 0; y < rows; y++ {
-		y := y
-		s.Lines = append(s.Lines, t.line(cols, func(x int) *uv.Cell { return t.em.CellAt(x, y) }))
-	}
-	pos := t.em.CursorPosition()
-	s.CursorX, s.CursorY = pos.X, s.ScreenTop+pos.Y
-	s.CursorHidden = t.em.CursorHidden()
-
-	t.mu.Lock()
-	t.cache, t.cacheVer, t.cacheSB = s, ver, history
-	t.mu.Unlock()
-	return s
+	SyncUntil    time.Time
 }
 
 // line 把一行格子合并成样式段;尾部的默认样式空格去掉(但光标所在列由界面另画)。
@@ -501,6 +463,8 @@ func colorFgBg(dark bool) string {
 // SetColors 设置终端的默认前景 / 背景色(换主题时再调一次):程序发 OSC 10 / 11 查询时仿真器据此应答。
 // nil 的一项保持不变。
 func (t *Term) SetColors(fg, bg color.Color) {
+	t.screenMu.Lock()
+	defer t.screenMu.Unlock()
 	if fg != nil {
 		t.em.SetDefaultForegroundColor(fg)
 	}
