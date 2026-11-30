@@ -65,6 +65,9 @@ func hasPrivateGlyphs(tp *termPanel) bool {
 	for _, ln := range tp.scr.Lines {
 		for _, run := range ln {
 			for _, r := range run.Text {
+				if runtime.GOOS == "windows" && isTermPowerline(r) {
+					continue
+				}
 				if (r >= 0xE000 && r <= 0xF8FF) || (r >= 0xF0000 && r <= 0xFFFFD) {
 					return true
 				}

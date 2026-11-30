@@ -90,6 +90,8 @@ func (a *App) termPreviewGrid(c *ui.Context, tp *termPanel) {
 					run.Strike = true
 				case 'r':
 					run.Reverse = true
+				case 'c':
+					run.Fg = term.Color{Kind: 2, R: 49, G: 89, B: 141}
 				case 'a':
 					run.Fg = term.Color{Kind: 2, R: 234, G: 243, B: 255}
 					run.Bg = term.Color{Kind: 2, R: 49, G: 89, B: 141}
@@ -454,53 +456,4 @@ func gridContrast(first, second ui.Color) float64 {
 	}
 	left, right := luminance(first), luminance(second)
 	return (max(left, right) + .05) / (min(left, right) + .05)
-}
-
-var terminalBoxStrokes = map[string]string{
-	"─": "lr", "│": "ud", "┌": "rd", "┐": "ld", "└": "ru", "┘": "lu",
-	"├": "rud", "┤": "lud", "┬": "lrd", "┴": "lru", "┼": "lrud",
-}
-
-func paintTermGridSymbol(painter *ui.Painter, cluster string, cell ui.Rect, color ui.Color) bool {
-	if strokes, ok := terminalBoxStrokes[cluster]; ok {
-		middleX, middleY := cell.X+cell.W/2, cell.Y+cell.H/2
-		for _, stroke := range strokes {
-			var edge ui.Rect
-			switch stroke {
-			case 'l':
-				edge = ui.Rect{X: cell.X, Y: middleY - .5, W: cell.W/2 + .5, H: 1}
-			case 'r':
-				edge = ui.Rect{X: middleX - .5, Y: middleY - .5, W: cell.W/2 + .5, H: 1}
-			case 'u':
-				edge = ui.Rect{X: middleX - .5, Y: cell.Y, W: 1, H: cell.H/2 + .5}
-			case 'd':
-				edge = ui.Rect{X: middleX - .5, Y: middleY - .5, W: 1, H: cell.H/2 + .5}
-			}
-			painter.Fill(edge, color, 0)
-		}
-		return true
-	}
-	switch cluster {
-	case "█":
-	case "▀":
-		cell.H /= 2
-	case "▄":
-		cell.H /= 2
-		cell.Y += cell.H
-	case "▌":
-		cell.W /= 2
-	case "▐":
-		cell.W /= 2
-		cell.X += cell.W
-	case "░":
-		color = color.Alpha(.25)
-	case "▒":
-		color = color.Alpha(.50)
-	case "▓":
-		color = color.Alpha(.75)
-	default:
-		return false
-	}
-	painter.Fill(cell, color, 0)
-	return true
 }

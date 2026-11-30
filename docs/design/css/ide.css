@@ -68,6 +68,10 @@
 .term-history { min-height: 0; overflow: auto; padding: 6px 10px; white-space: pre; font: var(--fs-mono)/1.6 var(--font-mono); user-select: text; }
 .term-ansi { background: #31598d; color: #eaf3ff; }
 .term-reverse { background: var(--tx-1); color: var(--bg); }
+.term-power-cap, .term-power-seg { display: inline-block; height: 1lh; vertical-align: top; }
+.term-power-cap { width: 1ch; background: #31598d; }
+.term-power-cap.left { clip-path: ellipse(100% 50% at 100% 50%); }
+.term-power-cap.right { clip-path: ellipse(100% 50% at 0% 50%); }
 .term-history mark { color: inherit; }
 .term-selection, .term-history::selection, .term-history *::selection { background: light-dark(color-mix(in srgb, var(--ac) 24%, transparent), color-mix(in srgb, var(--ac) 38%, transparent)); }
 .term-match { background: light-dark(color-mix(in srgb, var(--warn) 24%, transparent), color-mix(in srgb, var(--warn) 32%, transparent)); }
