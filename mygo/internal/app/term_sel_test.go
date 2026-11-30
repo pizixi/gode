@@ -92,11 +92,16 @@ func TestTermFind(t *testing.T) {
 
 func TestTermFindUsesGraphemeColumns(t *testing.T) {
 	tp := &termPanel{scr: fakeScreen("中é👩‍💻X文")}
-	tp.find = termFind{open: true, query: "中|́|💻|x|文|$", re: true}
+	tp.find = termFind{open: true, query: "中|́|💻|x|文", re: true}
 	tp.refreshFind()
-	want := []termHit{{0, 0, 2}, {0, 2, 3}, {0, 3, 5}, {0, 5, 6}, {0, 6, 8}, {0, 8, 8}}
+	want := []termHit{{0, 0, 2}, {0, 2, 3}, {0, 3, 5}, {0, 5, 6}, {0, 6, 8}}
 	if !slices.Equal(tp.find.hits, want) {
 		t.Fatalf("正则命中位置 %v，预期 %v", tp.find.hits, want)
+	}
+	tp.find.query = "$"
+	tp.refreshFind()
+	if want := []termHit{{0, 8, 8}}; !slices.Equal(tp.find.hits, want) {
+		t.Fatalf("行尾零宽命中不应铺满整行：%v", tp.find.hits)
 	}
 	tp.find.query, tp.find.re = "💻x", false
 	tp.refreshFind()
