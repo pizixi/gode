@@ -31,6 +31,27 @@ func readLog(t *testing.T) string {
 	return string(b)
 }
 
+func TestHomeOverride(t *testing.T) {
+	parent := t.TempDir()
+	t.Setenv("USERPROFILE", parent)
+	t.Setenv("HOME", parent)
+	t.Setenv("MINI_HOME", "")
+	t.Setenv("GODE_HOME", "")
+	if got := LogPath(); got != filepath.Join(parent, ".gode", "logs", "gode.log") {
+		t.Fatalf("默认日志路径有误: %s", got)
+	}
+	legacy := filepath.Join(parent, "legacy")
+	t.Setenv("MINI_HOME", legacy)
+	if got := Home(); got != legacy {
+		t.Fatalf("应兼容旧目录覆盖: %s", got)
+	}
+	custom := filepath.Join(parent, "custom")
+	t.Setenv("GODE_HOME", custom)
+	if got := Home(); got != custom {
+		t.Fatalf("GODE_HOME 应优先: %s", got)
+	}
+}
+
 func TestLogLineFormat(t *testing.T) {
 	setup(t)
 	L("demo").Info("你好", "k", "a b", "n", 3)

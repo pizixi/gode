@@ -38,11 +38,6 @@ func (a *App) EditorDemo(spec string) {
 		case "winmenu":
 			a.demoWindowTitleMenu(arg)
 			continue
-		case "home":
-			if arg == "migration-error" && a.runDemo {
-				a.NoticeDataMigrationFailure("")
-			}
-			continue
 		case "motion":
 			a.openSettings("motion")
 			a.openMotionCatalog()

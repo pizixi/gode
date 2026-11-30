@@ -67,7 +67,6 @@ func resolveDemo(dev bool) bool {
 }
 
 func main() {
-	legacyHome, migrationErr := diag.MigrateHome()
 	dev := os.Getenv("GODE_DEV") != ""
 	secondary, project, virt, paths := app.ParseArgs()
 	demoMode := resolveDemo(dev)
@@ -76,11 +75,6 @@ func main() {
 		mode = "demo"
 	}
 	diag.Init(diag.Options{Version: version, Mode: mode, Mirror: dev && os.Getenv("GODE_MIRROR") != ""})
-	if migrationErr != nil {
-		log.Warn("旧版数据迁移失败", "err", migrationErr)
-	} else if legacyHome != "" {
-		log.Info("已复制旧版编辑器状态", "来源", legacyHome, "目标", diag.Home())
-	}
 	mygo.App.SetName(product.Name)
 	if runtime.GOOS == "windows" {
 		mygo.App.SetPath(mygo.PathUserData, diag.Home())
@@ -162,9 +156,6 @@ func main() {
 		installMenu()
 		a.InitBrand()
 		a.HoldExternalOpen(false)
-		if migrationErr != nil {
-			a.NoticeDataMigrationFailure(legacyHome)
-		}
 		if virt != "" {
 			a.ApplyStartupVirt(virt)
 		}

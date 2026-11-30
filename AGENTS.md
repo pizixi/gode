@@ -23,7 +23,7 @@ Windows 在 PowerShell 下用 `Remove-Item Env:GOROOT -ErrorAction SilentlyConti
 双平台发布先同步 `mygo/main.go` 与 `mygo/mygo.json` 的版本号，提交并推送，再在默认分支运行 GitHub Actions 的「发布」工作流。全部平台打包成功后生成校验文件、macOS 更新源与 GitHub Release。主 README 截图为 `docs/screenshot.png`。
 
 运行模式优先级:`--demo` / `--real` / `GODE_DEMO=1|0` > 开发版记住的上次选择 > 真实。常用调试变量:`GODE_PROJECT=<目录>`、`GODE_THEME` / `GODE_SCHEME`、`GODE_SCREEN` + `GODE_TAB`(设置分类)、`GODE_ED=<编辑器动作>`、`GODE_HOME`、`GODE_WIN_W/H`(见 README)。
-默认数据目录为 macOS 的 `~/.gode`、Windows 的 `%USERPROFILE%\.gode`,可用 `GODE_HOME` 覆盖。对应的日志 `logs/gode.log`、崩溃 `crashes/`。仅在新默认目录不存在且未指定目录时复制旧版编辑器状态,不搬移旧缓存、工作区文件夹或密钥文件。**密钥只在本机文件里,不进仓库 / 日志 / 文档 / 提交。**
+默认数据目录为 macOS 的 `~/.gode`、Windows 的 `%USERPROFILE%\.gode`,可用 `GODE_HOME` 覆盖。对应的日志 `logs/gode.log`、崩溃 `crashes/`。**密钥只在本机文件里,不进仓库 / 日志 / 文档 / 提交。**
 
 ## 工作流(按顺序,不能跳步)
 

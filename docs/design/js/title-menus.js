@@ -18,9 +18,7 @@
   const layout = () => `<div class="title-menu-card" role="dialog" aria-label="布局" hidden><div class="title-menu-heading">${ic('layout', 's12')}<strong>布局</strong><span class="t3">点一下立即切换布局</span></div>${U.SCHEMES.map((scheme, index) => `<button class="title-menu-command title-menu-layout" data-layout-choice="${scheme.id}"><span class="layout-preview"></span>${label(scheme.name, ['同一平面，细线分隔', '面板浮在底色上，圆润柔和', '图标轨常驻，导航栏只放内容'][index])}<span data-layout-check="${scheme.id}" ${scheme.id === document.body.dataset.scheme ? '' : 'hidden'}>${ic('check', 's12')}</span></button>`).join('')}<p class="d t3" style="padding:8px">也可在设置 → 外观里切换。</p></div>`;
   const emptyNotice = () => `<div class="title-menu-empty">${ic('bell', 's14')}<strong>没有通知</strong><span>新的提醒会显示在这里。</span></div>`;
   const notice = (state) => {
-    const message = state === 'migration-error'
-      ? '<div class="title-menu-message"><strong>旧版数据迁移失败</strong><small class="d t3">旧数据未修改。关闭 gode 后，可从旧目录手动复制设置和工作区。</small><button class="btn sm ghost">查看旧数据</button></div>'
-      : '<div class="title-menu-message"><strong>未安装 rust-analyzer</strong><small class="d t3">语言智能暂不可用。</small></div>';
+    const message = '<div class="title-menu-message"><strong>未安装 rust-analyzer</strong><small class="d t3">语言智能暂不可用。</small></div>';
     return `<div class="title-menu-card" role="dialog" aria-label="通知" hidden><div class="title-menu-heading">${ic('bell', 's12')}<strong class="grow">通知</strong><button class="btn sm ghost" data-clear-notice ${state === 'empty' ? 'disabled' : ''}>全部清除</button></div><div data-notice-body>${state === 'empty' ? emptyNotice() : message}</div></div>`;
   };
 

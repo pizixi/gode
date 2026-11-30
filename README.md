@@ -66,7 +66,7 @@ scripts/dev.sh
 
 - `GODE_PROJECT` 选择工作区，`GODE_HOME` 隔离数据目录，`GODE_THEME` / `GODE_SCHEME` 选择外观，`GODE_WIN_W` / `GODE_WIN_H` 设置窗口尺寸。
 - `GODE_SCREEN=settings` 配合 `GODE_TAB=appearance` 直达外观设置。`GODE_ED` 或 `cmd/shot -ed` 可定位到编辑器状态，例如 `closeall`、`refs:demo`、`scope:hover`、`lightbox`。
-- `winmenu:文件` 预览 Windows 顶栏菜单；`pop:layout`、`pop:notice`、`pop:notice-empty` 预览布局和通知浮层；演示模式用 `home:migration-error` 预览旧数据迁移失败。
+- `winmenu:文件` 预览 Windows 顶栏菜单；`pop:layout`、`pop:notice`、`pop:notice-empty` 预览布局和通知浮层。
 - `wallpaper:sample`、`wallpaper:work`、`wallpaper:empty`、`wallpaper:loading`、`wallpaper:error`、`wallpaper:file-limit`、`wallpaper:pixel-limit`、`wallpaper:reduced`、`wallpaper:save-loading`、`wallpaper:save-error` 直达外观状态。`cmd/shot` 是无窗口截图工具，不能验证系统级窗口合成效果。
 
 </details>
@@ -75,7 +75,7 @@ scripts/dev.sh
 
 默认数据目录为 macOS 的 `~/.gode` 或 Windows 的 `%USERPROFILE%\.gode`，也可通过 `GODE_HOME` 覆盖（未设置时兼容 `MINI_HOME`）。运行日志位于数据目录下的 `logs/gode.log`，崩溃记录位于 `crashes/`。
 
-首次启动且未指定数据目录时，如果 `.gode` 尚不存在，应用会从旧版 `.minicode` 复制编辑器设置、工作区记录和上次编辑器状态。不会移动项目文件夹，也不会复制旧会话、密钥、日志或缓存。现有 `.mcworkspace` 工作区文件和 `.mcsettings` 设置备份仍可使用。迁移失败时原文件不变，可在退出应用后按需手动复制 `settings.json`、`workspaces.json` 或 `last-editor.json`。
+工作区文件使用 `.mcworkspace`，设置备份使用 `.mcsettings`。
 
 - [开发与验证流程](AGENTS.md)
 - [实现与性能笔记](docs/dev-notes.md)

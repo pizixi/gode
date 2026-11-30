@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"gode/internal/product"
 )
 
 const noticeCap = 100
@@ -120,19 +119,6 @@ func (a *App) postNoticeQuiet(level, title, body string, actions []noticeAction)
 
 func (a *App) noticeWarn(title, body string, act []noticeAction) {
 	a.postNotice("warn", title, body, act)
-}
-
-func (a *App) NoticeDataMigrationFailure(legacy string) {
-	a.noticeWarn("旧版数据迁移失败", "旧数据未修改。关闭 "+product.Name+" 后，可从旧目录手动复制设置和工作区。", []noticeAction{{
-		label: "查看旧数据",
-		run: func() {
-			if legacy == "" {
-				a.flash("演示：真实迁移失败时会打开旧数据目录")
-				return
-			}
-			a.revealInFinder(legacy)
-		},
-	}})
 }
 
 // dismissToast 关掉右下角的一张卡片(不动通知中心里的历史)。
