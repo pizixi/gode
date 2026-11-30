@@ -1,12 +1,38 @@
 package app
 
 import (
+	"path/filepath"
 	"runtime"
 
 	"github.com/egoist/mygo"
+	"gode/internal/product"
 )
 
 const pCloseWin = "general.close"
+
+func (a *App) NativeWindowTitle() string {
+	if a.ws != nil && a.ws.Name != "" {
+		return a.ws.Name
+	}
+	if a.proj != "" {
+		if name := filepath.Base(a.proj); name != string(filepath.Separator) {
+			return name
+		}
+		return a.proj
+	}
+	if a.runDemo {
+		return demoProject
+	}
+	return product.Name
+}
+
+func (a *App) syncWindowTitle() {
+	if a.win != nil {
+		if title := a.NativeWindowTitle(); title != a.win.Title() {
+			a.win.SetTitle(title)
+		}
+	}
+}
 
 // CloseHides 红色关闭按钮是否隐藏窗口而非退出。
 func (a *App) CloseHides() bool {

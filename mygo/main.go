@@ -147,7 +147,7 @@ func main() {
 		mygo.App.SetLocale("zh-Hans")
 		a.InitNativeAppearance()
 		windowOpts := mygo.WindowOptions{
-			Title: product.Name, Width: envInt("GODE_WIN_W", 1280), Height: envInt("GODE_WIN_H", 800),
+			Title: a.NativeWindowTitle(), Width: envInt("GODE_WIN_W", 1280), Height: envInt("GODE_WIN_H", 800),
 			X: envInt("GODE_WIN_X", 0), Y: envInt("GODE_WIN_Y", 0), MinWidth: 480, MinHeight: 560,
 			StateKey: "main", TitleBarStyle: mygo.TitleBarHidden, Content: ui.View(a.View),
 		}

@@ -41,6 +41,7 @@ func (a *App) SetProject(dir string) {
 		return
 	}
 	a.proj = dir
+	a.syncWindowTitle()
 	a.noteRecentProject(dir)
 	log.Info("切换项目", "dir", dir)
 	a.SetRepo(nil)

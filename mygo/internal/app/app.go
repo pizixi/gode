@@ -234,6 +234,7 @@ func (a *App) NavID() string      { return a.nav }
 func (a *App) SetWindow(win *mygo.Window) {
 	a.win = win
 	if win != nil {
+		a.syncWindowTitle()
 		a.syncNativeAppearance()
 		a.syncWallpaper(false)
 		a.redraw()

@@ -241,6 +241,7 @@ func (a *App) ActivateWorkspace(id string) {
 	if len(a.repos) > 1 {
 		a.ide.open[a.repos[1].name] = true
 	}
+	a.syncWindowTitle()
 }
 
 func demoChanges(r vcs.Repo) []vcs.Change {
@@ -290,6 +291,8 @@ func (a *App) leaveWorkspace() {
 	a.ws, a.repos, a.repoAct = nil, nil, 0
 	s := a.solo
 	a.solo = nil
+	a.proj = ""
+	defer a.syncWindowTitle()
 	if s == nil {
 		return
 	}
@@ -300,7 +303,6 @@ func (a *App) leaveWorkspace() {
 		a.sc = s.sc
 		return
 	}
-	a.proj = ""
 	a.SetProject(s.proj)
 }
 
