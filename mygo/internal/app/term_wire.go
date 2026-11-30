@@ -154,13 +154,23 @@ func (a *App) termCursorIdleOpacity() float32 {
 }
 
 // termScrollDelta 根据滚轮事件与偏好算滚动偏移(px)。
-func (a *App) termScrollDelta(dy float32) float32 {
-	if dy == 0 {
-		return 0
+func (a *App) termScrollDelta(ev ui.InputEvent) float32 {
+	if ev.Precise || ev.DY == 0 {
+		return ev.DY
 	}
-	sign := float32(1)
-	if dy > 0 {
-		sign = -1
+	distance := float32(a.termWheelLines()) * termLineH
+	if ev.DY < 0 {
+		return -distance
 	}
-	return sign * float32(a.termWheelLines()) * termLineH
+	return distance
+}
+
+func (tp *termPanel) scrollY() float32 {
+	return min(max(tp.st.Y, 0), tp.st.MaxY)
+}
+
+func (tp *termPanel) scrollBy(delta float32) bool {
+	before := tp.scrollY()
+	tp.st.Y = min(max(before+delta, 0), tp.st.MaxY)
+	return tp.st.Y != before
 }

@@ -269,7 +269,7 @@ func (a *App) realTerminal(c *ui.Context) {
 		// 输入法的候选框跟着光标走
 		body.TextCaret(ui.Rect{
 			X: padX + float32(scr.CursorX)*tp.cellW,
-			Y: min(max(0, padY+float32(scr.CursorY)*termLineH-min(tp.st.Y, tp.st.MaxY)), max(0, b.H-termLineH)),
+			Y: min(max(0, padY+float32(scr.CursorY)*termLineH-tp.scrollY()), max(0, b.H-termLineH)),
 			W: tp.cellW, H: termLineH,
 		})
 	}
@@ -306,7 +306,7 @@ func (a *App) realTerminal(c *ui.Context) {
 			return
 		}
 		exited, why := tp.t.Exited()
-		if tp.st.Y >= tp.st.MaxY-1 { // 停在底部就一直跟随输出
+		if tp.st.Y >= tp.st.MaxY { // 停在底部就一直跟随输出
 			tp.st.Y = math.MaxFloat32
 		}
 		kit.VScroll(c).Key("term").TrackScroll(&tp.st).Grow(1).MinHeight(0).Children(func() {
@@ -399,11 +399,8 @@ func (a *App) termInput(c *ui.Context, ev ui.InputEvent) bool {
 				return true
 			}
 		}
-		if d := a.termScrollDelta(ev.DY); d != 0 && tp.st.MaxY > 0 {
-			if tp.st.Y >= tp.st.MaxY-1 {
-				tp.st.Y = max(tp.st.MaxY-termLineH*3, 0)
-			}
-			tp.st.Y = min(max(tp.st.Y+d, 0), tp.st.MaxY)
+		if delta := a.termScrollDelta(ev); delta != 0 && tp.st.MaxY > 0 {
+			tp.scrollBy(delta)
 			return true
 		}
 		return false

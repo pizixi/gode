@@ -27,8 +27,11 @@
     ['Windows 应用图标', '固定深色棋盘放大到约 87% 底板宽度。安装包、任务栏、托盘、设置及关于共用素材。', '已实现 · 未实机测试'],
     ['macOS 棋盘样式', '应用图标的四种外观与各主题配色同步放大；其它样式与单色菜单栏模板不变。', '已实现 · 未实机测试'],
   ];
+  const terminal = [
+    ['滚轮回看', '向上滚动查看较早的输出，向下回到最新输出。滚轮一次只移动设定的行数，触控板按实际位移滚动。终端程序的鼠标上报不变。', '已实现 · 未实机测试'],
+  ];
   window.STATUS_BLOCK = (page) => {
-    const rows = page === 'appearance' ? appearance : page === 'title-menus' ? titleMenus : page === 'brand' ? brand : ['work', 'empty'].includes(page) ? work : [['编辑器能力', '沿用原有编辑器实现；此页只展示界面参考。', '未实机测试'], ...(['search', 'scm'].includes(page) ? [sideScroll] : [])];
+    const rows = page === 'appearance' ? appearance : page === 'title-menus' ? titleMenus : page === 'brand' ? brand : page === 'terminal' ? terminal : ['work', 'empty'].includes(page) ? work : [['编辑器能力', '沿用原有编辑器实现；此页只展示界面参考。', '未实机测试'], ...(['search', 'scm'].includes(page) ? [sideScroll] : [])];
     return `<section class="ds"><h2>实现状态</h2><table><thead><tr><th>功能</th><th>行为</th><th>状态</th></tr></thead><tbody>${rows.map(row => `<tr>${row.map(text => `<td>${text}</td>`).join('')}</tr>`).join('')}</tbody></table></section>`;
   };
 })();
