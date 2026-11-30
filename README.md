@@ -1,18 +1,45 @@
-# gode
+<div align="center">
 
-**gode 是面向 macOS、Windows 和 Linux 的原生代码编辑器。** 使用 Go 和 [MyGo](https://mygo.run/zh) 构建，不依赖 WebView。文件、Git、语言服务与终端集中在同一个工作台。Linux x64 目前为预览版。
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="mygo/internal/app/brandassets/app-style2-dark.png">
+  <img src="mygo/internal/app/brandassets/app-style2.png" alt="gode 棋盘图标" width="104" height="104">
+</picture>
 
-[下载最新版](https://github.com/pizixi/gode/releases/latest) · [浏览所有版本](https://github.com/pizixi/gode/releases) · [查看界面设计](docs/design/index.html)
+<h1>gode</h1>
 
-**亮色 · 雾霭**
+**面向日常开发的原生代码编辑器**
 
-![gode 亮色主题：文件树、Rust 源码和终端](docs/screenshot.png)
+用 Go 和 [MyGo](https://mygo.run/zh) 构建，不使用 WebView。<br>
+在同一个工作台里编辑代码、查看 Git 变更、运行终端。
 
-**暗色 · 极光**
+[**下载最新版**](https://github.com/pizixi/gode/releases/latest) · [版本与更新记录](https://github.com/pizixi/gode/releases) · [界面设计](docs/design/index.html)
 
-![gode 暗色主题：文件树、Rust 源码和终端](docs/screenshot-dark.png)
+[![版本](https://img.shields.io/github/v/release/pizixi/gode?label=版本&color=2563eb)](https://github.com/pizixi/gode/releases/latest)
+![平台：macOS、Windows 和 Linux 预览](https://img.shields.io/badge/平台-macOS%20%7C%20Windows%20%7C%20Linux%20预览-334155)
+![Go 1.27](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)
+[![MyGo 原生界面](https://img.shields.io/badge/UI-MyGo%20原生-EA580C)](https://mygo.run/zh)
+[![GPL-3.0 许可证](https://img.shields.io/badge/许可证-GPL--3.0-2563eb)](LICENSE)
 
-*从运行中的 Windows 演示窗口捕获，外侧以渐变衬底呈现。两张图均使用 18 px 壁纸模糊，不叠加整窗透明；项目和终端输出为演示数据。*
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.png">
+  <img src="docs/screenshot.png" alt="gode 工作台：文件树、Rust 编辑器与集成终端" width="900">
+</picture>
+
+[亮色 · 雾霭](docs/screenshot.png) · [暗色 · 极光](docs/screenshot-dark.png)
+
+</div>
+
+> 截图来自实际运行的 Windows 演示窗口，使用 18 px 壁纸模糊，未开启整窗透明。项目与终端输出为演示数据。
+
+## 功能概览
+
+| 功能 | 说明 |
+| --- | --- |
+| **工作区** | 直接打开文件或目录，或将多个根目录保存为 `.mcworkspace` 工作区。 |
+| **代码编辑** | 支持语法高亮、折叠、分栏、项目搜索替换和 Markdown 预览；连接语言服务器后可使用补全、跳转定义和诊断。 |
+| **Git** | 在工作台查看提交图谱与差异，暂存、提交和处理合并冲突。 |
+| **集成终端** | 多标签终端支持跨页拖选与右键复制。TUI 开启鼠标上报时，按住 `Shift` 或 `Alt` 仍可选中文本。 |
+| **外观与布局** | 调整主题、布局、壁纸与磨砂效果，也可自定义字号、快捷键和应用图标。 |
 
 ## 下载与安装
 
@@ -25,14 +52,7 @@
 | Windows ARM64 | 运行 `gode-setup-…-arm64.exe` 安装，或完整解压 `gode-…-windows-arm64.zip` 后运行 `gode.exe`。 |
 | Linux x64（预览） | Debian / Ubuntu 下载 `.deb`，Fedora 等 RPM 系统下载 `.rpm`；也可解压 `gode-…-linux-amd64.tar.gz` 后运行 `gode`。需要 GTK 3。 |
 
-Windows 和 Linux 请从发布页手动下载新版。Windows 包未签名，macOS 应用未公证；可用同页的 `SHA256SUMS.txt` 校验下载内容。Linux 预览版仅验证构建与 GTK 窗口启动，尚未完成桌面功能回归。
-
-## 主要功能
-
-- **工作区**：直接打开文件或目录；多根工作区可保存为 `.mcworkspace`。
-- **代码编辑**：语法高亮、折叠、分栏、项目搜索与替换、Markdown 预览。连接语言服务器后可使用补全、跳转定义和诊断。
-- **Git 与终端**：查看提交图谱和差异，暂存、提交或处理合并冲突；底部集成终端、问题和输出。终端可跨页拖选，选中后右键复制；在启用鼠标上报的 TUI 里，按住 `Shift` 或 `Alt` 可选择终端文字。
-- **个性化**：可调整主题、布局、字号、快捷键和应用图标。
+macOS 支持应用内检查更新；Windows 和 Linux 请从发布页手动下载新版。Windows 包未签名，macOS 应用未公证，可用同页的 `SHA256SUMS.txt` 校验下载。Linux 预览版仅验证构建与 GTK 窗口启动，尚未完成桌面功能回归。
 
 ## 窗口外观
 
