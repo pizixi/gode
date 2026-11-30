@@ -336,9 +336,8 @@ func (a *App) searchView(c *ui.Context) {
 					}
 				})
 			}
-			ui.Row(c).Gap(6).PaddingStart(16).AlignItems(ui.Center).FontSize(theme.FsCap).TextColor(t.Tx3).Children(func() {
-				a.toggleBtn(c, "···", &s.showGlobs, "要包含 / 排除的文件")
-				if a.multiRoot() { // 多根:范围 chip(只在多根工作区里出现)
+			if a.multiRoot() { // 多根工作区单独显示文件夹范围。
+				ui.Row(c).Gap(6).PaddingStart(16).AlignItems(ui.Center).Children(func() {
 					a.folderPicker(c, "search-scope", a.scopeIdx(), "范围:全部文件夹", false, func(i int) {
 						if i < 0 {
 							a.setSearchScope("")
@@ -349,25 +348,34 @@ func (a *App) searchView(c *ui.Context) {
 					if s.scope != "" {
 						kit.Ib(c, "x", kit.IbOpt{Small: true, Tip: "清除范围"}).OnClick(func() { a.setSearchScope("") })
 					}
-				}
-				ui.Spacer(c).Grow(1)
+				})
+			}
+			ui.Row(c).Gap(6).PaddingStart(16).AlignItems(ui.Center).FontSize(theme.FsCap).TextColor(t.Tx3).Children(func() {
 				if s.showRepl {
-					ui.Text(c, "仅替换列出的匹配")
+					ui.Text(c, "仅替换列出的匹配").Grow(1).SingleLine().MinWidth(0)
+				} else {
+					ui.Spacer(c).Grow(1)
 				}
-			})
-			ui.Row(c).PaddingStart(16).Children(func() {
-				ignoredFilesToggle(c.Key("sr-include-ignored"), &s.includeIgnored, "本次搜索包含 Git 忽略项和隐藏文件")
+				tip := "搜索详细信息"
+				if s.includeIgnored {
+					tip = "搜索详细信息（已包含忽略文件）"
+				}
+				kit.Ib(c.Key("sr-details"), "more", kit.IbOpt{Small: true, On: s.showGlobs || s.includeIgnored, Toggle: s.includeIgnored, Tip: tip}).
+					Shrink(0).Role(ui.RoleDisclosure).Expanded(s.showGlobs).OnClick(func() { s.showGlobs = !s.showGlobs })
 			})
 			if s.showGlobs {
-				for _, g := range []struct {
-					key, ph string
-					v       *string
-				}{{"sr-inc", "要包含的文件,如 src/**,*.rs", &s.inc}, {"sr-exc", "要排除的文件", &s.exc}} {
-					ui.Row(c).PaddingStart(16).Children(func() {
-						ui.TextInputBase(c.Key(g.key), g.v).Grow(1).Height(theme.Px(24)).Padding(0, 8).FontSize(theme.FsCap).Placeholder(g.ph).PlaceholderColor(t.Tx4).
-							Background(t.Raised).Radius(t.RSm()).Border(1, t.Bd2)
+				ui.Column(c).PaddingStart(16).Gap(4).FontSize(theme.FsCap).TextColor(t.Tx3).Children(func() {
+					ui.Text(c, "要包含的文件").SingleLine()
+					ui.Row(c).Children(func() {
+						a.searchBox(c, "sr-inc", "", &s.inc, "如 src/**, *.rs", nil, false).Label("要包含的文件")
 					})
-				}
+					ui.Text(c, "要排除的文件").SingleLine()
+					ui.Row(c).Children(func() {
+						a.searchBox(c, "sr-exc", "", &s.exc, "如 vendor/**", func() {
+							ignoreRulesToggle(c.Key("sr-ignore-rules"), &s.includeIgnored)
+						}, false).Label("要排除的文件")
+					})
+				})
 			}
 		})
 		a.searchReplaceFeedback(c)
@@ -442,7 +450,7 @@ func (a *App) searchSummary() string {
 	return in + itoa(len(s.res.Files)) + " 个文件中 " + itoa(s.res.Total) + " 处结果" + extra
 }
 
-// searchBox 是带前缀图标与尾部控件的输入框(设计稿 .inp)。
+// searchBox 是支持前缀图标与尾部控件的输入框(设计稿 .inp)。
 func (a *App) searchBox(c *ui.Context, key, icon string, v *string, ph string, trail func(), focus bool) ui.Element {
 	t := a.tk
 	box := ui.Row(c).Key(key+"-box").Grow(1).MinWidth(0).MinHeight(26).PaddingX(6).Gap(4).AlignItems(ui.Center).Background(t.Raised).Radius(t.RSm()).Border(1, t.Bd2)
@@ -451,7 +459,9 @@ func (a *App) searchBox(c *ui.Context, key, icon string, v *string, ph string, t
 	}
 	var in ui.Element
 	box.Children(func() {
-		kit.Ic(c, icon, kit.S12).TextColor(t.Tx3)
+		if icon != "" {
+			kit.Ic(c, icon, kit.S12).TextColor(t.Tx3)
+		}
 		in = ui.TextInputBase(c.Key(key), v).Grow(1).MinWidth(0).FontSize(theme.FsBody).Placeholder(ph).PlaceholderColor(t.Tx4).Background(ui.Transparent).BorderWidth(0).Padding(0).FocusRing(false)
 		if focus {
 			in.AutoFocus()
@@ -461,7 +471,9 @@ func (a *App) searchBox(c *ui.Context, key, icon string, v *string, ph string, t
 		} else {
 			in.OnShortcut(0, ui.KeyEscape, a.returnFromSearch)
 		}
-		trail()
+		if trail != nil {
+			trail()
+		}
 	})
 	return in
 }
@@ -482,14 +494,15 @@ func (a *App) toggleBtn(c *ui.Context, label string, on *bool, tip string) {
 	b.Children(func() { ui.Text(c, label).Font(theme.CodeFont()) })
 }
 
-func ignoredFilesToggle(c *ui.Context, on *bool, tip string) {
-	label := "包含忽略文件"
-	variant := kit.BtnGhost
-	if *on {
-		label = "已包含忽略文件"
-		variant = kit.BtnSoft
+func ignoreRulesToggle(c *ui.Context, includeIgnored *bool) {
+	useRules := !*includeIgnored
+	tip := "当前遵循忽略规则，点击包含忽略文件"
+	if !useRules {
+		tip = "当前包含忽略文件，点击恢复忽略规则"
 	}
-	kit.Btn(c, label, kit.BtnOpt{Small: true, Variant: variant, Tip: tip}).OnClick(func() { *on = !*on })
+	kit.Ib(c, "filter", kit.IbOpt{Small: true, On: useRules, Toggle: true, Tip: tip}).
+		Shrink(0).Role(ui.RoleToggleButton).Checked(useRules).Label("遵循忽略规则").
+		OnClick(func() { *includeIgnored = !*includeIgnored })
 }
 
 func (a *App) searchRow(c *ui.Context, r srow, i int) {

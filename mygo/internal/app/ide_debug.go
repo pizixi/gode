@@ -69,7 +69,8 @@ func (a *App) EditorDemo(spec string) {
 		case "search-ignored":
 			if a.runDemo {
 				a.OpenSearch()
-				a.sr.includeIgnored = true
+				a.sr.showGlobs = arg != "collapsed"
+				a.sr.includeIgnored = arg != "rules"
 				a.SetSearch("target", "", false)
 			}
 			continue
@@ -95,10 +96,13 @@ func (a *App) EditorDemo(spec string) {
 			}
 			continue
 		case "palette-mode":
-			if a.runDemo && (arg == "files" || arg == "commands") {
-				a.openPaletteMode(arg)
-				if arg == "files" {
-					a.pq.query = "router"
+			if a.runDemo {
+				switch arg {
+				case "files", "files-ignored":
+					a.openPaletteMode("files")
+					a.pq.query, a.pq.includeIgnored = "router", arg == "files-ignored"
+				case "commands":
+					a.openPaletteMode("commands")
 				}
 			}
 			continue

@@ -471,8 +471,11 @@ func (a *App) paletteView(c *ui.Context) {
 					case a.pq.mode == "commands":
 						placeholder = "执行命令"
 					}
-					in := ui.TextInputBase(c.Key("pal-in"), &a.pq.query).Grow(1).FontSize(theme.FsTitle).AutoFocus().
+					in := ui.TextInputBase(c.Key("pal-in"), &a.pq.query).Grow(1).MinWidth(0).FontSize(theme.FsTitle).AutoFocus().
 						Placeholder(placeholder).PlaceholderColor(t.Tx4)
+					if a.pq.mode == "files" {
+						ignoreRulesToggle(c.Key("pal-ignore-rules"), &a.pq.includeIgnored)
+					}
 					a.pq.composing = in.Composing()
 					if a.pq.composing {
 						return
@@ -509,10 +512,7 @@ func (a *App) paletteView(c *ui.Context) {
 					} else if a.ide.pickerCatalog.capped && a.pq.mode != "commands" && a.pq.query != "" {
 						hint = "文件范围已达上限"
 					}
-					if a.pq.mode == "files" {
-						ignoredFilesToggle(c.Key("pal-include-ignored"), &a.pq.includeIgnored, "只影响本次快速打开")
-					}
-					ui.Text(c, hint).SingleLine().MinWidth(0).Tooltip(hint)
+					ui.Text(c, hint)
 				})
 			})
 		})

@@ -38,7 +38,8 @@
   const empty = () => `<div class="ide-proto-empty"><strong>开始编辑</strong><p class="t3">打开文件或文件夹,开始在工作区中编辑。</p><button class="btn pri" ${action('work')}>打开文件夹…</button><button class="btn" ${action('work')}>打开文件…</button></div>`;
   state.replacement = params.get('replace');
   state.searchIgnored = params.get('ignored') === '1';
-  const sidebar = () => `<aside class="ide-proto-side${params.get('side-scroll') === '1' ? ' side-scroll-preview' : ''}">${state.scheme !== 'c' ? `<div class="ide-proto-tools">${buttons()}</div>` : ''}<div class="side-title">${navs.find(([id]) => id === state.nav)[2]}</div><div class="side-body">${state.nav === 'scm' ? IDE.scm({ graph: true }) : state.nav === 'search' ? IDE.search({ rep: true, selected: editorPreview.searchHit, replacement: state.replacement, includeIgnored: state.searchIgnored }) : IDE.tree()}</div></aside>`;
+  state.searchDetails = params.get('details') === '1' || (state.searchIgnored && params.get('details') !== '0');
+  const sidebar = () => `<aside class="ide-proto-side${params.get('side-scroll') === '1' ? ' side-scroll-preview' : ''}">${state.scheme !== 'c' ? `<div class="ide-proto-tools">${buttons()}</div>` : ''}<div class="side-title">${navs.find(([id]) => id === state.nav)[2]}</div><div class="side-body">${state.nav === 'scm' ? IDE.scm({ graph: true }) : state.nav === 'search' ? IDE.search({ rep: true, selected: editorPreview.searchHit, replacement: state.replacement, details: state.searchDetails, includeIgnored: state.searchIgnored }) : IDE.tree()}</div></aside>`;
   const editorPreview = params.get('find-sticky') === '1' ? { ov: 'find', sticky: true, scroll: 17 } : {};
   editorPreview.previewTab = params.get('preview-tab');
   editorPreview.searchHit = params.get('match') === '1';
@@ -49,6 +50,7 @@
   state.commandNavigation = params.get('term') === 'commands' || params.get('right') === 'commands';
   state.diffOperation = params.get('operation');
   state.paletteLoad = params.get('palette');
+  state.paletteIgnored = params.get('palette-ignored') === '1';
   state.restore = params.get('restore') !== '0';
   const sessionEditor = () => {
     if (state.largeText) return IDE.largeText(state.largeText);
@@ -187,8 +189,9 @@
     if (state.page === 'work' && state.paletteLoad) {
       const mode = state.paletteLoad === 'files' ? '快速打开文件' : state.paletteLoad === 'commands' ? '执行命令' : '搜索命令与文件';
       const items = state.paletteLoad === 'files' ? '<div class="row"><span class="grow">router.rs</span><span class="t3">api/src</span></div><div class="row"><span class="grow">router.rs</span><span class="t3">web/src</span></div>' : '<div class="row">Git：打开提交图谱</div>';
-      const extra = state.paletteLoad === 'loading' ? '<div class="row t3" role="status">正在查找文件…</div>' : state.paletteLoad === 'files' ? `<div class="f ai">${IDE.ignoredFilesToggle(state.searchIgnored, '只影响本次快速打开')}</div>` : '';
-      $('#vmain').insertAdjacentHTML('beforeend', `<dialog id="palette-loading" aria-label="${mode}"><div class="dlg save-before"><input class="inp" aria-label="${mode}" placeholder="${mode}" autofocus>${items}${extra}<button class="btn ghost" data-action="palette-close">关闭</button></div></dialog>`);
+      const extra = state.paletteLoad === 'loading' ? '<div class="row t3" role="status">正在查找文件…</div>' : '';
+      const rules = state.paletteLoad === 'files' ? IDE.ignoreRulesToggle(state.paletteIgnored, 'palette-ignored') : '';
+      $('#vmain').insertAdjacentHTML('beforeend', `<dialog id="palette-loading" aria-label="${mode}"><div class="dlg save-before"><div class="inp search-field">${ic('search', 's16')}<input class="grow" aria-label="${mode}" placeholder="${mode}" data-search-value="paletteQuery" autofocus>${rules}</div>${items}${extra}<button class="btn ghost" data-action="palette-close">关闭</button></div></dialog>`);
       const dialog = $('#palette-loading');
       dialog.addEventListener('cancel', () => { state.paletteLoad = false; render(); });
       dialog.showModal();
@@ -199,6 +202,7 @@
     if (state.page === 'work' && state.editorRules) {
       $('.ide-proto-content').insertAdjacentHTML('beforeend', IDE.editorRulesMenu(state.editorRules));
     }
+    for (const input of $('#vmain').querySelectorAll('[data-search-value]')) input.value = state[input.dataset.searchValue] || '';
     fitRightTabs();
     const rename = $('.right-term-rename input');
     if (rename) { rename.focus(); rename.select(); }
@@ -234,7 +238,9 @@
       case 'replace-preview': state.replacement = 'preview'; break;
       case 'diff-refresh': state.diffOperation = ''; break;
       case 'palette-close': state.paletteLoad = false; break;
+      case 'search-details': state.searchDetails = !state.searchDetails; break;
       case 'search-ignored': state.searchIgnored = !state.searchIgnored; break;
+      case 'palette-ignored': state.paletteIgnored = !state.paletteIgnored; break;
       case 'large-read': state.largeText = 'ready'; break;
       case 'encoding-open': state.encoding = 'gb18030'; break;
       case 'terminal-command': state.commandNavigation = false; break;
@@ -287,6 +293,7 @@
       default: return;
     }
     render();
+    if (['search-details', 'search-ignored', 'palette-ignored'].includes(id)) $(`[data-action="${id}"]`)?.focus();
   });
   document.addEventListener('dblclick', event => {
     const handle = event.target.closest('.right-sash');
@@ -326,6 +333,8 @@
     handle.onlostpointercapture = () => { handle.onpointermove = null; handle.classList.remove('dragging'); };
   });
   document.addEventListener('input', event => {
+    const searchValue = event.target.dataset.searchValue;
+    if (searchValue) { state[searchValue] = event.target.value; return; }
     const key = event.target.dataset.pref;
     if (!key) return;
     state[key] = key === 'frost' ? event.target.checked : Number(event.target.value);
