@@ -33,6 +33,76 @@ type termSel struct {
 	drag bool
 }
 
+type termDrag struct {
+	before     termSel
+	x, y       float32
+	moved      bool
+	nextScroll time.Time
+}
+
+const termDragInterval = 45 * time.Millisecond
+
+func (tp *termPanel) cancelSelection() {
+	if tp.selFresh {
+		tp.sel = tp.drag.before
+	}
+	tp.selFresh, tp.drag = false, termDrag{}
+}
+
+func (a *App) extendTermSelection(tp *termPanel, x, y float32) {
+	tp.drag.x, tp.drag.y, tp.drag.moved = x, y, true
+	tp.sel.b = a.termCell(tp, x, y)
+	tp.sel.on = tp.sel.a != tp.sel.b
+	tp.link = nil
+}
+
+func (a *App) finishTermSelection(c *ui.Context, tp *termPanel, ev ui.InputEvent) {
+	if ev.Canceled {
+		tp.cancelSelection()
+		return
+	}
+	if tp.sel.drag {
+		a.extendTermSelection(tp, ev.X, ev.Y)
+	}
+	tp.sel.drag, tp.selFresh, tp.drag = false, false, termDrag{}
+	if a.prefs.Bool(pTermCopyOnSelect, false) {
+		if text := tp.selectedText(); text != "" {
+			a.termClip(c, text)
+		}
+	}
+}
+
+func (a *App) scrollTermSelection(c *ui.Context, tp *termPanel) {
+	if !tp.sel.drag || !tp.drag.moved || tp.viewH <= 0 {
+		return
+	}
+	y := tp.drag.y - tp.viewTop
+	edge := min(termLineH*.6, tp.viewH/4)
+	offset := tp.scrollY()
+	var delta float32
+	switch {
+	case y < edge && offset > 0:
+		delta = -min(3, 1+max(0, -y)/termLineH) * termLineH
+	case y > tp.viewH-edge && offset < tp.st.MaxY:
+		delta = min(3, 1+max(0, y-tp.viewH)/termLineH) * termLineH
+	default:
+		tp.drag.nextScroll = time.Time{}
+		return
+	}
+	now := c.Now()
+	if wait := tp.drag.nextScroll.Sub(now); wait > 0 {
+		c.After(wait)
+		return
+	}
+	if tp.scrollBy(delta) {
+		a.extendTermSelection(tp, tp.drag.x, tp.drag.y)
+		tp.drag.nextScroll = now.Add(termDragInterval)
+		if tp.st.Y > 0 && tp.st.Y < tp.st.MaxY {
+			c.After(termDragInterval)
+		}
+	}
+}
+
 // termHit 是一处搜索命中(c1 不含)。
 type termHit struct{ row, c0, c1 int }
 
@@ -223,13 +293,16 @@ func (tp *termPanel) selectLine(p cellPos) {
 
 // termCell 把面板内的坐标换成画面格(含滚动偏移与内边距)。
 func (a *App) termCell(tp *termPanel, x, y float32) cellPos {
-	const padX, padY = 10, 6
 	if tp.scr == nil || tp.cellW <= 0 {
 		return cellPos{}
 	}
-	row := int(math.Floor(float64((y + tp.st.Y - padY) / termLineH)))
-	col := int(math.Floor(float64((x - padX) / tp.cellW)))
-	return cellPos{row: min(max(row, 0), max(0, len(tp.scr.Lines)-1)), col: max(col, 0)}
+	y -= tp.viewTop
+	if tp.viewH > 0 {
+		y = min(max(y, 0), math.Nextafter32(tp.viewH, 0))
+	}
+	row := int(math.Floor(float64((y + tp.scrollY() - padYTerm) / termLineH)))
+	col := int(math.Floor(float64((x - padXTerm) / tp.cellW)))
+	return cellPos{row: min(max(row, 0), max(0, len(tp.scr.Lines)-1)), col: min(max(col, 0), max(0, tp.scr.Cols-1))}
 }
 
 // ───────── 链接 ─────────

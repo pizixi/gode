@@ -19,25 +19,39 @@ type termGridGlyph struct {
 }
 
 func (a *App) termPreviewGrid(c *ui.Context, tp *termPanel) {
-	width, _ := c.MeasureText(10000, ui.Span{Text: "MMMMMMMMMM", Font: termFamily, Size: termFont})
-	tp.cellW = max(4, width/10)
-	screen := &term.Screen{Cols: 64}
-	for _, sample := range demo.TermGridLines() {
-		var line term.Line
-		for _, seg := range sample.Segs {
-			run := term.Run{Text: seg.Text, Bold: seg.Kind == 'b'}
-			if seg.Kind == 'p' {
-				run.Fg = term.Color{Kind: 1, Idx: 2}
-			}
-			line = append(line, run)
-		}
-		screen.Lines = append(screen.Lines, line)
+	if tp.cellW == 0 {
+		width, _ := c.MeasureText(10000, ui.Span{Text: "MMMMMMMMMM", Font: termFamily, Size: termFont})
+		tp.cellW = max(4, width/10)
 	}
-	screen.CursorY, screen.CursorX = len(screen.Lines)-1, 18
-	tp.viewH = float32(len(screen.Lines)) * termLineH
-	ui.Column(c).Padding(6, padXTerm).Grow(1).Clip().Children(func() {
-		a.termGrid(c, tp, screen, false, false)
-		kit.Btn(c, "退出预览", kit.BtnOpt{Small: true, Variant: kit.BtnGhost}).OnClick(func() { tp.preview = ""; a.redraw() })
+	if tp.scr == nil {
+		screen := &term.Screen{Cols: 64}
+		for _, sample := range demo.TermGridLines() {
+			var line term.Line
+			for _, seg := range sample.Segs {
+				run := term.Run{Text: seg.Text, Bold: seg.Kind == 'b'}
+				if seg.Kind == 'p' {
+					run.Fg = term.Color{Kind: 1, Idx: 2}
+				}
+				line = append(line, run)
+			}
+			screen.Lines = append(screen.Lines, line)
+		}
+		screen.CursorY, screen.CursorX = len(screen.Lines)-1, 18
+		tp.scr = screen
+	}
+	ui.Column(c).Grow(1).MinHeight(0).Clip().Children(func() {
+		body := ui.Column(c).Key("termgrid-preview").Grow(1).MinHeight(0).Focusable().Cursor(ui.CursorText)
+		tp.bodyR = body.Bounds()
+		body.HandleInput(func(ev ui.InputEvent) bool { return a.termInput(c, tp, ev) })
+		body.Children(func() {
+			a.termViewport(c, tp, func() { a.termGrid(c, tp, tp.scr, false, false) })
+		})
+		kit.Btn(c, "退出预览", kit.BtnOpt{Small: true, Variant: kit.BtnGhost}).OnClick(func() {
+			tp.cancelSelection()
+			tp.preview, tp.scr, tp.sel = "", nil, termSel{}
+			tp.st.Y = math.MaxFloat32
+			a.redraw()
+		})
 	})
 }
 
@@ -75,7 +89,7 @@ func (a *App) termGrid(c *ui.Context, tp *termPanel, screen *term.Screen, focuse
 	cursorStyle := a.prefs.Int("term.cursor", 0)
 	colors := a.tk
 	ui.Box(c).Height(float32(len(screen.Lines)) * height).Shrink(0).Draw(func(painter *ui.Painter, bounds ui.Rect) {
-		scroll := min(tp.st.Y, tp.st.MaxY)
+		scroll := tp.scrollY()
 		first := int(max(0, scroll/height-1))
 		last := min(len(screen.Lines), int(math.Ceil(float64((scroll+tp.viewH)/height)))+1)
 		for row := first; row < last; row++ {

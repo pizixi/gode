@@ -64,7 +64,9 @@ type termPanel struct {
 
 	scr       *term.Screen // 最近一帧的画面快照(选择 / 搜索 / 链接按它换算)
 	viewH     float32      // 可视高度(搜索命中滚到中间用)
+	viewTop   float32
 	sel       termSel
+	drag      termDrag
 	find      termFind
 	hover     cellPos // 鼠标悬停的格
 	hoverOn   bool
@@ -149,6 +151,7 @@ func (a *App) stopTerminal(tm *term.Term) {
 }
 
 func (a *App) detachTerm(tp *termPanel) {
+	tp.cancelSelection()
 	tp.detached.Store(true)
 	a.stopTerminal(cmp.Or(tp.t, tp.launch.Swap(nil)))
 }
@@ -231,8 +234,8 @@ func (a *App) realTerminal(c *ui.Context) {
 			tp.cellW = 6.9
 		}
 	}
-	const padX, padY = padXTerm, 6
-	body := ui.Column(c).Key("termbody").Grow(1).MinHeight(0).Focusable()
+	const padX, padY = padXTerm, padYTerm
+	body := ui.Column(c).Key("termbody-" + itoa(a.ide.tpSel)).Grow(1).MinHeight(0).Focusable()
 	b := body.Bounds()
 	cols := int((b.W - 2*padX) / tp.cellW)
 	rows := int((b.H - 2*padY) / termLineH)
@@ -262,18 +265,17 @@ func (a *App) realTerminal(c *ui.Context) {
 	focused := body.Focused()
 
 	var scr *term.Screen
-	tp.viewH = b.H
 	if tp.t != nil {
 		scr = tp.t.Snapshot(termHistory)
 		tp.scr = scr
 		// 输入法的候选框跟着光标走
 		body.TextCaret(ui.Rect{
 			X: padX + float32(scr.CursorX)*tp.cellW,
-			Y: min(max(0, padY+float32(scr.CursorY)*termLineH-tp.scrollY()), max(0, b.H-termLineH)),
+			Y: tp.viewTop + min(max(0, padY+float32(scr.CursorY)*termLineH-tp.scrollY()), max(0, tp.viewH-termLineH)),
 			W: tp.cellW, H: termLineH,
 		})
 	}
-	body.HandleInput(func(ev ui.InputEvent) bool { return a.termInput(c, ev) })
+	body.HandleInput(func(ev ui.InputEvent) bool { return a.termInput(c, tp, ev) })
 	a.termHasFocus = focused
 	if tp.link != nil && a.termLinkModHeld(tp.hoverMods) {
 		body.Cursor(ui.CursorPointer)
@@ -306,28 +308,23 @@ func (a *App) realTerminal(c *ui.Context) {
 			return
 		}
 		exited, why := tp.t.Exited()
-		if tp.st.Y >= tp.st.MaxY { // 停在底部就一直跟随输出
-			tp.st.Y = math.MaxFloat32
-		}
-		kit.VScroll(c).Key("term").TrackScroll(&tp.st).Grow(1).MinHeight(0).Children(func() {
-			ui.Column(c).Padding(padY, padX).Children(func() {
-				if runtime.GOOS == "windows" {
-					a.termGrid(c, tp, scr, focused, exited)
-				} else {
-					for y, ln := range scr.Lines {
-						cx := -1
-						if y == scr.CursorY && !scr.CursorHidden && !exited {
-							cx = scr.CursorX
-						}
-						a.termRow(c, ln, cx, focused, tp.cellW, tp.preedit, a.rowDeco(tp, y, scr.Cols))
+		a.termViewport(c, tp, func() {
+			if runtime.GOOS == "windows" {
+				a.termGrid(c, tp, scr, focused, exited)
+			} else {
+				for y, ln := range scr.Lines {
+					cx := -1
+					if y == scr.CursorY && !scr.CursorHidden && !exited {
+						cx = scr.CursorX
 					}
+					a.termRow(c, ln, cx, focused, tp.cellW, tp.preedit, a.rowDeco(tp, y, scr.Cols))
 				}
-				if exited {
-					ui.Row(c).Height(termLineH).Margin(4, 0, 0, 0).Gap(8).AlignItems(ui.Center).TextColor(t.Tx3).Children(func() {
-						ui.Text(c, why+" · 按回车重新开始").NoWrap()
-					})
-				}
-			})
+			}
+			if exited {
+				ui.Row(c).Height(termLineH).Margin(4, 0, 0, 0).Gap(8).AlignItems(ui.Center).TextColor(t.Tx3).Children(func() {
+					ui.Text(c, why+" · 按回车重新开始").NoWrap()
+				})
+			}
 		})
 		if tp.find.open || !tp.find.closingAt.IsZero() {
 			a.termFindBar(c, tp)
@@ -344,8 +341,22 @@ func (a *App) realTerminal(c *ui.Context) {
 	})
 }
 
+func (a *App) termViewport(c *ui.Context, tp *termPanel, draw func()) {
+	view := ui.Scroll(c).Key("term").Grow(1).MinHeight(0)
+	bounds := view.Bounds()
+	tp.viewH, tp.viewTop = bounds.H, bounds.Y-tp.bodyR.Y
+	a.scrollTermSelection(c, tp)
+	if tp.st.Y >= tp.st.MaxY {
+		tp.st.Y = math.MaxFloat32
+	}
+	kit.ApplyNativeScroll(view.TrackScroll(&tp.st), "term", &tp.st, false, true).Children(func() {
+		ui.Column(c).Padding(padYTerm, padXTerm).Children(draw)
+	})
+}
+
 // padXTerm 是终端正文左右留白;命令成败点就画在左边这条留白里。
 const padXTerm = 10
+const padYTerm = 6
 
 func (a *App) termLaunchState(c *ui.Context, message, action string, onClick func()) {
 	ui.Row(c).Padding(6, padXTerm).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -373,12 +384,28 @@ func (a *App) replaceTerminal(tp *termPanel, message string) {
 }
 
 // termInput 把窗口输入交给终端:按键走仿真器编码(应用光标键、修饰键),文字与粘贴直接送入。
-func (a *App) termInput(c *ui.Context, ev ui.InputEvent) bool {
-	tp := a.ide.tpc()
-	if tp.t == nil {
+func (a *App) termInput(c *ui.Context, tp *termPanel, ev ui.InputEvent) bool {
+	if tp.detached.Load() || len(a.ide.tps) == 0 || a.ide.tpc() != tp {
+		tp.cancelSelection()
 		return false
 	}
-	if exited, _ := tp.t.Exited(); exited {
+	if tp.selFresh && ev.Button == 0 {
+		switch ev.Kind {
+		case ui.InputPointerMove:
+			if tp.sel.drag {
+				a.extendTermSelection(tp, ev.X, ev.Y)
+				return true
+			}
+		case ui.InputPointerUp:
+			a.finishTermSelection(c, tp, ev)
+			return true
+		}
+	}
+	if tp.t == nil {
+		if tp.preview != "grid" {
+			return false
+		}
+	} else if exited, _ := tp.t.Exited(); exited {
 		if ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyEnter {
 			a.restartTerm()
 			return true
@@ -386,103 +413,33 @@ func (a *App) termInput(c *ui.Context, ev ui.InputEvent) bool {
 		return false
 	}
 	switch ev.Kind {
-	case ui.InputPointerDown, ui.InputPointerUp, ui.InputPointerMove:
-		// 点在叠在正文上的控件(提示条按钮、搜索条、回到底部)上:不当成选择 / 鼠标上报,交给控件自己
-		if tp.overlayHit(ev.X, ev.Y) {
-			return false
-		}
-	}
-	switch ev.Kind {
-	case ui.InputScroll:
-		if tp.t.MouseTracking() && ev.Mods&ui.Alt == 0 {
-			if a.termPointerWheel(tp, ev) {
-				return true
-			}
-		}
-		if delta := a.termScrollDelta(ev); delta != 0 && tp.st.MaxY > 0 {
-			tp.scrollBy(delta)
-			return true
-		}
-		return false
-	case ui.InputPointerDown:
-		if tp.t.MouseTracking() && ev.Mods&ui.Alt == 0 {
-			if a.termPointerToMouse(tp, ev) {
-				tp.focusIt = true
-				return true
-			}
-		}
-		if ev.Button == 1 && a.termRightClickPastes() {
-			a.termPasteReq = true
-			tp.focusIt = true
-			return true
-		}
-		if ev.Button != 0 {
-			return false // 右键交给上下文菜单
-		}
-		tp.focusIt = true
-		p := a.termCell(tp, ev.X, ev.Y)
-		// 点在左侧留白里的命令成败点 = 复制这条命令的输出(正文的指针处理在子控件之前,
-		// 所以这里直接判断,不依赖圆点按钮自己的点击)
-		if ev.X < padXTerm && tp.scr != nil {
-			if d := a.rowDeco(tp, p.row, tp.scr.Cols); d.cmdCopy != nil {
-				d.cmdCopy()
-				return true
-			}
-		}
-		if a.termLinkModHeld(ev.Mods) {
-			if l := a.linkAt(tp, p); l != nil {
-				a.openLink(l)
-				return true
-			}
-		}
-		tp.selFresh = true
-		switch {
-		case ev.Clicks >= 3:
-			tp.selectLine(p)
-		case ev.Clicks == 2:
-			tp.wordAt(p)
-		default:
-			tp.sel = termSel{a: p, b: p, drag: true}
-		}
-		return true
-	case ui.InputPointerMove:
-		if tp.t.MouseTracking() && ev.Mods&ui.Alt == 0 {
-			if a.termPointerToMouse(tp, ev) {
-				return true
-			}
-		}
-		p := a.termCell(tp, ev.X, ev.Y)
-		tp.hover, tp.hoverOn, tp.hoverMods = p, true, ev.Mods
-		tp.link = nil
-		if a.termLinkModHeld(ev.Mods) {
-			tp.link = a.linkAt(tp, p)
-		}
-		if tp.sel.drag && ev.Button == 0 {
-			tp.sel.b = p
-			tp.sel.on = tp.sel.a != p
-			return true
-		}
-		return false
-	case ui.InputPointerUp:
-		if tp.t.MouseTracking() && ev.Mods&ui.Alt == 0 {
-			if a.termPointerToMouse(tp, ev) {
-				return true
-			}
-		}
-		fresh := tp.selFresh
-		tp.selFresh = false
-		if fresh && a.prefs.Bool(pTermCopyOnSelect, false) { // 选择即复制:拖选 / 双击选词 / 三击选行松手后
+	case ui.InputScroll, ui.InputPointerDown, ui.InputPointerMove, ui.InputPointerUp:
+		return a.termPointerInput(tp, ev)
+	case ui.InputCommand:
+		switch ev.Text {
+		case "copy":
 			if s := tp.selectedText(); s != "" {
 				a.termClip(c, s)
-				tp.sel.drag = false
 				return true
 			}
-		}
-		if tp.sel.drag {
-			tp.sel.drag = false
+		case "selectAll":
+			tp.selectAll()
+			return true
+		case "paste":
+			if tp.t == nil {
+				return false
+			}
+			if text := c.Services().ReadClipboard(); text != "" {
+				a.termPaste(tp, text)
+			}
 			return true
 		}
 		return false
+	}
+	if tp.t == nil {
+		return false
+	}
+	switch ev.Kind {
 	case ui.InputText:
 		tp.pend, tp.compose, tp.preedit = ui.KeyUnknown, false, ""
 		if s := printable(ev.Text); s != "" {
@@ -494,24 +451,6 @@ func (a *App) termInput(c *ui.Context, ev ui.InputEvent) bool {
 		tp.compose, tp.preedit = ev.Text != "", ev.Text
 		tp.pend = ui.KeyUnknown
 		return true
-	case ui.InputCommand:
-		switch ev.Text {
-		case "copy":
-			if s := tp.selectedText(); s != "" {
-				a.termClip(c, s)
-				return true
-			}
-			return false
-		case "selectAll":
-			tp.selectAll()
-			return true
-		}
-		if ev.Text == "paste" {
-			if s := c.Services().ReadClipboard(); s != "" { // 输入回调里不在构建期,c.ReadClipboard 会静默返回空,必须走 Services
-				a.termPaste(tp, s)
-			}
-			return true
-		}
 	case ui.InputKeyDown:
 		if runtime.GOOS == "windows" && !tp.compose {
 			switch {

@@ -17,14 +17,18 @@ type TermSeg struct {
 const TermPreviewError = "终端启动失败: 找不到 Shell，请在终端设置里指定可执行文件（演示）"
 
 func TermGridLines() []TermLine {
-	return []TermLine{
+	lines := make([]TermLine, 0, 42)
+	for row := 1; row <= 36; row++ {
+		lines = append(lines, TermLine{Segs: []TermSeg{{Text: fmt.Sprintf("%02d  构建输出 · router-demo", row)}}})
+	}
+	return append(lines, []TermLine{
 		{Segs: []TermSeg{{Text: `PS C:\项目\demo> `, Kind: 'b'}, {Text: "运行示例（演示）"}}},
 		{Segs: []TermSeg{{Text: "┌────────────────┐"}}},
 		{Segs: []TermSeg{{Text: "│ 中文 👩‍💻 ABC é │", Kind: 'p'}}},
 		{Segs: []TermSeg{{Text: "└────────────────┘"}}},
 		{Segs: []TermSeg{{Text: "进度 ████████░░░░ 67%", Kind: 'p'}}},
 		{Segs: []TermSeg{{Text: `PS C:\项目\demo> `, Kind: 'b'}}},
-	}
+	}...)
 }
 
 // TermDemoLines 演示模式底部终端的预设输出(非真 shell)。

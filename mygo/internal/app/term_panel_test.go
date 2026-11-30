@@ -317,7 +317,7 @@ func TestTermOverlayPassesPointer(t *testing.T) {
 	}
 	tp.over = []ui.Rect{{X: 100, Y: 50, W: 80, H: 20}}
 	down := func(x, y float32) bool {
-		return a.termInput(nil, ui.InputEvent{Kind: ui.InputPointerDown, X: x, Y: y})
+		return a.termInput(nil, tp, ui.InputEvent{Kind: ui.InputPointerDown, X: x, Y: y})
 	}
 	if down(120, 60) {
 		t.Fatal("按在覆盖控件上应放行(返回 false),交给控件自己")
@@ -330,5 +330,87 @@ func TestTermOverlayPassesPointer(t *testing.T) {
 	}
 	if !tp.sel.drag {
 		t.Fatal("按在正文上应开始选择")
+	}
+}
+
+func newTermHistoryTester(t *testing.T) (*App, *termPanel, *ui.Tester) {
+	t.Helper()
+	a := New(Options{Palette: "paper", Scheme: "a"})
+	a.prefs.Set(pTermCopyOnSelect, true)
+	a.prefs.Set(pTermWheel, 3)
+	tp := a.ide.tpc()
+	tp.preview = "grid"
+	tester := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Children(func() {
+			ui.Box(c).Height(32).Shrink(0)
+			a.termPreviewGrid(c, tp)
+		})
+	}, 640, 240)
+	tester.Frame()
+	tester.Frame()
+	if tp.viewH <= 0 || tp.st.MaxY <= tp.viewH {
+		t.Fatalf("预览应有可跨页的历史：视口 %v，偏移上限 %v", tp.viewH, tp.st.MaxY)
+	}
+	return a, tp, tester
+}
+
+func TestTermSelectionAcrossPages(t *testing.T) {
+	for _, direction := range []string{"向上", "向下"} {
+		t.Run(direction, func(t *testing.T) {
+			_, tp, tester := newTermHistoryTester(t)
+			x := tp.bodyR.X + padXTerm + tp.cellW/2
+			top := tp.bodyR.Y + tp.viewTop
+			edgeY := top - 4
+			if direction == "向下" {
+				tp.st.Y = 0
+				tester.Frame()
+				edgeY = top + tp.viewH + 4
+			}
+			start := tp.scrollY()
+			tester.Press(x, top+tp.viewH/2)
+			anchor := tp.sel.a
+			tester.Move(x, edgeY)
+			for range 16 {
+				tester.Advance(termDragInterval)
+			}
+			finish := tp.scrollY()
+			if direction == "向上" && start-finish < tp.viewH || direction == "向下" && finish-start < tp.viewH {
+				t.Fatalf("指针停在%s边缘时应持续滚过一屏：%v → %v", direction, start, finish)
+			}
+			if tp.sel.a != anchor || !tp.sel.on {
+				t.Fatalf("选区起点不应跟着视口移动：%+v", tp.sel)
+			}
+			tester.Release(x, edgeY)
+			tester.Advance(4 * termDragInterval)
+			if tp.sel.drag || tp.selFresh || tp.scrollY() != finish {
+				t.Fatalf("在正文外松手后仍在拖选或滚动：%+v %v", tp.sel, tp.scrollY())
+			}
+			if text := tester.Clipboard(); text != tp.selectedText() || float32(strings.Count(text, "\n"))*termLineH < tp.viewH {
+				t.Fatalf("剪贴板应包含全部跨页选区：%q", text)
+			}
+		})
+	}
+}
+
+func TestTermSelectionWheelAndCancel(t *testing.T) {
+	_, tp, tester := newTermHistoryTester(t)
+	old := termSel{on: true, a: cellPos{0, 0}, b: cellPos{0, 1}}
+	tp.sel = old
+	tester.SetClipboard("原剪贴板")
+	x := tp.bodyR.X + padXTerm + tp.cellW/2
+	y := tp.bodyR.Y + tp.viewTop + tp.viewH/2
+	tester.Press(x, y)
+	anchor := tp.sel.a
+	start := tp.scrollY()
+	tester.Scroll(x, y, 0, -100)
+	if tp.scrollY() >= start || !tp.sel.on || tp.sel.a != anchor || tp.sel.b.row >= anchor.row {
+		t.Fatalf("拖选中向上滚轮应立即扩展选区：%+v", tp.sel)
+	}
+	tester.Move(x, tp.bodyR.Y+tp.viewTop-4)
+	tester.CancelPress()
+	finish := tp.scrollY()
+	tester.Advance(4 * termDragInterval)
+	if tp.sel != old || tp.selFresh || tp.scrollY() != finish || tester.Clipboard() != "原剪贴板" {
+		t.Fatalf("取消应恢复选区、停止滚动且不复制：%+v %v %q", tp.sel, tp.scrollY(), tester.Clipboard())
 	}
 }
