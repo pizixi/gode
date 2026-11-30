@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui/editor"
+	"gode/internal/prefs"
+	"gode/internal/workspace"
 )
 
 func TestHunkStageAndRevert(t *testing.T) {
@@ -64,6 +66,37 @@ func TestStagedDiffUnstageHunk(t *testing.T) {
 	a.unstageHunk(tb, 0)
 	if idx, _ := a.repo.Index("src/router.rs"); idx != tb.dv.New.String() {
 		t.Fatal("取消暂存后暂存区应等于还原后的暂存区一侧")
+	}
+}
+
+func TestEditableDiffPreservesWhitespaceAndLineEndings(t *testing.T) {
+	const name = "example.txt"
+	const old = "a b\r\n旧内容\r\n"
+	const work = "a    b\r\n当前内容\r\n"
+	fs := workspace.NewMem("项目", map[string]string{name: work})
+	d := &ide{fs: fs}
+	d.addDiffTab(diffID(dkWork, name), name, "差异", old, work, true)
+	tab := d.cur()
+	tab.dk, tab.dv.Editable = dkWork, true
+	a := &App{ide: d, prefs: prefs.Memory()}
+	a.prefs.Set(pDiffIgnWS, true)
+	a.applyDiffSource(tab, old, work)
+	if got := tab.dv.New.String(); got != normEOL(work) || tab.dv.Old.Line(0) != "a    b" {
+		t.Fatalf("仅应调整只读侧的空白，工作区实际为 %q", got)
+	}
+	if err := d.save(); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := fs.Read(name); err != nil || got != work {
+		t.Fatalf("无修改的保存不应改写文件，实际 %q，错误 %v", got, err)
+	}
+
+	tab.dv.New.Edit(editor.Edit{Text: "新增\n"})
+	if err := d.save(); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := fs.Read(name); err != nil || got != "新增\r\n"+work {
+		t.Fatalf("保存应保留 CRLF 和原有空白，实际 %q，错误 %v", got, err)
 	}
 }
 

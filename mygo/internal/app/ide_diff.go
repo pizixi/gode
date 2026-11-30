@@ -127,7 +127,7 @@ func (a *App) revertDiffHunk(t *ideTab, i int) {
 
 // hunkPatch 把一块写成统一格式的补丁文本。
 func (a *App) hunkPatch(t *ideTab, h editor.DiffHunk) string {
-	oldL, newL := strings.Split(t.dv.Old.String(), "\n"), strings.Split(t.dv.New.String(), "\n")
+	oldL, newL := strings.Split(normEOL(t.dvOld), "\n"), strings.Split(t.dv.New.String(), "\n")
 	var b strings.Builder
 	b.WriteString("--- a/" + t.path + "\n+++ b/" + t.path + "\n")
 	b.WriteString("@@ -" + itoa(h.OldStart+1) + "," + itoa(h.OldEnd-h.OldStart) + " +" + itoa(h.NewStart+1) + "," + itoa(h.NewEnd-h.NewStart) + " @@\n")

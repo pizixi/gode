@@ -163,17 +163,16 @@ func (a *App) changeDiff(tab *ideTab, verb, target string, staged bool, hunks []
 
 func (a *App) applyDiffSource(tab *ideTab, old, work string) {
 	tab.dvOld, tab.dvNew = old, work
-	if old = normEOL(old); tab.dv.Old.String() != old {
+	old, work = normEOL(old), normEOL(work)
+	if a.diffIgnoreWS() {
+		// 对齐只读侧，工作区缓冲区始终保留可写回的真实文本。
+		old = alignWSForDiff(work, old)
+	}
+	if tab.dv.Old.String() != old {
 		tab.dv.Old.Reset(old)
 	}
-	if !tab.dv.New.Modified() {
-		work = normEOL(work)
-		if a.diffIgnoreWS() {
-			work = alignWSForDiff(old, work)
-		}
-		if tab.dv.New.String() != work {
-			tab.dv.New.Reset(work)
-		}
+	if !tab.dv.New.Modified() && tab.dv.New.String() != work {
+		tab.dv.New.Reset(work)
 	}
 	a.syncDiffAnns(tab)
 }

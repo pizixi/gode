@@ -105,7 +105,7 @@ func (a *App) refreshLoadedDiff(tab *ideTab, old, work string) {
 			return
 		}
 	}
-	edited := tab.dk != dkStaged && (tab.dv.New.Modified() || !a.diffIgnoreWS() && tab.dv.New.String() != normEOL(tab.dvNew))
+	edited := tab.dk != dkStaged && (tab.dv.New.Modified() || tab.dv.New.String() != normEOL(tab.dvNew))
 	if edited {
 		if old != tab.dvOld {
 			tab.dvOld = old

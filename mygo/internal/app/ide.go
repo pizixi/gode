@@ -702,8 +702,11 @@ func (d *ide) saveTab(t *ideTab) error {
 		if t.diffBusy {
 			return errors.New("差异正在写入，请稍后保存")
 		}
+		if !t.dv.New.Modified() {
+			return nil
+		}
 		t.keepEditedPreview()
-		src := t.dv.New.String()
+		src := withEOL(t.dv.New.String(), detectEOL(t.dvNew))
 		if err := d.fs.Write(t.path, src); err != nil {
 			return err
 		}

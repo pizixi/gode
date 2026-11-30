@@ -128,16 +128,16 @@ func lineNormWS(s string) string {
 	return b.String()
 }
 
-// alignWSForDiff 仅用于比较:空白-only 差异的行在 new 侧对齐成 old 行。
-func alignWSForDiff(old, nw string) string {
-	ol := strings.Split(old, "\n")
-	nl := strings.Split(nw, "\n")
-	for i := range nl {
-		if i < len(ol) && lineNormWS(ol[i]) == lineNormWS(nl[i]) && ol[i] != nl[i] {
-			nl[i] = ol[i]
+// alignWSForDiff 用参照文本替换只差空白的行。
+func alignWSForDiff(reference, text string) string {
+	referenceLines := strings.Split(reference, "\n")
+	lines := strings.Split(text, "\n")
+	for i := range lines {
+		if i < len(referenceLines) && lines[i] != referenceLines[i] && lineNormWS(lines[i]) == lineNormWS(referenceLines[i]) {
+			lines[i] = referenceLines[i]
 		}
 	}
-	return strings.Join(nl, "\n")
+	return strings.Join(lines, "\n")
 }
 
 func (a *App) diffIgnoreWS() bool { return a.prefs.Bool(pDiffIgnWS, false) }
