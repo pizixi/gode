@@ -46,6 +46,7 @@
   ];
   const terminalReflow = ['终端历史重排', '调整窗体或面板尺寸，稳定后按新列数重排普通屏幕与回看。拉窄显示续行，拉宽合并自动折行，保留显式换行、格宽和 ANSI 样式；选区复制不加入软换行。可滚动查看全部已保留的历史，缩放时尽量停在正在读的行，停在底部时跟随输出。备用屏幕不重排，仍由全屏程序重绘。预览：#page=right-panel&amp;right=reflow 或 #page=terminal&amp;term=reflow；开发版：GODE_ED=rightpanel:reflow 或 termstate:reflow。', '已实现 · 未实机测试'];
   const terminalImagePaste = ['Windows 终端粘贴图片', 'Ctrl+V、Ctrl+Shift+V 和终端的「粘贴」菜单优先处理文本，多行确认不变。仅有图片时转发 Alt+V，由 Claude Code、Codex 等兼容程序读取系统剪贴板。空剪贴板不发键，gode 不解码、不写临时图片。真实开发版：GODE_ED=termstate:live 或 rightpanel:live，启动 CLI 后复制截图并粘贴。', '已实现 · 未实机测试'];
+  const terminalFind = ['终端内查找', '查找覆盖可见画面及回看历史，按字符格定位高亮。查找时各行复用临时缓冲。', '已实现 · 未实机测试'];
   const rightPanel = [
     ['右侧面板容器', '标题栏右侧图标、视图菜单与命令面板负责显隐；未打开视图时显示空态，不会启动 Shell。右侧目前只提供终端视图，其他视图未做。预览：#page=right-panel；开发版：GODE_ED=rightpanel:panel。', '已实现 · 未实机测试'],
     ['自适应分隔线', '拖左边缘时不设固定上限，并排时最多占用工作区宽度扣除编辑区的 300 px。空间不足以并排时成为贴右浮层，最多铺满编辑区。缩窗只限制显示宽度，放大时恢复首选宽度；双击恢复默认 360 px。底部面板的宽度、位置、样式和标签不变；底部最大化时右侧暂不显示。', '已实现 · 未实机测试'],
@@ -54,10 +55,12 @@
     ['空态、启动和错误', '隐藏面板不关闭终端；关闭最后一个会话只留下空态和顶部入口。无项目时提示打开文件夹。启动中可取消，失败可在原标签重试。预览：#page=right-panel&amp;right=no-project、empty、loading、error 或 confirm；开发版：GODE_ED=rightpanel:no-project、empty、loading、error 或 confirm。', '已实现 · 未实机测试'],
     terminalReflow,
     terminalImagePaste,
+    terminalFind,
   ];
   const terminal = [
     terminalReflow,
     terminalImagePaste,
+    terminalFind,
     ['滚轮回看', '向上滚动查看较早的输出，向下回到最新输出。滚轮一次只移动设定的行数，触控板按实际位移滚动。终端程序的鼠标上报不变。', 'Windows x64 滚轮实测；触控板仅自动测试；macOS / Linux 仅编译'],
     ['跨页拖选', '按住左键拖到正文上下缘，视口继续滚动，选区从原起点延伸；拖选中也可用滚轮。松手立即停止，失去捕获则取消本次选择且不写剪贴板。预览：终端页的多屏输出；开发版：GODE_ED=termstate:grid。', 'Windows x64 双向拖选与复制实测；滚轮拖选、取消有自动测试；macOS / Linux 仅编译'],
     ['TUI 拖选与右键复制', '有选区时右键复制并取消高亮，不发送鼠标事件或粘贴；无选区时按原设置弹出菜单或粘贴。开启鼠标上报的 TUI 中，按住 Shift 或 Alt 可拖选；回看历史时鼠标也保留给终端。普通点击、拖动和滚轮仍发送给程序。开发版：GODE_ED=termstate:grid 可预览选择与复制。', '已实现 · 未实机测试'],

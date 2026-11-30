@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -131,7 +132,11 @@ type termLink struct {
 
 // lineCells 把一行拆成「每列一个字符」:宽字符占两列(第二列为空串),组合字符并入前一格。
 func lineCells(ln term.Line) []string {
-	var cells []string
+	return lineCellsInto(ln, nil)
+}
+
+func lineCellsInto(ln term.Line, cells []string) []string {
+	cells = cells[:0]
 	last := -1
 	for _, r := range ln {
 		for g, w := range r.Cells() {
@@ -162,9 +167,9 @@ func expandTermCols(cells []string, start, end int) (int, int) {
 	return start, end
 }
 
-func termLineText(cells []string, lower bool) (string, []int) {
+func termLineText(cells []string, lower bool, byByte []int) (string, []int) {
 	var text strings.Builder
-	byByte := make([]int, 0, len(cells))
+	byByte = slices.Grow(byByte[:0], len(cells))
 	for column, cluster := range cells {
 		if lower {
 			cluster = strings.ToLower(cluster)
@@ -359,7 +364,7 @@ func (a *App) linkAt(tp *termPanel, p cellPos) *termLink {
 		return nil
 	}
 	cells := lineCells(tp.scr.Lines[p.row])
-	text, byByte := termLineText(cells, false)
+	text, byByte := termLineText(cells, false, nil)
 	for _, m := range reURL.FindAllStringIndex(text, -1) {
 		c0, c1 := termMatchCols(cells, byByte, m[0], m[1])
 		if p.col >= c0 && p.col < c1 {
@@ -457,9 +462,13 @@ func (tp *termPanel) refreshFind() {
 	} else if !f.cs {
 		query = strings.ToLower(query)
 	}
+	// 命中只保存行列号，字符格和字节列索引可以在一次查找内复用。
+	var cells []string
+	var byByte []int
 	for y, ln := range tp.scr.Lines {
-		cells := lineCells(ln)
-		text, byByte := termLineText(cells, re == nil && !f.cs)
+		cells = lineCellsInto(ln, cells)
+		var text string
+		text, byByte = termLineText(cells, re == nil && !f.cs, byByte)
 		matchAt := func(b0, b1 int) {
 			c0, c1 := termMatchCols(cells, byByte, b0, b1)
 			f.hits = append(f.hits, termHit{y, c0, c1})
