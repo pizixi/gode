@@ -1,7 +1,8 @@
 ﻿[CmdletBinding()]
 param(
     [ValidateSet('amd64', 'arm64')][string]$Arch,
-    [switch]$SkipInstaller
+    [switch]$SkipInstaller,
+    [switch]$BinaryOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -11,6 +12,7 @@ if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
 
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 . (Join-Path $PSScriptRoot 'conpty.ps1')
+$outputDir = Join-Path $repo $(if ($BinaryOnly) { 'target\build' } else { 'dist' })
 $module = Join-Path $repo 'mygo'
 $source = Get-Content -LiteralPath (Join-Path $module 'main.go') -Raw -Encoding UTF8
 $version = [regex]::Match($source, '(?m)^var version = "(\d+\.\d+\.\d+)(?:-mygo)?"\r?$').Groups[1].Value
@@ -38,16 +40,18 @@ try {
     $env:CGO_ENABLED = '0'
     $env:MYGO_LDFLAGS = "-X main.version=$version"
     Initialize-GodeConPTY -Repository $repo -Arch $Arch
-    $buildArgs = @('build', '-platform', "windows/$Arch", '-o', (Join-Path $repo 'dist'))
-    if ($SkipInstaller) { $buildArgs += '-skip-installer' }
+    $buildArgs = @('build', '-platform', "windows/$Arch", '-o', $outputDir)
+    if ($SkipInstaller -or $BinaryOnly) { $buildArgs += '-skip-installer' }
     go tool mygo @buildArgs
     if ($LASTEXITCODE -ne 0) { throw 'Windows 打包失败，请查看上方输出。' }
 
-    $output = Join-Path $repo "dist\windows-$Arch"
-    $installer = "gode-setup-$version-$Arch.exe"
+    $output = Join-Path $outputDir "windows-$Arch"
     if (!(Test-Path -LiteralPath (Join-Path $output 'gode.exe') -PathType Leaf)) {
         throw '未生成 gode.exe。'
     }
+    if ($BinaryOnly) { return }
+
+    $installer = "gode-setup-$version-$Arch.exe"
     if (!$SkipInstaller -and !(Test-Path -LiteralPath (Join-Path $output $installer) -PathType Leaf)) {
         throw "未生成 Windows 安装包 $installer。"
     }

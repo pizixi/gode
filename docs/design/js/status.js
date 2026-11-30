@@ -37,7 +37,7 @@
     ['Windows 字符格与高亮', 'ANSI 底色、选区、查找命中按字符格绘制，不越过正文网格。中文、组合字符和 emoji 不会只着色半格。选区用主题强调色，普通命中用暖色，当前命中加底线；仅在这些高亮上校正低对比度文字。开发版：GODE_ED=termstate:highlights。', 'Windows x64 亮暗主题窗口核对通过'],
     ['Windows 字形和装饰', '同一行的中文、组合字符和回退字形使用统一基线，超宽字形收进所属格。ANSI 下划线和删除线接到格边，隐藏属性不画字符和装饰但保留底色。块状和下划线光标覆盖整个宽字符，竖线及输入法使用内核的光标列。开发版：GODE_ED=termstate:grid。', '已实现 · 未实机测试'],
     ['Windows 框线和提示符', '细线、粗线、双线、圆角、块字符与 Powerline 分隔符按设备像素画到格边，与相邻格的线条及 ANSI 底色衔接。分隔符不依赖 Nerd Font；其他图标仍走原字体回退。预览：终端页的框线、进度和 Git 提示符；开发版：GODE_ED=termstate:grid。', '已实现 · 未实机测试'],
-    ['Windows 彩色状态栏', '彩色分段按字素占格，分隔符接到相邻色块，保留程序主动输出的空格。开发和发布时内嵌微软已上架的最新 ConPTY（含预览版），对齐 gon-mygo 使用的版本系列。打开终端时离线释放；不可用时回退到系统版本。开发版：GODE_ED=termstate:grid。', '已对齐 ConPTY 选版 · Claude Code 未实机复测'],
+    ['Windows 彩色状态栏', '彩色分段按字素占格，分隔符接到相邻色块，保留程序主动输出的空格。开发版、发布包及 build.bat 生成的二进制均内嵌微软已上架的最新 ConPTY（含预览版）。打开终端时离线释放；不可用时回退到系统版本。开发版：GODE_ED=termstate:grid。', '已实现 · Claude Code 未实机复测'],
   ];
   window.STATUS_BLOCK = (page) => {
     const rows = page === 'appearance' ? appearance : page === 'title-menus' ? titleMenus : page === 'brand' ? brand : page === 'terminal' ? terminal : ['work', 'empty'].includes(page) ? work : [['编辑器能力', '沿用原有编辑器实现；此页只展示界面参考。', '未实机测试'], ...(['search', 'scm'].includes(page) ? [sideScroll] : [])];

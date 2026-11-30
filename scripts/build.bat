@@ -1,24 +1,19 @@
 @echo off
 setlocal
-set "GOROOT="
-set "GOOS=windows"
-set "CGO_ENABLED=0"
 if not "%~2"=="" goto usage
-set "targetArch=%~1"
-set "GOARCH="
-for /f %%A in ('go env GOHOSTARCH') do set "GOARCH=%%A"
-if not defined GOARCH exit /b 1
-if not defined targetArch set "targetArch=%GOARCH%"
-if "%targetArch%"=="amd64" goto build
-if "%targetArch%"=="arm64" goto build
+if "%~1"=="" goto build
+if /i "%~1"=="amd64" goto build
+if /i "%~1"=="arm64" goto build
 
 :usage
 echo %~nx0 [amd64^|arm64]
 exit /b 2
 
 :build
-pushd "%~dp0..\mygo" || exit /b 1
-go tool mygo build -platform "windows/%targetArch%" -skip-installer -o "../target/build"
-set "result=%errorlevel%"
-popd
-exit /b %result%
+set "builder=powershell.exe"
+where /q pwsh.exe
+if not errorlevel 1 set "builder=pwsh.exe"
+set "archArg="
+if not "%~1"=="" set "archArg=-Arch %~1"
+%builder% -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%~dp0package.ps1" -BinaryOnly %archArg%
+exit /b %errorlevel%
