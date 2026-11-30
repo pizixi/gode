@@ -3,6 +3,7 @@ package app
 import (
 	"github.com/egoist/mygo/ui"
 
+	"gode/internal/demo"
 	"gode/internal/kit"
 	"gode/internal/theme"
 )
@@ -55,13 +56,11 @@ func termDotColor(k termDotKind, t *theme.Tokens) ui.Color {
 
 // termTabBar 在面板头部画横向终端标签(含滚动与压缩)。
 func (a *App) termTabBar(c *ui.Context) {
-	if a.proj == "" {
-		kit.Chip(c, shellName(), kit.ChipOpt{Icon: "terminal", On: true})
-		return
-	}
 	n := len(a.ide.tps)
-	if n == 0 {
-		n = 1
+	if n <= 1 {
+		a.ide.termTabSt.X, a.ide.termTabIx, a.ide.termTabW = 0, -1, nil
+		a.termChip(c, 0, 0)
+		return
 	}
 	texts := make([]string, n)
 	for i := 0; i < n; i++ {
@@ -101,7 +100,7 @@ func (a *App) termTabBar(c *ui.Context) {
 			strip.Children(func() {
 				ui.Row(c).Gap(1).AlignItems(ui.Center).Children(func() {
 					for i := 0; i < n; i++ {
-						a.termChipSized(c, i, widths[i])
+						a.termChip(c, i, widths[i])
 					}
 				})
 			})
@@ -202,7 +201,7 @@ func (a *App) setTermTabsMode(mode int) {
 	a.redraw()
 }
 
-// ensureTermTabsDemo 为截图 / 调试造多个带长标题的终端。
+// ensureTermTabsDemo 为截图 / 调试造带长标题的终端。
 func (a *App) ensureTermTabsDemo(n int) {
 	if n < 1 {
 		n = 3
@@ -212,6 +211,7 @@ func (a *App) ensureTermTabsDemo(n int) {
 	}
 	a.screen = ScreenWork
 	a.ide.bottomOpen, a.ide.bottomTab = true, "term"
+	a.ide.tpc()
 	for len(a.ide.tps) < n {
 		a.newTerm()
 	}
@@ -223,6 +223,9 @@ func (a *App) ensureTermTabsDemo(n int) {
 		{"", "/opt/homebrew/bin/cargo test --workspace --all-features"},
 		{"", "中文超长标题演示终端会话名"},
 		{"deploy", ""},
+	}
+	if n == 1 {
+		samples[0].demo = demo.TermSingleTabTitle
 	}
 	for i := 0; i < n && i < len(samples); i++ {
 		tp := a.ide.tps[i]

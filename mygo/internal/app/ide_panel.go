@@ -130,8 +130,8 @@ func (a *App) bottomPanelBody(c *ui.Context, h float32) {
 						kit.Btn(c, "取消", kit.BtnOpt{Small: true, Variant: kit.BtnGhost}).OnClick(func() { a.cancelWorkspaceDiag() })
 					}
 				} else if a.ide.bottomTab == "term" {
-					vert := a.ide.bottomTab == "term" && a.termTabsVertical(a.ide.panelW)
-					if a.proj != "" && !vert {
+					demoTab := a.proj == "" && a.runDemo && len(a.ide.tps) == 1 && a.ide.tps[0].demoTitle != ""
+					if demoTab || a.proj != "" && !a.termTabsVertical(a.ide.panelW) {
 						a.termTabBar(c)
 					} else if a.runDemo && a.proj == "" {
 						kit.Chip(c, shellName(), kit.ChipOpt{Icon: "terminal", On: true})

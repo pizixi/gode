@@ -16,6 +16,7 @@ type TermSeg struct {
 
 const TermPreviewError = "终端启动失败: 找不到 Shell，请在终端设置里指定可执行文件（演示）"
 const TermGridTitle = "✳ Claude Code"
+const TermSingleTabTitle = "✳ Claude Code · router-demo · 校对窄窗口的终端标题与操作按钮"
 
 func TermGridLines() []TermLine {
 	lines := make([]TermLine, 0, 47)

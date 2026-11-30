@@ -4,7 +4,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/ui"
+
+	"gode/internal/demo"
 	"gode/internal/kit"
+	"gode/internal/theme"
 )
 
 func TestTermTabTitlePathMiddle(t *testing.T) {
@@ -44,6 +48,34 @@ func TestTermTabWidthsCompress(t *testing.T) {
 	for _, w := range termTabWidths(texts, 200) {
 		if w != termTabMinW {
 			t.Fatalf("放不下时应压到下限 %v,得 %v", termTabMinW, w)
+		}
+	}
+}
+
+func TestTermSingleTabFitsPanel(test *testing.T) {
+	app := New(Options{Palette: "paper", Scheme: "a", Demo: true})
+	app.EditorDemo("termtabs:1")
+	tester := ui.NewTester(func(context *ui.Context) {
+		ui.Column(context).Fill().Children(func() { app.bottomPanelBody(context, 172) })
+	}, 720, 220)
+
+	for _, panelWidth := range []int{720, 360, 720} {
+		tester.SetSize(panelWidth, 220)
+		tester.Frame()
+		title, ok := tester.Find(demo.TermSingleTabTitle)
+		if !ok || title.W <= 0 {
+			test.Fatalf("面板宽 %d 时应显示单终端标题：%+v", panelWidth, title)
+		}
+		if (title.W > termTabMaxW) != (panelWidth == 720) {
+			test.Fatalf("标题应随可用宽度伸缩：面板 %d，标题 %.1f", panelWidth, title.W)
+		}
+		right := title.X + title.W
+		for _, label := range []string{"请先打开项目文件夹", "更多操作", "最大化面板 ⌘⇧J", "关闭面板 ⌘J"} {
+			control, ok := tester.Find(label)
+			if !ok || control.W != theme.Px(20) || control.X < right || control.X+control.W > float32(panelWidth) {
+				test.Fatalf("面板宽 %d 时按钮 %q 应保持完整且不重叠：%+v", panelWidth, label, control)
+			}
+			right = control.X + control.W
 		}
 	}
 }

@@ -70,14 +70,14 @@ func (a *App) commitTermRename() {
 	a.termRen = termRen{}
 }
 
-func (a *App) termChipSized(c *ui.Context, i int, tabW float32) {
+func (a *App) termChip(c *ui.Context, i int, tabW float32) {
 	t := a.tk
-	raw := a.termTabRawTitle(i)
-	textW := max(tabW-termTabPadX-8, 16)
-	show := termTabTitle(raw, textW)
-	ren := a.termRenaming(i)
-	if ren {
-		ui.Row(c).Gap(4).AlignItems(ui.Center).MaxWidth(tabW).Children(func() {
+	if a.termRenaming(i) {
+		row := ui.Row(c).Gap(4).AlignItems(ui.Center)
+		if tabW > 0 {
+			row.MaxWidth(tabW)
+		}
+		row.Children(func() {
 			kit.Ic(c, "terminal", kit.S12).TextColor(t.Tx3)
 			in := ui.TextInputBase(c.Key("term-ren-"+itoa(i)), &a.termRen.buf).Grow(1).MinWidth(0).FontSize(theme.FsCap).
 				AutoFocus().OnSubmit(a.commitTermRename)
@@ -85,9 +85,17 @@ func (a *App) termChipSized(c *ui.Context, i int, tabW float32) {
 		})
 		return
 	}
+	raw := a.termTabRawTitle(i)
+	show := raw
 	on := a.ide.tpSel == i
 	chip := ui.ButtonBase(c).Key("term-chip-" + itoa(i)).Height(theme.Px(22)).PaddingX(7).Radius(t.RSm()).Gap(4).
-		AlignItems(ui.Center).FontSize(theme.Px(11.5)).Cursor(ui.CursorPointer).Shrink(0).MaxWidth(tabW).Tooltip(raw)
+		AlignItems(ui.Center).FontSize(theme.Px(11.5)).Cursor(ui.CursorPointer).Tooltip(raw)
+	if tabW > 0 {
+		chip.MaxWidth(tabW)
+		show = termTabTitle(raw, max(tabW-termTabPadX-8, 16))
+	} else {
+		chip.Shrink(1)
+	}
 	col := t.Tx2
 	if on {
 		chip.Background(t.Fill2)
@@ -99,7 +107,10 @@ func (a *App) termChipSized(c *ui.Context, i int, tabW float32) {
 	chip.TextColor(col)
 	chip.Children(func() {
 		kit.Ic(c, "terminal", kit.S12)
-		ui.Text(c, show).SingleLine().MinWidth(0)
+		text := ui.Text(c, show).SingleLine().MinWidth(0)
+		if tabW <= 0 && termPathLike(show) {
+			text.TruncateMiddle()
+		}
 	})
 	if chip.Clicked() {
 		a.ide.tpSel = i
@@ -112,7 +123,7 @@ func (a *App) termChipSized(c *ui.Context, i int, tabW float32) {
 		a.onMiddleClick(chip, "term-"+itoa(i), func() { a.askCloseTermTab(i) })
 	}
 	kit.CtxMenu(chip, func(m *ui.Menu) { a.termTabContextMenu(m, i) })
-	if w := chip.Bounds().W; w > 0 {
+	if w := chip.Bounds().W; tabW > 0 && w > 0 {
 		if a.ide.termTabW == nil {
 			a.ide.termTabW = map[int]float32{}
 		}
