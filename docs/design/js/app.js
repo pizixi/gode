@@ -2,7 +2,7 @@
   const { ic, ib, esc, THEMES, SCHEMES } = U;
   const PAGES = [
     ['工作台', [['work', 'code', '编辑器'], ['empty', 'folder', '编辑器空态'], ['search', 'search', '搜索与替换'], ['scm', 'branch', '源代码管理'], ['diff', 'diff', '差异'], ['merge', 'swap', '合并冲突'], ['terminal', 'terminal', '终端'], ['right-panel', 'panelR', '右侧面板'], ['problems', 'alert', '问题面板']]],
-    ['设置', [['appearance', 'palette', '外观 · 壁纸与窗口'], ['editor-settings', 'code', '编辑器 · 文件树']]],
+    ['设置', [['general', 'sliders', '通用 · 项目恢复'], ['appearance', 'palette', '外观 · 壁纸与窗口'], ['editor-settings', 'code', '编辑器 · 文件树']]],
     ['规范', [['title-menus', 'layout', '顶栏菜单与弹层'], ['brand', 'palette', '应用图标']]],
   ];
   const pages = PAGES.flatMap(([, items]) => items);
@@ -38,8 +38,15 @@
   const sidebar = () => `<aside class="ide-proto-side${params.get('side-scroll') === '1' ? ' side-scroll-preview' : ''}">${state.scheme !== 'c' ? `<div class="ide-proto-tools">${buttons()}</div>` : ''}<div class="side-title">${navs.find(([id]) => id === state.nav)[2]}</div><div class="side-body">${state.nav === 'scm' ? IDE.scm({ graph: true }) : state.nav === 'search' ? IDE.search({ rep: true }) : IDE.tree()}</div></aside>`;
   const editorPreview = params.get('find-sticky') === '1' ? { ov: 'find', sticky: true, scroll: 17 } : {};
   editorPreview.previewTab = params.get('preview-tab');
-  const work = (page) => `<div class="ide-proto-body">${state.scheme === 'c' ? `<aside class="ide-proto-rail">${buttons()}</aside>` : ''}${state.side ? sidebar() : ''}<section class="ide-proto-main"><div class="ide-proto-editor-row" style="--right-width:${state.rightWidth}px"><div class="ide-proto-editor">${page === 'empty' ? empty() : page === 'merge' ? WS.conflict() : page === 'diff' ? IDE.diffView() : IDE.editor(page === 'work' ? editorPreview : {})}</div>${state.rightOpen ? IDE.rightPanel(state) : ''}</div>${state.panel || page === 'problems' ? IDE.bpanel(page === 'problems' ? 'problems' : 'term', { history: page === 'terminal', reflow: page === 'terminal' && params.get('term') === 'reflow' }) : ''}</section></div>`;
+  state.session = params.get('project-session');
+  state.restore = params.get('restore') !== '0';
+  const sessionEditor = () => state.session === 'loading' ? `<div class="ide-proto-empty" role="status">正在恢复文件…</div>` : state.session === 'missing' ? `<div class="ide-proto-empty">${ic('file', 's20')}<p class="t3">无法打开:找不到文件</p><div class="f g2"><button class="btn" ${action('session-dismiss')}>在资源管理器中显示</button><button class="btn" ${action('session-dismiss')}>用默认应用打开</button></div></div>` : IDE.editor(editorPreview);
+  const work = (page) => `<div class="ide-proto-body">${state.scheme === 'c' ? `<aside class="ide-proto-rail">${buttons()}</aside>` : ''}${state.side ? sidebar() : ''}<section class="ide-proto-main"><div class="ide-proto-editor-row" style="--right-width:${state.rightWidth}px"><div class="ide-proto-editor">${page === 'empty' ? empty() : page === 'merge' ? WS.conflict() : page === 'diff' ? IDE.diffView() : page === 'work' ? sessionEditor() : IDE.editor({})}</div>${state.rightOpen ? IDE.rightPanel(state) : ''}</div>${state.panel || page === 'problems' ? IDE.bpanel(page === 'problems' ? 'problems' : 'term', { history: page === 'terminal', reflow: page === 'terminal' && params.get('term') === 'reflow' }) : ''}</section></div>`;
   const desc = (title, detail, control) => `<div class="set-row"><div class="grow"><div class="m">${title}</div><div class="d">${detail}</div></div>${control}</div>`;
+  const restoreLabel = '恢复上次的项目与布局';
+  const general = () => `<div class="ide-proto-settings"><div class="f ai jb g2"><h2>通用</h2><button class="btn" ${action('work')}>关闭</button></div><div class="set-grp"><div class="gt">启动与窗口</div><div class="card">
+    ${desc(restoreLabel, '启动时打开上次的项目；每个文件夹和工作区分别记住标签、分栏和面板布局。', `<button type="button" class="tog${state.restore ? ' on' : ''}" role="switch" aria-label="${restoreLabel}" aria-checked="${state.restore}" ${action('toggle-restore')}></button>`)}
+    </div></div></div>`;
   const filePreviewLabel = '单击打开预览标签';
   state.filePreview = params.get('file-preview') !== '0';
   const editorSettings = () => `<div class="ide-proto-settings"><div class="f ai jb g2"><h2>编辑器</h2><button class="btn" ${action('work')}>关闭</button></div><div class="set-grp"><div class="gt">文件树</div><div class="card">
@@ -80,7 +87,7 @@
     ${desc('恢复默认', '清除壁纸,关闭模糊,将窗口恢复为完全不透明。', `<button class="btn" ${action('reset')} ${changed() ? '' : 'disabled'}>恢复默认</button>`)}
     <div class="ide-proto-appearance-note t3" role="status">${state.path ? esc(state.path) : '未选择壁纸，使用窗口背景。'}${frostHint() ? `<br>${frostHint()}` : ''}${restartNeeded() ? ` <button class="btn" ${action('reopen')}>模拟重新打开</button>` : ''}${state.saving ? '<br>正在保存外观…' : ''}${state.saveError ? `<br><span class="c-err">外观未保存。请检查设置目录权限后重试。</span> <button class="btn" ${action('retry-save')}>重试保存</button>` : ''}</div>
     </div></div><p class="t3">改动自动保存。壁纸仅记住本机路径，设置备份不包含该路径。取消选择保留原设置，文件失效时可重新选择。高对比度模式不显示壁纸。</p></div>`;
-  const settings = { appearance, 'editor-settings': editorSettings };
+  const settings = { general, appearance, 'editor-settings': editorSettings };
   const inSettings = () => Object.hasOwn(settings, state.page);
   const brandSpec = () => {
     const samples = (items, theme) => `<div class="spec f ai g4" style="flex-wrap:wrap">${items.map(([label, size, mode]) => `<div class="fc ai g2">${U.brand.app({ s: 'grid', m: mode, t: theme, z: size })}<span class="t3">${label}</span></div>`).join('')}</div>`;
@@ -127,6 +134,15 @@
       dialog.addEventListener('cancel', () => { state.rightConfirm = false; render(); });
       dialog.showModal();
     }
+    if (state.page === 'work' && state.session === 'confirm') {
+      $('#vmain').insertAdjacentHTML('beforeend', `<dialog id="project-switch"><div class="dlg"><strong>不保存就切换项目?</strong><p class="t2">当前项目有未保存的修改，切换后这些修改会丢失。</p><div class="f ai g2"><span class="grow"></span><button class="btn" ${action('session-dismiss')} autofocus>取消</button><button class="btn danger" ${action('session-switch')}>不保存并切换</button></div></div></dialog>`);
+      const dialog = $('#project-switch');
+      dialog.addEventListener('cancel', () => { state.session = ''; render(); });
+      dialog.showModal();
+    }
+    if (state.page === 'work' && state.session === 'save-error') {
+      $('.ide-proto-content').insertAdjacentHTML('beforeend', `<div class="pop" role="status" style="position:absolute;right:12px;bottom:35px;padding:10px"><strong>项目会话未保存</strong><p class="t3">请检查应用数据目录是否可写。</p><button class="btn" ${action('session-dismiss')}>重试保存</button></div>`);
+    }
     fitRightTabs();
     const rename = $('.right-term-rename input');
     if (rename) { rename.focus(); rename.select(); }
@@ -154,6 +170,9 @@
       $('[data-action="right-more"]')?.setAttribute('aria-expanded', 'false');
     }
     switch (id) {
+      case 'toggle-restore': state.restore = !state.restore; break;
+      case 'session-dismiss': state.session = ''; break;
+      case 'session-switch': Object.assign(state, { session: '', panel: false, rightOpen: true, rightWidth: 280 }); break;
       case 'toggle-file-preview':
         state.filePreview = !state.filePreview;
         control.classList.toggle('on', state.filePreview);

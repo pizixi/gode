@@ -95,7 +95,7 @@ func main() {
 	opts := app.Options{
 		Palette: env("GODE_THEME", "paper"), Scheme: env("GODE_SCHEME", "a"),
 		Screen: app.Screen(env("GODE_SCREEN", "work")), Prefs: store,
-		Secondary: secondary, Demo: demoMode,
+		Secondary: secondary, Demo: demoMode, SessionHome: diag.Home(),
 	}
 	if dev {
 		opts.DevBadge = "开发版"
@@ -118,7 +118,7 @@ func main() {
 		}
 		if project != "" {
 			a.OpenRecentProject(project)
-		} else if !secondary && len(paths) == 0 && !a.ApplySavedRuntime() {
+		} else if len(paths) == 0 && a.RestoreEnabled() && !a.ApplySavedRuntime() {
 			a.OpenRecentProject(app.LastProject(store.Str))
 		}
 	}
@@ -137,7 +137,6 @@ func main() {
 			return
 		}
 		savedOnExit = true
-		a.SaveLayMemToPrefs()
 		a.SaveRuntimeState()
 		a.CloseTerminals()
 		diag.CleanExit(reason)

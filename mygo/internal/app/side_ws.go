@@ -79,8 +79,7 @@ func (a *App) wsRow(c *ui.Context, w projects.Workspace) {
 	over = over && d.ID != w.ID
 	r.OnClick(func() {
 		a.popup = ""
-		a.ActivateWorkspace(w.ID)
-		a.switchNav("files")
+		a.selectWorkspace(w.ID, a.showProjectWorkbench)
 	})
 	kit.CtxMenu(r, func(m *ui.Menu) { a.wsMenu(m, w) })
 	kit.DragLift(r, r.Dragging())
@@ -121,8 +120,7 @@ func mItem(m *ui.Menu, icon, label string) *ui.MenuItem {
 // wsMenu 是工作区行的右键菜单:主要动作是「编辑工作区…」(名称 / 文件夹 / 顺序都在那一个对话框里)。
 func (a *App) wsMenu(m *ui.Menu, w projects.Workspace) {
 	if mItem(m, "folder", "打开工作区").Chosen() {
-		a.ActivateWorkspace(w.ID)
-		a.switchNav("files")
+		a.selectWorkspace(w.ID, a.showProjectWorkbench)
 	}
 	m.Separator()
 	if mItem(m, "edit", "编辑工作区…").Tooltip("改名称、增删文件夹、调整顺序").Chosen() {
@@ -150,14 +148,19 @@ func (a *App) wsMutate(id string, f func(w *projects.Workspace)) {
 	if !ok {
 		return
 	}
+	active := a.activeWsID() == id
+	if active && a.projectHasEdits() {
+		a.toast = "请先保存未保存的文件，再编辑工作区"
+		return
+	}
 	f(&w)
-	if _, err := a.registry().SaveWorkspace(w); err != nil {
+	saved, err := a.registry().SaveWorkspace(w)
+	if err != nil {
 		a.toast = err.Error()
 		return
 	}
-	if a.ws != nil && a.ws.ID == id {
-		a.leaveWorkspace()
-		a.ActivateWorkspace(id)
+	if active {
+		a.activateWorkspace(saved)
 	}
 }
 
@@ -170,12 +173,16 @@ func (a *App) wsAddFolders(id string, paths []string) {
 }
 
 func (a *App) removeWorkspace(id string) {
-	if a.ws != nil && a.ws.ID == id {
-		a.leaveWorkspace()
+	if a.activeWsID() == id && a.projectHasEdits() {
+		a.toast = "请先保存未保存的文件，再移除工作区"
+		return
 	}
 	if err := a.registry().RemoveWorkspace(id); err != nil {
 		a.toast = "移除失败:" + err.Error()
 		return
+	}
+	if a.activeWsID() == id {
+		a.leaveWorkspace()
 	}
 	a.toast = "已移除工作区"
 }

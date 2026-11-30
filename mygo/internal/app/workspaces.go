@@ -164,19 +164,30 @@ type folderSrc struct {
 
 // ActivateWorkspace 切到某个工作区:文件树 / 搜索变成多根,源代码管理按仓库分开。
 func (a *App) ActivateWorkspace(id string) {
+	a.selectWorkspace(id, nil)
+}
+
+func (a *App) selectWorkspace(id string, onOpen func()) {
 	w, ok := a.registry().Workspace(id)
 	if !ok {
 		a.toast = "工作区不存在"
 		return
 	}
 	if a.ws != nil && a.ws.ID == id {
+		if onOpen != nil {
+			onOpen()
+		}
 		return
 	}
+	a.confirmProjectSwitch(func() {
+		if a.activateWorkspace(w) && onOpen != nil {
+			onOpen()
+		}
+	})
+}
+
+func (a *App) activateWorkspace(w projects.Workspace) bool {
 	defer diag.SpanSlow("app", "切换工作区", 300*time.Millisecond)()
-	if a.ws != nil {
-		a.leaveWorkspace()
-	}
-	log.Info("进入工作区", "id", w.ID, "name", w.Name, "folders", len(w.Folders))
 	var src []folderSrc
 	if a.demoWs() { // 演示:成员从演示数据里按路径取
 		all := demo.WorkspaceFolders()
@@ -194,10 +205,13 @@ func (a *App) ActivateWorkspace(id string) {
 	}
 	if len(src) == 0 {
 		a.toast = "这个工作区里的文件夹都找不到"
-		return
+		return false
 	}
-	a.sr.scope = ""
-	a.solo = &soloState{fs: a.ide.fs, git: a.ide.git, head: a.ide.headOf, repo: a.repo, proj: a.proj, sc: a.sc}
+	a.rememberLeavingProject()
+	log.Info("进入工作区", "id", w.ID, "name", w.Name, "folders", len(w.Folders))
+	if a.ws == nil {
+		a.solo = &soloState{fs: a.ide.fs, git: a.ide.git, head: a.ide.headOf, repo: a.repo, proj: a.proj, sc: a.sc}
+	}
 	roots := make([]workspace.Root, len(src))
 	for i, s := range src {
 		roots[i] = workspace.Root{Name: s.name, FS: s.fs}
@@ -215,12 +229,8 @@ func (a *App) ActivateWorkspace(id string) {
 	}
 	if !a.demoWs() {
 		a.proj = w.Primary()
-		a.lspReset()
-		a.closeTerm()
 	}
-	a.headC.reset()
-	a.ide.useFS(a.wrapIDE(multi), map[string]string{}, a.headOfRepo)
-	a.ide.termLines = nil
+	a.switchProjectFS(a.wrapIDE(multi), nil, a.headOfRepo)
 	a.repoAct = 0
 	a.sc = scmState{gen: a.sc.gen + 1}
 	a.SetRepo(a.repos[0].repo)
@@ -241,7 +251,9 @@ func (a *App) ActivateWorkspace(id string) {
 	if len(a.repos) > 1 {
 		a.ide.open[a.repos[1].name] = true
 	}
+	a.restoreProjectSession()
 	a.syncWindowTitle()
+	return true
 }
 
 func demoChanges(r vcs.Repo) []vcs.Change {
@@ -286,24 +298,31 @@ func (a *App) leaveWorkspace() {
 	if a.ws == nil {
 		return
 	}
+	a.rememberLeavingProject()
 	log.Info("退出工作区", "id", a.ws.ID)
-	a.sr.scope = ""
 	a.ws, a.repos, a.repoAct = nil, nil, 0
 	s := a.solo
 	a.solo = nil
 	a.proj = ""
 	defer a.syncWindowTitle()
+	if s != nil && s.proj != "" {
+		a.useProject(s.proj)
+		return
+	}
 	if s == nil {
-		return
-	}
-	if s.proj == "" { // 演示:原样还原(含未提交的演示改动)
-		a.headC.reset()
-		a.ide.useFS(s.fs, s.git, s.head)
+		a.switchProjectFS(a.wrapIDE(workspace.NewMem("", nil)), nil, nil)
+		a.SetRepo(nil)
+		a.sc = scmState{gen: a.sc.gen + 1}
+	} else {
+		a.switchProjectFS(s.fs, s.git, s.head)
 		a.SetRepo(s.repo)
+		s.sc.gen = a.sc.gen + 1
 		a.sc = s.sc
-		return
+		if a.runDemo {
+			a.ide.open["src"], a.ide.open["tests"] = true, true
+		}
 	}
-	a.SetProject(s.proj)
+	a.restoreProjectSession()
 }
 
 // ───────── 活动仓库 ─────────
@@ -474,16 +493,6 @@ func (a *App) focusRepoOf(p string) string {
 	}
 	a.setActiveRepo(i)
 	return rest
-}
-
-// leaveWorkspaceKeep 退出工作区但不还原单项目现场(调用方马上要切到另一个项目)。
-func (a *App) leaveWorkspaceKeep() {
-	if a.ws == nil {
-		return
-	}
-	log.Info("退出工作区(切到别的项目)", "id", a.ws.ID)
-	a.ws, a.repos, a.repoAct, a.solo = nil, nil, 0, nil
-	a.proj = "" // 让随后的 SetProject 一定走完整切换
 }
 
 // dirHasGit 文件夹里有没有 .git(目录或 worktree 的文件都算)。

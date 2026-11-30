@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/egoist/mygo/ui"
 	"gode/internal/projects"
 	"gode/internal/vcs"
 	"gode/internal/workspace"
@@ -34,27 +35,44 @@ func (a *App) projLabel() string {
 // Git;不是 Git 仓库时分支为空、源代码管理显示「还不是 Git 仓库」。目录没变时什么都不做。
 // 打开仓库要跑 git,放后台;窗口还没建好(启动阶段、测试)时同步执行。
 func (a *App) SetProject(dir string) {
-	if a.ws != nil {
-		a.leaveWorkspaceKeep()
-	}
-	if dir == "" || dir == a.proj {
+	a.selectProject(dir, nil)
+}
+
+func (a *App) selectProject(dir string, onOpen func()) {
+	dir = projects.Clean(dir)
+	if dir == "" {
 		return
 	}
+	if a.ws == nil && a.runtimeKey() == runtimeKey(dir, "") {
+		if onOpen != nil {
+			onOpen()
+		}
+		return
+	}
+	a.confirmProjectSwitch(func() {
+		a.rememberLeavingProject()
+		a.ws, a.repos, a.repoAct, a.solo = nil, nil, 0, nil
+		if onOpen != nil {
+			onOpen()
+		}
+		a.useProject(dir)
+	})
+}
+
+func (a *App) useProject(dir string) {
 	a.proj = dir
 	a.syncWindowTitle()
 	a.noteRecentProject(dir)
 	log.Info("切换项目", "dir", dir)
 	a.SetRepo(nil)
 	a.sc = scmState{gen: a.sc.gen + 1}
-	a.headC.reset()
-	a.ide.useFS(a.wrapIDE(workspace.NewOS(dir)), map[string]string{}, a.headOfRepo)
-	a.ide.termLines = nil
-	a.lspReset()
-	a.closeTerm() // 终端跟着项目走:旧目录里的 shell 结束,下次打开面板在新目录重开
+	fs := a.wrapIDE(workspace.NewOS(dir))
+	a.switchProjectFS(fs, nil, a.headOfRepo)
+	a.restoreProjectSession()
 	a.bg("open-repo", func() func() {
 		cli, err := vcs.Open(dir)
 		return func() {
-			if a.proj != dir {
+			if a.ide.fs != fs {
 				return // 期间又切走了
 			}
 			if err != nil {
@@ -64,6 +82,51 @@ func (a *App) SetProject(dir string) {
 			a.SetRepo(cli)
 		}
 	})
+}
+
+func (a *App) projectHasEdits() bool {
+	if a.runDemo && a.proj == "" {
+		return false
+	}
+	for _, tab := range a.allFileTabs() {
+		if tab != nil && (tab.dirty() || tab.diff && tab.dv != nil && tab.dv.Editable && tab.dv.New.Modified()) {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *App) confirmProjectSwitch(run func()) {
+	if a.projectHasEdits() {
+		a.askProjectSwitch(run)
+		return
+	}
+	run()
+}
+
+func (a *App) askProjectSwitch(run func()) {
+	a.confirmDlg("不保存就切换项目?", "当前项目有未保存的修改，切换后这些修改会丢失。", "不保存并切换", true, run)
+}
+
+func (a *App) showProjectWorkbench() { a.screen = ScreenWork }
+
+func (a *App) switchProjectFS(fs workspace.FS, git map[string]string, head func(string) (string, bool)) {
+	if a.sr.cancel != nil {
+		a.sr.cancel()
+	}
+	search := &a.sr
+	*search = searchState{
+		gen: search.gen + 1, query: search.query, repl: search.repl, inc: search.inc, exc: search.exc,
+		showRepl: search.showRepl, showGlobs: search.showGlobs, cs: search.cs, word: search.word, re: search.re, pc: search.pc,
+	}
+	a.filesFocus, a.treeClip, a.fo = false, fileTreeClip{}, fileOp{}
+	a.headC.reset()
+	a.closeTerm()
+	a.termRen = termRen{}
+	a.ide.termTabSt, a.ide.termTabIx, a.ide.termTabW = ui.ScrollState{}, -1, nil
+	a.ide.useFS(fs, git, head)
+	a.ide.termLines = nil
+	a.lspReset()
 }
 
 // headOfRepo 取 HEAD 里某文件的内容(没有仓库或文件不在 HEAD 里时 ok=false)。

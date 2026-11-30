@@ -50,12 +50,13 @@ func (a *App) openSharedInPane(pane int8, src *ideTab) {
 			return
 		}
 	}
-	t := &ideTab{id: src.path, path: src.path, preview: false, buf: src.buf, saved: src.saved, eol: src.eol, eolDisk: src.eolDisk, hooked: false}
-	t.buf = src.buf
-	t.st = &editor.State{Buffer: src.buf, WrapGuides: nil}
-	if head, ok := d.headOf(src.path); ok {
-		t.st.DiffBase = editor.NewBuffer(head)
-		t.headKey = src.headKey
+	t := &ideTab{id: src.path, path: src.path, buf: src.buf, saved: src.saved, eol: src.eol, eolDisk: src.eolDisk, diskRO: src.diskRO}
+	t.st = &editor.State{Buffer: src.buf, ReadOnly: src.diskRO}
+	if d.headOf != nil && !src.diskRO {
+		if head, ok := d.headOf(src.path); ok {
+			t.st.DiffBase = editor.NewBuffer(head)
+			t.headKey = src.headKey
+		}
 	}
 	d.addTabTo(pane, t)
 	d.paneSel = pane

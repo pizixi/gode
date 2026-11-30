@@ -192,6 +192,7 @@ func (a *App) renameTabs(from, to string) {
 		return p, false
 	}
 	var drop []string
+	reload := false
 	for _, tb := range append(d.tabs, d.tabs2...) {
 		if tb.virt != "" {
 			continue
@@ -211,6 +212,7 @@ func (a *App) renameTabs(from, to string) {
 			d.active2 = np
 		}
 		tb.id, tb.path, tb.hooked = np, np, false
+		reload = reload || tb.restoring
 	}
 	for _, id := range drop {
 		a.closeWsTab(id)
@@ -226,6 +228,9 @@ func (a *App) renameTabs(from, to string) {
 	if d.open[from] {
 		delete(d.open, from)
 		d.open[to] = true
+	}
+	if reload {
+		a.loadRestoringTabs()
 	}
 }
 

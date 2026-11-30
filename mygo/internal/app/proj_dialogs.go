@@ -208,14 +208,19 @@ func (a *App) submitWorkspace() {
 		d.err = "工作区至少要有 2 个文件夹(只有 1 个请直接添加为项目)"
 		return
 	}
+	if a.projectHasEdits() {
+		d.err = "请先保存未保存的文件，再打开工作区"
+		return
+	}
 	saved, err := a.registry().SaveWorkspace(projects.Workspace{ID: d.wsID, Name: d.name, Folders: d.folders})
 	if err != nil {
 		d.err = err.Error()
 		return
 	}
 	a.closeProjDlg()
-	a.leaveWorkspace()
-	a.ActivateWorkspace(saved.ID)
+	if a.activateWorkspace(saved) {
+		a.showProjectWorkbench()
+	}
 }
 
 func (a *App) addWsFolder(path string) {

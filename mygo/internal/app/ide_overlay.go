@@ -51,6 +51,13 @@ func cursorXY(tb *ideTab, line, col int) (x, y float32) {
 
 // codeView 是代码区:编辑器 + 右侧迷你地图 + 浮层。
 func (a *App) codeView(c *ui.Context, tb *ideTab) {
+	if tb.restoring {
+		ui.Column(c).Grow(1).Justify(ui.Center).AlignItems(ui.Center).Gap(8).Children(func() {
+			kit.Spin(c, a.tk.Tx3)
+			ui.Text(c, "正在恢复文件…").FontSize(theme.FsCap).TextColor(a.tk.Tx3)
+		})
+		return
+	}
 	st := tb.st
 	st.Theme = a.editorTheme()
 	a.syncBracketLang(tb) // 括号按深度染字色;适用时把 st.Theme 换成带括号色的那份

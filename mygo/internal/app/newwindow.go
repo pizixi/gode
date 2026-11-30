@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo"
 	"gode/internal/diag"
 	"gode/internal/product"
+	"gode/internal/projects"
 )
 
 var nwLog = diag.L("newwindow")
@@ -136,17 +137,16 @@ func (a *App) recentProjects() []string {
 
 // OpenRecentProject 打开最近项目之一。
 func (a *App) OpenRecentProject(path string) {
-	if path == "" {
-		return
-	}
-	nwLog.Info("打开最近项目", "path", path)
-	if a.reg != nil {
-		if _, err := a.reg.AddProject(path); err != nil {
-			nwLog.Warn("添加最近项目失败", "err", err)
+	path = projects.Clean(path)
+	a.selectProject(path, func() {
+		nwLog.Info("打开最近项目", "path", path)
+		if a.reg != nil && !a.reg.HasProject(path) {
+			if _, err := a.reg.AddProject(path); err != nil {
+				nwLog.Warn("添加最近项目失败", "err", err)
+			}
 		}
-	}
-	a.SetProject(path)
-	a.nav, a.sideOpen, a.screen = "files", true, ScreenWork
+		a.screen = ScreenWork
+	})
 }
 
 // appMenuItems 为系统菜单和 Windows 顶栏下拉生成同一份菜单定义。
@@ -270,6 +270,3 @@ func (a *App) PrepareAppMenu() func() {
 
 // InitBrand 供 main 调用:应用系统窗口图标与 Dock 图标。
 func (a *App) InitBrand() { a.initBrand() }
-
-// SaveLayMemToPrefs 在关闭窗口时保存面板开合。
-func (a *App) SaveLayMemToPrefs() { a.saveLayMemToPrefs() }

@@ -71,89 +71,81 @@ func (a *App) extmodTick() {
 	}
 	focused := a.win.IsFocused()
 	d := a.ide
-	if focused && !extHubFocus {
+	if focused && !d.extmodFocus {
 		d.extmodLast = time.Time{}
 	}
-	extHubFocus = focused
+	d.extmodFocus = focused
 	now := a.now()
 	interval := extmodPollSlow
 	if focused {
 		interval = extmodPollFast
 	}
-	if !d.extmodLast.IsZero() && now.Sub(d.extmodLast) < interval {
+	if d.extmodBusy || !d.extmodLast.IsZero() && now.Sub(d.extmodLast) < interval {
 		return
 	}
 	d.extmodLast = now
-	paths := a.extmodPaths()
+	type probe struct {
+		prev    diskSnap
+		tracked bool
+	}
+	paths := map[string]probe{}
+	for _, tab := range a.allFileTabs() {
+		if extmodParticipates(tab) {
+			prev, tracked := d.diskSnaps[tab.path]
+			paths[tab.path] = probe{prev: prev, tracked: tracked}
+		}
+	}
 	if len(paths) == 0 {
 		return
 	}
-	for p := range paths {
-		if _, ok := d.diskSnaps[p]; !ok {
-			if tb := a.ide.tabByPath(p); tb != nil {
-				a.recordDiskSnap(tb)
-			}
-		}
-	}
+	d.extmodBusy = true
+	fs := d.fs
 	a.bg("extmod-poll", func() func() {
+		defer diag.SpanSlow("ide", "检查打开文件的磁盘状态", 100*time.Millisecond)()
 		type hit struct {
 			path    string
 			snap    diskSnap
-			dirty   bool
 			deleted bool
 		}
 		var hits []hit
-		for p := range paths {
-			tb := a.ide.tabByPath(p)
-			if tb == nil || !extmodParticipates(tb) {
-				continue
-			}
-			abs := a.ide.fs.Abs(p)
-			st, err := os.Stat(abs)
+		for path, request := range paths {
+			st, err := os.Stat(fs.Abs(path))
 			if err != nil {
-				if errors.Is(err, os.ErrNotExist) {
-					if _, ok := d.diskSnaps[p]; ok && !extFlags(p).orphan {
-						hits = append(hits, hit{path: p, dirty: a.anyDirtyForPath(p), deleted: true})
-					}
+				if request.tracked && errors.Is(err, os.ErrNotExist) {
+					hits = append(hits, hit{path: path, deleted: true})
 				}
 				continue
 			}
-			cur := diskSnap{mod: st.ModTime(), size: st.Size()}
-			prev, ok := d.diskSnaps[p]
-			if !ok {
-				continue
+			snap := diskSnap{mod: st.ModTime(), size: st.Size()}
+			if !request.tracked || !snap.mod.Equal(request.prev.mod) || snap.size != request.prev.size {
+				hits = append(hits, hit{path: path, snap: snap})
 			}
-			if cur.mod.Equal(prev.mod) && cur.size == prev.size {
-				continue
-			}
-			if extAlerted(p, cur) {
-				continue
-			}
-			hits = append(hits, hit{path: p, snap: cur, dirty: a.anyDirtyForPath(p)})
 		}
 		return func() {
-			for _, h := range hits {
-				if tb := a.ide.tabByPath(h.path); tb != nil {
-					if h.deleted {
-						a.applyExtmodDeleted(tb, h.dirty)
-					} else {
-						a.applyExtmod(tb, h.snap, h.dirty)
+			if a.ide != d || d.fs != fs {
+				return
+			}
+			d.extmodBusy = false
+			for _, result := range hits {
+				tab := d.tabByPath(result.path)
+				snap, tracked := d.diskSnaps[result.path]
+				if !extmodParticipates(tab) || paths[result.path] != (probe{prev: snap, tracked: tracked}) {
+					continue
+				}
+				switch {
+				case result.deleted:
+					flags := d.extmodFlags[result.path]
+					if !flags.orphan && !flags.deleted {
+						a.applyExtmodDeleted(tab, a.anyDirtyForPath(result.path))
 					}
+				case !tracked:
+					a.setDiskSnap(result.path, result.snap)
+				case !d.extAlerted(result.path, result.snap):
+					a.applyExtmod(tab, result.snap, a.anyDirtyForPath(result.path))
 				}
 			}
 		}
 	})
-}
-
-// extmodPaths 返回当前应轮询的唯一文件路径(多拆分共享缓冲区只算一次)。
-func (a *App) extmodPaths() map[string]bool {
-	out := map[string]bool{}
-	for _, tb := range a.allFileTabs() {
-		if extmodParticipates(tb) {
-			out[tb.path] = true
-		}
-	}
-	return out
 }
 
 func (a *App) allFileTabs() []*ideTab {
@@ -183,7 +175,7 @@ func (a *App) anyDirtyForPath(p string) bool {
 }
 
 func (a *App) markExtmodAlerted(p string, s diskSnap) {
-	extMarkAlerted(p, s)
+	a.ide.extMarkAlerted(p, s)
 }
 
 func (a *App) setExtBanner(p string, on bool) {
@@ -193,17 +185,17 @@ func (a *App) setExtBanner(p string, on bool) {
 }
 
 func (a *App) setExtDeleted(p string, on bool) {
-	f := extFlags(p)
+	f := a.ide.extmodFlags[p]
 	f.deleted = on
 	if on {
 		f.orphan = false
-		extSetFlags(p, f)
+		a.ide.extSetFlags(p, f)
 		for _, tb := range a.tabsForPath(p) {
 			tb.extBanner = false
 		}
 		return
 	}
-	extSetFlags(p, f)
+	a.ide.extSetFlags(p, f)
 }
 
 func (a *App) applyExtmod(tb *ideTab, snap diskSnap, dirty bool) {
@@ -221,7 +213,7 @@ func (a *App) applyExtmod(tb *ideTab, snap diskSnap, dirty bool) {
 				t.eol, t.eolDisk = detectEOL(src), detectEOL(src)
 				t.buf.MarkSaved()
 				t.extBanner = false
-				extResetFlags(tb.path)
+				delete(a.ide.extmodFlags, tb.path)
 			}
 		}
 		a.setDiskSnap(tb.path, snap)
@@ -263,7 +255,7 @@ func (a *App) reloadTabFromDisk(tb *ideTab, user bool) {
 		t.eol, t.eolDisk = detectEOL(src), detectEOL(src)
 		t.buf.MarkSaved()
 		t.extBanner = false
-		extResetFlags(tb.path)
+		delete(a.ide.extmodFlags, tb.path)
 	}
 	a.recordDiskSnap(tb)
 	a.ide.invalidate()
@@ -281,9 +273,9 @@ func (a *App) keepMineExtmod(tb *ideTab) {
 	for _, t := range a.tabsForPath(tb.path) {
 		t.extBanner = false
 	}
-	f := extFlags(tb.path)
+	f := a.ide.extmodFlags[tb.path]
 	f.keep = true
-	extSetFlags(tb.path, f)
+	a.ide.extSetFlags(tb.path, f)
 	a.recordDiskSnap(tb)
 	extmodLog.Info("保留本地版本", "path", tb.path)
 }
@@ -295,10 +287,10 @@ func (a *App) keepOrphanExtmod(tb *ideTab) {
 	for _, t := range a.tabsForPath(tb.path) {
 		t.extBanner = false
 	}
-	f := extFlags(tb.path)
+	f := a.ide.extmodFlags[tb.path]
 	f.deleted, f.orphan = false, true
-	extSetFlags(tb.path, f)
-	extClearAlerted(tb.path)
+	a.ide.extSetFlags(tb.path, f)
+	delete(a.ide.extmodAlert, tb.path)
 	extmodLog.Info("删除后保留在编辑器", "path", tb.path)
 }
 
@@ -331,7 +323,7 @@ func (a *App) extmodBanner(c *ui.Context, tb *ideTab) {
 	}
 	t := a.tk
 	name := path.Base(tb.path)
-	ef := extFlags(tb.path)
+	ef := a.ide.extmodFlags[tb.path]
 	if ef.deleted && !ef.orphan {
 		ui.Row(c).Shrink(0).Gap(8).Padding(6, 12).Background(t.ErrSoft).BorderWidth(0, 0, 1, 0).BorderColor(t.Err).
 			AlignItems(ui.Center).FontSize(theme.FsCap).Children(func() {
@@ -375,13 +367,13 @@ func (a *App) extmodSaveIntercept() bool {
 		return false
 	}
 	name := path.Base(tb.path)
-	ef := extFlags(tb.path)
+	ef := a.ide.extmodFlags[tb.path]
 	if ef.orphan {
 		a.confirmDlg("保存 "+name+"?",
 			"文件已在磁盘上被删除;保存将按当前路径重新创建该文件。",
 			"保存", false, func() {
 				ef.orphan = false
-				extSetFlags(tb.path, ef)
+				a.ide.extSetFlags(tb.path, ef)
 				if err := a.ide.save(); err != nil {
 					a.toast = "保存失败:" + err.Error()
 				}
@@ -395,7 +387,7 @@ func (a *App) extmodSaveIntercept() bool {
 		"外部版本将被替换;可在源代码管理或访达历史里找回(若仓库有提交)。",
 		"覆盖保存", false, func() {
 			ef.keep = false
-			extSetFlags(tb.path, ef)
+			a.ide.extSetFlags(tb.path, ef)
 			if err := a.ide.save(); err != nil {
 				a.toast = "保存失败:" + err.Error()
 			}

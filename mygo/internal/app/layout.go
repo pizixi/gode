@@ -9,7 +9,7 @@ import (
 )
 
 // 栏宽 / 面板高度的拖拽调整(对标 VS Code 的 Sash:悬停出现强调色细线、拖动实时生效、双击恢复默认、
-// 松手后写偏好,下次启动沿用;所有尺寸都夹在合理范围内,窗口变小时自动让位)。
+// 首选尺寸随项目会话保存,窗口变小时只限制显示尺寸)。
 //
 //	side   导航栏宽度            180 – 420   默认 228(方案 C 212)
 //	panel  底部面板高度           96 – 工作区高度 − 120   默认 172(问题 / 引用 236)
@@ -45,15 +45,52 @@ type layoutSizes struct {
 	sig                     layoutSig
 }
 
-func (a *App) loadLayout() {
-	get := func(k string) float32 { return float32(a.prefs.Int("layout."+k, 0)) }
-	a.ly.side, a.ly.panel, a.ly.rightPanel = get(lySide), get(lyPanel), get(lyRightPanel)
-	w := float32(a.prefs.Int(pTermListW, int(termListDefW)))
-	a.ly.termList = clampF(w, termListMinW, termListMaxW)
-	a.ly.sideOutline = clampF(get(lySideOutline), sideSecMin, sideSecMax)
-	a.ly.sideTimeline = clampF(get(lySideTimeline), sideSecMin, sideSecMax)
-	if v := get(lyScmGraph); v > 0 {
-		a.ly.scmGraph = clampF(v, sideSecMin, 2000)
+type projectLayout struct {
+	Nav          string        `json:"nav,omitempty"`
+	BottomTab    string        `json:"bottomTab,omitempty"`
+	RightView    rightViewKind `json:"rightView,omitempty"`
+	SideHidden   bool          `json:"sideHidden,omitempty"`
+	BottomOpen   bool          `json:"bottomOpen,omitempty"`
+	RightOpen    bool          `json:"rightOpen,omitempty"`
+	PanelMax     bool          `json:"panelMax,omitempty"`
+	Side         float32       `json:"side,omitempty"`
+	Panel        float32       `json:"panel,omitempty"`
+	RightPanel   float32       `json:"rightPanel,omitempty"`
+	TermList     float32       `json:"termList,omitempty"`
+	SideOutline  float32       `json:"sideOutline,omitempty"`
+	SideTimeline float32       `json:"sideTimeline,omitempty"`
+	ScmGraph     float32       `json:"scmGraph,omitempty"`
+}
+
+func (a *App) captureProjectLayout() projectLayout {
+	return projectLayout{
+		Nav: a.nav, BottomTab: a.ide.bottomTab, RightView: a.ide.rightView,
+		SideHidden: !a.sideOpen && !a.fit.side, BottomOpen: a.ide.bottomOpen, RightOpen: a.ide.rightOpen,
+		PanelMax: a.ly.panelMax, Side: a.ly.side, Panel: a.ly.panel, RightPanel: a.ly.rightPanel,
+		TermList: a.ly.termList, SideOutline: a.ly.sideOutline, SideTimeline: a.ly.sideTimeline, ScmGraph: a.ly.scmGraph,
+	}
+}
+
+func (a *App) applyProjectLayout(layout projectLayout) {
+	a.nav = "files"
+	if layout.Nav == "search" || layout.Nav == "scm" {
+		a.nav = layout.Nav
+	}
+	a.ide.bottomTab = "term"
+	if layout.BottomTab == "problems" || layout.BottomTab == "output" {
+		a.ide.bottomTab = layout.BottomTab
+	}
+	a.ide.rightView = ""
+	if layout.RightView == rightViewTerminal {
+		a.ide.rightView = rightViewTerminal
+	}
+	a.sideOpen, a.ide.bottomOpen, a.ide.rightOpen = !layout.SideHidden, layout.BottomOpen, layout.RightOpen
+	a.fit = autoFit{}
+	a.ly = layoutSizes{
+		side: layout.Side, panel: layout.Panel, rightPanel: layout.RightPanel,
+		termList:    clampF(orDef(layout.TermList, termListDefW), termListMinW, termListMaxW),
+		sideOutline: layout.SideOutline, sideTimeline: layout.SideTimeline, scmGraph: layout.ScmGraph,
+		panelMax: layout.PanelMax,
 	}
 }
 
@@ -98,7 +135,6 @@ func (a *App) instantLayout() bool {
 func (a *App) trackLayout() {
 	if a.ly.resizing == lyRightPanel && !a.rightPanelShown() {
 		a.ly.resizing = ""
-		a.saveLayout(lyRightPanel)
 	}
 	if a.winW != a.ly.lastW {
 		if a.ly.lastW != 0 {
@@ -153,13 +189,11 @@ func (a *App) resizeHandle(c *ui.Context, key, edge string, cur, def, lo, hi flo
 			set(clampF(cur+d, lo, hi))
 		}
 		a.ly.resizing, a.ly.lastDrag = key, kit.Now()
-	} else if a.ly.resizing == key { // 松手:写偏好
+	} else if a.ly.resizing == key {
 		a.ly.resizing = ""
-		a.saveLayout(key)
 	}
 	if h.DoubleClicked() {
 		set(def)
-		a.prefs.Reset("layout." + key)
 	}
 	lit := dragging || h.Hovered()
 	h.Children(func() {
@@ -189,31 +223,3 @@ func (a *App) handleCornerInset(key string) float32 {
 }
 
 var uiFade = ui.Animation{Duration: kit.DurFast, Ease: kit.EaseOut}
-
-func (a *App) saveLayout(key string) {
-	if a.secondary {
-		return
-	}
-	var v float32
-	switch key {
-	case lySide:
-		v = a.ly.side
-	case lyPanel:
-		v = a.ly.panel
-	case lyRightPanel:
-		v = a.ly.rightPanel
-	case lyTermList:
-		v = a.ly.termList
-		a.prefs.Set(pTermListW, int(v))
-		return
-	case lySideOutline:
-		v = a.ly.sideOutline
-	case lySideTimeline:
-		v = a.ly.sideTimeline
-	case lyScmGraph:
-		v = a.ly.scmGraph
-	}
-	if v > 0 {
-		a.prefs.Set("layout."+key, int(v))
-	}
-}

@@ -123,9 +123,10 @@ func (a *App) applyImportedWorkspace(path string, w projects.Workspace, err erro
 	// 同一组文件夹(同顺序)已经有工作区:不重复建
 	for _, ex := range a.registry().Workspaces() {
 		if sameFolders(ex.Folders, keep) {
-			a.screen = ScreenWork
-			a.ActivateWorkspace(ex.ID)
-			a.toast = "已有这个工作区,已切换到「" + ex.Name + "」"
+			a.selectWorkspace(ex.ID, func() {
+				a.showProjectWorkbench()
+				a.toast = "已有这个工作区,已切换到「" + ex.Name + "」"
+			})
 			return
 		}
 	}
@@ -135,13 +136,14 @@ func (a *App) applyImportedWorkspace(path string, w projects.Workspace, err erro
 		extLog.Warn("保存导入的工作区失败", "err", err)
 		return
 	}
-	a.screen = ScreenWork
-	a.ActivateWorkspace(saved.ID)
 	msg := "已导入工作区「" + saved.Name + "」"
 	if skipped > 0 {
 		msg += "(跳过 " + itoa(skipped) + " 个不存在的文件夹)"
 	}
-	a.toast = msg
+	a.selectWorkspace(saved.ID, func() {
+		a.showProjectWorkbench()
+		a.toast = msg
+	})
 	extLog.Info("导入工作区", "id", saved.ID, "name", saved.Name, "folders", len(saved.Folders), "skipped", skipped)
 }
 

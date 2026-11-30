@@ -35,7 +35,7 @@
 
 | 功能 | 说明 |
 | --- | --- |
-| **工作区** | 直接打开文件或目录，或将多个根目录保存为 `.mcworkspace` 工作区。 |
+| **工作区** | 直接打开文件或目录，或将多个根目录保存为 `.mcworkspace` 工作区。各项目独立恢复标签、分栏和面板布局。 |
 | **代码编辑** | 支持语法高亮、折叠、分栏、项目搜索替换和 Markdown 预览；连接语言服务器后可使用补全、跳转定义和诊断。 |
 | **Git** | 在工作台查看提交图谱与差异，暂存、提交和处理合并冲突。 |
 | **集成终端** | 底部和右侧可各自打开多个终端。两处支持跨页拖选与右键复制；TUI 开启鼠标上报时，按住 `Shift` 或 `Alt` 仍可选中文本。 |
@@ -105,6 +105,7 @@ Windows 开发和打包脚本从 NuGet 自动获取已上架的最新[微软 Con
 - `GODE_SCREEN=settings` 配合 `GODE_TAB=appearance` 直达外观设置。`GODE_ED` 或 `cmd/shot -ed` 可定位到编辑器状态，例如 `closeall`、`refs:demo`、`scope:hover`、`lightbox`。
 - `rightpanel:live` 打开真实项目的右侧终端；演示模式可用 `rightpanel:panel`、`rightpanel:grid`、`rightpanel:find`、`rightpanel:empty`、`rightpanel:no-project`、`rightpanel:loading`、`rightpanel:error` 或 `rightpanel:confirm`。
 - `rightpanel:reflow`、`termstate:reflow` 使用同一个终端内核演示长历史、中英文混排和宽度重排，不启动 Shell。
+- `projectsession:restored` 预览独立项目布局；`projectsession:confirm`、`projectsession:loading`、`projectsession:missing` 和 `projectsession:save-error` 预览切换与恢复状态。
 - `winmenu:文件` 预览 Windows 顶栏菜单；`pop:layout`、`pop:notice`、`pop:notice-empty` 预览布局和通知浮层。
 - `wallpaper:sample`、`wallpaper:work`、`wallpaper:empty`、`wallpaper:loading`、`wallpaper:error`、`wallpaper:file-limit`、`wallpaper:pixel-limit`、`wallpaper:reduced`、`wallpaper:save-loading`、`wallpaper:save-error` 直达外观状态。`cmd/shot` 是无窗口截图工具，不能验证系统级窗口合成效果。
 
@@ -115,6 +116,8 @@ Windows 开发和打包脚本从 NuGet 自动获取已上架的最新[微软 Con
 默认数据目录为 macOS、Linux 的 `~/.gode` 或 Windows 的 `%USERPROFILE%\.gode`，也可通过 `GODE_HOME` 覆盖。运行日志位于数据目录下的 `logs/gode.log`，崩溃记录位于 `crashes/`。
 
 工作区文件使用 `.mcworkspace`，设置备份使用 `.mcsettings`。
+
+「设置 → 通用 → 恢复上次的项目与布局」默认开启。编辑器标签、文件树和面板布局按目录或工作区记录在本机 `project-sessions.json`；不写入项目文件。终端只记住标签和名称，重新打开时启动新的 Shell，不恢复旧命令或输出。
 
 - [开发与验证流程](AGENTS.md)
 - [实现与性能笔记](docs/dev-notes.md)

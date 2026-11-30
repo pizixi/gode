@@ -1,9 +1,14 @@
 package app
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/egoist/mygo/ui/editor"
+	"gode/internal/prefs"
+	"gode/internal/projects"
 )
 
 func TestRestoreEnabled(t *testing.T) {
@@ -23,14 +28,14 @@ func TestRestoreEnabled(t *testing.T) {
 }
 
 func TestWindowStateRoundTrip(t *testing.T) {
-	t.Setenv("GODE_HOME", t.TempDir())
+	opts := Options{SessionHome: t.TempDir()}
 	project := t.TempDir()
 	for _, name := range []string{"README.md", "guide.md"} {
 		if err := os.WriteFile(filepath.Join(project, name), []byte("# 示例\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	src := New(Options{})
+	src := New(opts)
 	src.SetProject(project)
 	project = src.proj
 	src.ide.openFile("README.md", true)
@@ -41,7 +46,7 @@ func TestWindowStateRoundTrip(t *testing.T) {
 	src.ide.open = map[string]bool{"docs": true, "mygo": false}
 	src.nav, src.ide.bottomTab = "scm", "output"
 	src.SaveRuntimeState()
-	dst := New(Options{})
+	dst := New(opts)
 	if !dst.ApplySavedRuntime() {
 		t.Fatal("未恢复窗口状态")
 	}
@@ -53,5 +58,154 @@ func TestWindowStateRoundTrip(t *testing.T) {
 	}
 	if dst.ide.tabByPath("README.md").mdMode != mdSource || !dst.ide.open["docs"] || dst.ide.open["mygo"] {
 		t.Fatal("Markdown 视图或文件树展开状态未恢复")
+	}
+}
+
+func sessionProject(t *testing.T, content string) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "shared.txt"), []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func TestSeparateFolderSessions(t *testing.T) {
+	opts := Options{SessionHome: t.TempDir()}
+	first, second := sessionProject(t, "甲\nfirst\n"), sessionProject(t, "乙\nsecond\n")
+	a := New(opts)
+	a.SetProject(first)
+	a.ide.openFile("shared.txt", true)
+	a.splitEditor(2)
+	a.ide.curOn(0).pinned = true
+	a.ide.curOn(0).st.GoTo(editor.Pos{Line: 1, Col: 1})
+	a.ide.curOn(1).st.GoTo(editor.Pos{Line: 1, Col: 2})
+	a.sideOpen, a.ide.bottomOpen, a.ide.rightOpen = false, true, true
+	a.nav, a.ide.bottomTab, a.ide.rightView = "scm", "output", rightViewTerminal
+	a.ly.side, a.ly.panel, a.ly.rightPanel = 201, 245, 555
+	a.ide.tps = []*termPanel{{label: "输出"}}
+	a.addRightTerminal(&termPanel{label: "构建"})
+	a.addRightTerminal(&termPanel{label: "日志"})
+	a.ide.open["docs"] = true
+	a.OpenRecentProject(second)
+	if len(a.ide.tabs)+len(a.ide.tabs2) != 0 || a.ide.splitDir != 0 || a.ide.open["docs"] || !a.sideOpen || a.ide.bottomOpen || a.ide.rightOpen || a.ly.rightPanel != 0 {
+		t.Fatal("新项目不应沿用原项目的标签、文件树和面板布局")
+	}
+	a.ide.openFile("shared.txt", true)
+	a.nav, a.ly.side = "search", 302
+	a.OpenRecentProject(filepath.Join(first, "."))
+	primary, secondary := a.ide.curOn(0), a.ide.curOn(1)
+	if a.nav != "scm" || a.sideOpen || !a.ide.bottomOpen || a.ide.bottomTab != "output" || a.ly.side != 201 || a.ly.panel != 245 || !a.ide.open["docs"] {
+		t.Fatal("没有恢复甲项目的左栏、底部面板或文件树")
+	}
+	if !a.ide.rightOpen || a.ly.rightPanel != 555 || len(a.ide.rightTerms) != 2 || a.ide.rightTerm.label != "日志" || a.ide.rightTerm.t != nil {
+		t.Fatal("没有恢复右侧标签，或误带入旧进程")
+	}
+	if a.ide.splitDir != 2 || a.ide.paneSel != 1 || primary == nil || secondary == nil || primary.buf != secondary.buf || primary.st == secondary.st || !primary.pinned || secondary.pinned {
+		t.Fatal("没有恢复两组的独立标签状态及共享缓冲区")
+	}
+	if primary.buf == nil || primary.buf.String() != "甲\nfirst\n" || primary.reveal == nil || secondary.reveal == nil || primary.reveal[1] != 1 || secondary.reveal[1] != 2 {
+		t.Fatal("文件内容或两组的光标位置错误")
+	}
+	a.OpenRecentProject(second)
+	a.SaveRuntimeState()
+	restarted := New(opts)
+	if !restarted.ApplySavedRuntime() || restarted.proj != second || restarted.nav != "search" || restarted.ly.side != 302 {
+		t.Fatal("重启应打开乙项目自己的文件与布局")
+	}
+	if tab := restarted.ide.cur(); tab == nil || tab.buf == nil || tab.buf.String() != "乙\nsecond\n" {
+		t.Fatal("重启后恢复了错误的文件内容")
+	}
+	restarted.SetProject(first)
+	if restarted.nav != "scm" || restarted.ly.rightPanel != 555 || len(restarted.ide.tabs2) != 1 {
+		t.Fatal("另一个项目的记录应在重启后仍然可用")
+	}
+}
+
+func TestWorkspaceSessionsDoNotSharePrimaryFolder(t *testing.T) {
+	opts := Options{SessionHome: t.TempDir()}
+	api, docs := sessionProject(t, "项目\n"), t.TempDir()
+	registry := projects.NewMem()
+	for _, id := range []string{"ws-one", "ws-two"} {
+		if _, err := registry.SaveWorkspace(projects.Workspace{ID: id, Name: id, Folders: []projects.Folder{{Path: api}, {Path: docs}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a := New(opts)
+	a.SetRegistry(registry)
+	a.SetProject(api)
+	a.ly.side = 219
+	a.ide.openFile("shared.txt", true)
+	a.ActivateWorkspace("ws-one")
+	a.nav, a.ly.side, a.ide.bottomOpen = "scm", 283, true
+	a.ActivateWorkspace("ws-two")
+	if a.ly.side != 0 || a.ide.bottomOpen {
+		t.Fatal("工作区使用同一个首目录也不应共享布局")
+	}
+	a.ActivateWorkspace("ws-one")
+	if a.ly.side != 283 || !a.ide.bottomOpen || a.nav != "scm" {
+		t.Fatal("切回工作区没有恢复原布局")
+	}
+	a.SaveRuntimeState()
+	restarted := New(opts)
+	restarted.SetRegistry(registry)
+	if !restarted.ApplySavedRuntime() || restarted.activeWsID() != "ws-one" || restarted.ly.side != 283 {
+		t.Fatal("重启没有恢复工作区会话")
+	}
+	a.leaveWorkspace()
+	if a.activeWsID() != "" || a.proj != api || a.ly.side != 219 || a.ide.tabByPath("shared.txt") == nil {
+		t.Fatal("离开工作区后没有恢复原单目录项目")
+	}
+}
+
+func TestLegacySessionOnlyAppliesToItsFolder(t *testing.T) {
+	first, second := sessionProject(t, "旧工作台"), t.TempDir()
+	store := prefs.Memory()
+	store.Set("layout.memIDE", 2)
+	store.Set("layout.rightPanel", 570)
+	opts := Options{SessionHome: t.TempDir(), Prefs: store}
+	legacy, err := json.Marshal(map[string]any{
+		"project": first, "nav": "search", "editorTabs": []string{"shared.txt"}, "bottomTab": "output",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(opts.SessionHome, legacyStateFile), legacy, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a := New(opts)
+	a.SetProject(second)
+	if a.ide.bottomOpen || a.ly.rightPanel != 0 || !a.sideOpen || a.nav != "files" {
+		t.Fatal("无关项目不应使用旧布局")
+	}
+	a.SetProject(first)
+	if !a.ide.bottomOpen || a.ly.rightPanel != 570 || a.sideOpen || a.nav != "search" || a.ide.cur().path != "shared.txt" {
+		t.Fatal("旧项目及布局没有迁移")
+	}
+	store.Set(pRestore, false)
+	withoutRestore := New(opts)
+	if withoutRestore.ApplySavedRuntime() {
+		t.Fatal("关闭恢复后不应自动打开项目")
+	}
+	withoutRestore.SetProject(first)
+	if withoutRestore.ide.cur() != nil || withoutRestore.ide.bottomOpen {
+		t.Fatal("关闭恢复后手动打开项目也不应套用旧记录")
+	}
+}
+
+func TestProjectSwitchAsksBeforeDiscardingSplitEdits(t *testing.T) {
+	first, second := sessionProject(t, "原文件"), t.TempDir()
+	a := New(Options{})
+	a.SetProject(first)
+	a.splitEditor(1)
+	a.openSide("shared.txt", false)
+	a.ide.curOn(1).buf.Edit(editor.Edit{Text: "未保存"})
+	a.SetProject(second)
+	if a.proj != first || a.pd.kind != "confirm" || a.pd.ok == nil {
+		t.Fatal("切换前必须确认，且不能提前替换工作区")
+	}
+	a.cancelProjDlg()
+	if a.proj != first || !a.ide.curOn(1).dirty() {
+		t.Fatal("取消切换应保留分栏和修改")
 	}
 }

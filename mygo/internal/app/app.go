@@ -140,8 +140,7 @@ type App struct {
 	motionCatOpen              bool
 	motionReplayKey            string
 	motionReplayAt             time.Time
-	autoRtAt                   time.Time
-	autoRtSig                  string
+	sessions                   projectSessions
 
 	copyText, toast string
 	delUndo         kit.UndoSlot
@@ -168,6 +167,7 @@ type Options struct {
 	Prefs                   *prefs.Store
 	DevBadge                string
 	Secondary, Demo         bool
+	SessionHome             string
 }
 
 func New(o Options) *App {
@@ -187,9 +187,9 @@ func New(o Options) *App {
 	if !o.Demo {
 		a.ide.useFS(workspace.NewWithExternal(workspace.NewMem("", nil)), nil, nil)
 		a.ide.termLines = nil
+		a.applyProjectLayout(projectLayout{})
 	}
-	a.loadLayMemFromPrefs()
-	a.loadLayout()
+	a.loadProjectSessions(o.SessionHome)
 	a.applyPrefs()
 	a.ide.onSaved = a.lspSaved
 	a.ide.beforeSave = a.beforeSave
@@ -297,6 +297,7 @@ func (a *App) now() time.Time {
 func (a *App) SeedDemoExtras() {
 	a.runDemo, a.demoExtra = true, true
 	a.ide.useFS(workspace.NewWithExternal(demo.Sandbox()), demo.GitStatus(), demo.HeadOf)
+	a.ide.open["src"], a.ide.open["tests"] = true, true
 	a.ide.termLines = demoTermLinesFrom(demo.TermDemoLines())
 	a.ide.seedDemo()
 	a.SetRepo(demo.Repo())

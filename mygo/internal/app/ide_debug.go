@@ -53,6 +53,9 @@ func (a *App) EditorDemo(spec string) {
 		case "rightpanel":
 			a.demoRightPanel(arg)
 			continue
+		case "projectsession":
+			a.demoProjectSession(arg)
+			continue
 		case "windowclose":
 			if a.runDemo && arg == "confirm" {
 				a.confirmCloseWindow(func() {})

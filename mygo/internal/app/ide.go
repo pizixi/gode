@@ -40,6 +40,8 @@ type ideTab struct {
 	virt    string        // 虚拟标签种类，空值表示文件或对比
 	ref     string        // 虚拟标签关联的路径或标识
 
+	restoring bool
+
 	lay     int8      // 差异视图:0 跟随偏好 scm.diff,1 左右,2 统一(用户在标签上点过的选择,窄档只是临时强制统一、不改它)
 	dk      string    // 差异来源:head / work / staged / timeline(空 = 其它提交差异)
 	revHash string    // 时间线预览对比对应的提交(完整哈希)
@@ -195,7 +197,6 @@ type ide struct {
 	beforeSave func(*ideTab)     // 保存前(设置:保存时格式化 / 去行尾空白)
 	onDiskSnap func(*ideTab)     // 打开 / 保存后记录磁盘快照(外部修改检测)
 	onReveal   func()            // 打开 / 激活标签时显示工作台
-	noReveal   bool              // 恢复标签时不切换当前页面
 	closed     []string          // 最近关闭的文件标签(⇧⌘T 重新打开,最多 20 个)
 	panelTop   float32           // 底部面板上缘(上一帧)
 	bottomTab  string            // term / problems / output
@@ -210,6 +211,8 @@ type ide struct {
 	termTabIx  int             // 标签条已滚入可见的终端下标
 	termTabW   map[int]float32 // 各终端标签上一帧宽度
 	panelW     float32         // 底部面板内容区宽度(上一帧)
+
+	restoreCancel func()
 
 	sections    map[string]bool // 资源管理器区块折叠(大纲 / 时间线)
 	rootShut    bool            // 「文件夹」区块(文件树本体)是否已折叠
@@ -262,7 +265,9 @@ type ide struct {
 	diskSnaps   map[string]diskSnap // 已打开文件的磁盘快照(外部修改检测)
 	extmodLast  time.Time
 	extmodFocus bool
+	extmodBusy  bool
 	extmodAlert map[string]diskSnap // 已提示过的外部修改(同一快照不再弹)
+	extmodFlags map[string]extPathFlags
 }
 
 // termLine 是终端面板里的一行(带色段)。
@@ -277,12 +282,11 @@ type termSeg struct {
 // newIDE 建立 IDE 状态;demo 时用沙盒项目。
 func newIDE() *ide {
 	d := &ide{
-		open:       map[string]bool{"src": true, "tests": true},
 		bottomOpen: true,
 		bottomTab:  "term",
-		sections:   map[string]bool{},
 	}
 	d.useFS(workspace.NewWithExternal(demo.Sandbox()), demo.GitStatus(), demo.HeadOf)
+	d.open["src"], d.open["tests"] = true, true
 	d.termLines = demoTermLinesFrom(demo.TermDemoLines())
 	return d
 }
@@ -295,8 +299,23 @@ func (d *ide) dropLists() {
 }
 
 func (d *ide) useFS(fs workspace.FS, git map[string]string, head func(string) (string, bool)) {
+	if d.restoreCancel != nil {
+		d.restoreCancel()
+		d.restoreCancel = nil
+	}
 	d.fs, d.git, d.headOf = fs, git, head
-	d.tabs, d.active, d.sel = nil, "", ""
+	d.dirGit = nil
+	d.tabs, d.tabs2, d.active, d.active2, d.sel = nil, nil, "", "", ""
+	d.splitDir, d.splitFrac, d.paneSel = 0, 0, 0
+	d.closed, d.fileFolds, d.lastActive = nil, nil, ""
+	d.open, d.sections, d.rootShut = map[string]bool{}, map[string]bool{}, false
+	d.fltOpen, d.flt, d.fltKey, d.fltVis, d.fltN = false, "", "", nil, 0
+	d.revealed, d.revealTo = "", ""
+	d.treeSt, d.treeList, d.tabSt = ui.ScrollState{}, ui.ListState{}, ui.ScrollState{}
+	d.tabSeen, d.tabW, d.midDown = "", nil, ""
+	d.tlMore, d.diskSnaps, d.extmodLast = nil, nil, time.Time{}
+	d.extmodBusy, d.extmodFocus, d.extmodAlert, d.extmodFlags = false, false, nil, nil
+	d.cz, d.gotoLn, d.linkMemo, d.linkProbe = zoneTrack{}, gotoLineUI{}, linkMemo{}, ""
 	d.dropLists()
 	d.listLast, d.listPend = nil, nil // 换了文件系统:上一个项目的目录列表不能当占位显示
 	d.nav, d.ni, d.refs, d.ov = nil, 0, nil, ideOv{}
@@ -423,8 +442,10 @@ func (d *ide) loadText(t *ideTab) {
 		t.eolDisk = t.eol
 		ro := workspace.IsExternalPath(p) && t.diskRO
 		t.st = &editor.State{Buffer: t.buf, ReadOnly: ro, WrapGuides: nil}
-		if head, ok := d.headOf(p); ok && !ro {
-			t.st.DiffBase = editor.NewBuffer(head) // 行号栏的改动色条
+		if d.headOf != nil && !ro {
+			if head, ok := d.headOf(p); ok {
+				t.st.DiffBase = editor.NewBuffer(head) // 行号栏的改动色条
+			}
 		}
 		d.restoreFolds(t)
 	}
@@ -522,7 +543,7 @@ func (d *ide) addTab(t *ideTab) {
 
 // reveal 通知应用「有标签要显示」:工作区收着就展开,免得在不可见的地方悄悄开了标签。
 func (d *ide) reveal() {
-	if d.onReveal != nil && !d.noReveal {
+	if d.onReveal != nil {
 		d.onReveal()
 	}
 }

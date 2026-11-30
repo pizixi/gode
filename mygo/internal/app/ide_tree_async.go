@@ -26,6 +26,9 @@ func (a *App) listDirAsync(dir string) {
 			diag.L("ide").Warn("列目录很慢", "dir", dir, "耗时", took) // 磁盘慢 / 权限提示:此前这里会冻住界面线程
 		}
 		return func() {
+			if d.fs != fs {
+				return
+			}
 			delete(d.listPend, dir)
 			if err != nil {
 				diag.L("ide").Warn("列目录失败", "dir", dir, "err", err)
