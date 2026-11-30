@@ -53,7 +53,7 @@ func (a *App) loadDiff(tab *ideTab, force, refresh bool) {
 			}
 		}
 		if !large && ctx.Err() == nil {
-			old, work, label, err = src.read()
+			old, work, label, err = src.read(ctx)
 			if err == nil {
 				size := int64(max(len(old), len(work)))
 				large = !force && vcs.ExceedsDiffLimit(size, limit)

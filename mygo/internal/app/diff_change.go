@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"os"
 	"strings"
@@ -27,24 +28,36 @@ func (a *App) sourceForDiff(kind, path string) diffSource {
 	return diffSource{fs: a.ide.fs, repo: repo, kind: kind, path: path, rel: rel, demo: a.runDemo}
 }
 
-func (s diffSource) read() (old, work, label string, err error) {
-	head := func() string {
-		if s.repo != nil {
-			text, _ := s.repo.Show("HEAD", s.rel)
-			return text
-		}
-		return ""
-	}
-	index := func() string {
-		if s.repo != nil {
-			if text, ok := s.repo.Index(s.rel); ok {
-				return text
+func (s diffSource) read(ctx context.Context) (old, work, label string, err error) {
+	blob := func(rev string) (string, error) {
+		if cli, ok := s.repo.(*vcs.CLI); ok {
+			text, err := cli.ReadBlob(ctx, rev, s.rel, workspace.MaxRead)
+			if errors.Is(err, vcs.ErrBlobTooLarge) {
+				return "", workspace.ErrTooLarge
 			}
+			return text, err
 		}
-		return head()
+		if s.repo == nil {
+			return "", nil
+		}
+		if rev == "" {
+			if text, ok := s.repo.Index(s.rel); ok {
+				return text, nil
+			}
+			rev = "HEAD"
+		}
+		text, _ := s.repo.Show(rev, s.rel)
+		return text, nil
 	}
 	if s.kind == dkStaged {
-		old, work, label = head(), index(), "HEAD ↔ 暂存区"
+		label = "HEAD ↔ 暂存区"
+		old, err = blob("HEAD")
+		if err == nil {
+			work, err = blob("")
+		}
+		if err != nil {
+			return
+		}
 		if s.demo && old == work {
 			work, _ = s.fs.Read(s.path)
 		}
@@ -58,9 +71,11 @@ func (s diffSource) read() (old, work, label string, err error) {
 		return
 	}
 	if s.kind == dkWork {
-		return index(), work, "暂存区 ↔ 工作区", nil
+		old, err = blob("")
+		return old, work, "暂存区 ↔ 工作区", err
 	}
-	return head(), work, "HEAD ↔ 工作区", nil
+	old, err = blob("HEAD")
+	return old, work, "HEAD ↔ 工作区", err
 }
 
 func (a *App) changeDiffHunk(tab *ideTab, index int, verb string, staged bool) {
@@ -93,7 +108,7 @@ func (a *App) changeDiff(tab *ideTab, verb, target string, staged bool, hunks []
 	tab.diffBusy, tab.diffIssue, a.sc.busy = true, "", what
 	a.bg("写入选中的差异", func() func() {
 		defer diag.SpanSlow("scm", what, 400*time.Millisecond, "path", src.path)()
-		old, work, _, err := src.read()
+		old, work, _, err := src.read(context.Background())
 		stale := err == nil && (old != beforeOld || work != beforeNew)
 		var written string
 		if err == nil && !stale {
@@ -192,7 +207,7 @@ func (a *App) reloadDiffSource(tab *ideTab) {
 	tab.diffBusy = true
 	a.bg("刷新差异", func() func() {
 		defer diag.SpanSlow("scm", "刷新差异", 250*time.Millisecond)()
-		old, work, _, err := src.read()
+		old, work, _, err := src.read(context.Background())
 		return func() {
 			tab.diffBusy = false
 			if a.ide.fs == src.fs {

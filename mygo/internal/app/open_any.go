@@ -153,7 +153,7 @@ func (a *App) paletteAbsFile(q string) *scored {
 	if lined && pathQ != "" {
 		q = pathQ
 	}
-	if !strings.HasPrefix(q, "/") && !strings.HasPrefix(q, "~") {
+	if !workspace.IsExternalPath(q) && !strings.HasPrefix(q, "~") {
 		return nil
 	}
 	abs, ok := a.resolveUserPath(q)

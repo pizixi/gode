@@ -3,6 +3,7 @@ package vcs
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -46,17 +47,44 @@ func (r *CLI) gitQuiet(timeout time.Duration, args ...string) (string, error) {
 }
 
 func (r *CLI) gitRun(quiet bool, timeout time.Duration, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	return r.gitRunBounded(context.Background(), quiet, timeout, 0, args...)
+}
+
+var ErrBlobTooLarge = errors.New("Git 文件超过读取上限")
+
+type gitOutput struct {
+	data     bytes.Buffer
+	limit    int
+	tooLarge bool
+}
+
+func (o *gitOutput) Write(p []byte) (int, error) {
+	if o.limit > 0 && len(p) > o.limit-o.data.Len() {
+		o.tooLarge = true
+		return 0, ErrBlobTooLarge
+	}
+	return o.data.Write(p)
+}
+
+func (r *CLI) gitRunBounded(parent context.Context, quiet bool, timeout time.Duration, limit int, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", append([]string{"--no-optional-locks"}, args...)...)
 	hostproc.HideConsole(cmd)
 	cmd.Dir = r.Dir
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
-	var out, errb bytes.Buffer
+	out := gitOutput{limit: limit}
+	var errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	end := diag.SpanSlow("vcs", "git "+args[0], 300*time.Millisecond)
 	err := cmd.Run()
 	end()
+	if out.tooLarge {
+		return "", ErrBlobTooLarge
+	}
+	if err != nil && ctx.Err() != nil {
+		return "", ctx.Err()
+	}
 	if err != nil {
 		msg := strings.TrimSpace(errb.String())
 		if msg == "" {
@@ -67,7 +95,21 @@ func (r *CLI) gitRun(quiet bool, timeout time.Duration, args ...string) (string,
 		}
 		return "", fmt.Errorf("%s", msg)
 	}
-	return out.String(), nil
+	return out.data.String(), nil
+}
+
+// ReadBlob 读指定树或暂存区中的文件，超限或取消时终止读取。
+func (r *CLI) ReadBlob(ctx context.Context, rev, path string, limit int) (string, error) {
+	out, err := r.gitRunBounded(ctx, true, 5*time.Second, limit, "show", rev+":"+path)
+	if err == nil {
+		return out, nil
+	}
+	msg := err.Error()
+	if strings.Contains(msg, "does not exist in") || strings.Contains(msg, "exists on disk, but not in") ||
+		strings.Contains(msg, "neither on disk nor in the index") || rev == "HEAD" && strings.Contains(msg, "invalid object name 'HEAD'") {
+		return "", nil
+	}
+	return "", err
 }
 
 func (r *CLI) Current() string {

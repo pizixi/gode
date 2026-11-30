@@ -41,10 +41,7 @@ func Unwrap(fs FS) FS {
 
 // IsExternalPath 是否应按磁盘绝对路径打开(演示虚拟路径 /demo/... 不算)。
 func IsExternalPath(p string) bool {
-	if !strings.HasPrefix(p, "/") {
-		return false
-	}
-	return !strings.HasPrefix(p, "/demo/")
+	return !strings.HasPrefix(p, "/demo/") && (strings.HasPrefix(p, "/") || filepath.IsAbs(p))
 }
 
 func (w *WithExternal) Name() string { return w.base.Name() }
@@ -74,21 +71,11 @@ func (w *WithExternal) Abs(p string) string {
 
 func readAbsFile(p string) (string, error) {
 	abs := filepath.Clean(p)
-	st, err := os.Stat(abs)
+	b, err := readLimitedFile(abs, MaxRead)
 	if err != nil {
 		return "", friendlyIOErr("读取", abs, err)
 	}
-	if st.IsDir() {
-		return "", errors.New("这是文件夹,不能用编辑器打开")
-	}
-	if st.Size() > MaxRead {
-		return "", ErrTooLarge
-	}
-	b, err := os.ReadFile(abs)
-	if err != nil {
-		return "", friendlyIOErr("读取", abs, err)
-	}
-	return string(b), nil
+	return b, nil
 }
 
 func writeAbsFile(p, content string) error {

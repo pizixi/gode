@@ -180,15 +180,26 @@ func loadLargePage(ctx context.Context, fs workspace.FS, path string, req largeR
 	if !utf8.Valid(b) || bytes.IndexByte(b, 0) >= 0 {
 		return largePage{}, errors.New("这一页不是有效的 UTF-8 文本")
 	}
+	if len(b) > 1 && b[len(b)-1] == '\r' && at.off+int64(len(b)) < size {
+		var nextByte [1]byte
+		if n, _ := src.ReadAt(nextByte[:], at.off+int64(len(b))); n == 1 && nextByte[0] == '\n' {
+			b = b[:len(b)-1]
+		}
+	}
 	next := largePos{off: at.off + int64(len(b)), line: at.line + lines}
 	last := next.line
 	if len(b) > 0 && b[len(b)-1] == '\n' {
 		last--
 	}
-	text := strings.TrimPrefix(string(b), "\ufeff")
+	text := string(b)
+	bom := 0
+	if at.off == 0 && strings.HasPrefix(text, "\ufeff") {
+		bom = len("\ufeff")
+		text = text[bom:]
+	}
 	state := &editor.State{Buffer: editor.NewBuffer(text), ReadOnly: true}
 	if match.off >= at.off && match.off+int64(len(req.query)) <= next.off {
-		from := len(normEOL(strings.TrimPrefix(string(b[:match.off-at.off]), "\ufeff")))
+		from := len(normEOL(string(b[bom:max(int64(bom), match.off-at.off)])))
 		to := from + len(normEOL(req.query))
 		state.Select(from, to)
 	}

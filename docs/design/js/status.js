@@ -24,7 +24,7 @@
   const search = [
     ['文件查找与全文搜索范围', '默认应用 Git 忽略规则、隐藏项和常见产物目录规则。「包含忽略文件」仅在当前搜索使用，始终跳过 Git 元数据目录。一次全文搜索缓存最多 30,000 个候选路径和 16 MiB 命中文本。到达上限时提示缩小范围。预览：#page=search&amp;ignored=1；演示版：GODE_ED=search-ignored。', '已实现 · 未实机测试'],
     ['跳转并高亮匹配', '点击搜索结果后，目标分栏滚动到该行并高亮实际命中的文字。搜索侧栏保留焦点时高亮仍可见；缓冲区改动或开始新搜索时清除。预览：#page=search&amp;match=1；演示版：GODE_ED=search-hit。', '已实现 · 未实机测试'],
-    ['项目搜索与替换', '逐行搜索，按字符列定位命中位置。最多显示 20,000 处命中，跳过空匹配；全部替换仅处理列出且未被忽略的命中。', '已实现 · 未实机测试'],
+    ['项目搜索与替换', '逐行搜索，按字符列定位命中位置。单文件读取最多 2 MiB，最多显示 20,000 处命中，跳过空匹配；全部替换仅处理列出且未被忽略的命中。', '已实现 · 未实机测试'],
     ['批量替换预览与反馈', '替换前显示当前列出的命中数、涉及文件数及替换示例。核对文件版本、逐文件写入，停止时保留已完成项。完成后显示实际写入计数和跳过或失败原因。预览：#page=search&amp;replace=preview、writing 或 report；演示版：GODE_ED=search-replace:对应状态。', '已实现 · 未实机测试'],
     sideScroll,
   ];
@@ -39,7 +39,7 @@
     ['单击打开预览标签', '设置 → 编辑器 → 文件树。默认开启：单击未打开的文件复用预览位，双击保留；关闭时单击直接打开为普通标签。设置立即生效并自动保存，不改变其他入口。预览：#page=editor-settings；关闭态：#page=editor-settings&amp;file-preview=0。开发版：GODE_SCREEN=settings GODE_TAB=editor；演示关闭态：GODE_ED=filepreview:off。', '已实现 · 未实机测试'],
   ];
   const diff = [
-    ['后台加载差异', '先打开标签，最多并行读取两个差异；只定期刷新可见差异，复用未变化的差异注解。设置中的大小上限提供继续入口，加载失败提供重试。预览：#page=diff&amp;operation=loading、large 或 load-error；演示版：GODE_ED=diff-load:loading、large 或 error。', '已实现 · 未实机测试'],
+    ['后台加载差异', '先打开标签，最多并行读取两个差异；只定期刷新可见差异，复用未变化的差异注解。两侧各最多读取 8 MiB，项目切换可取消 Git 读取。设置中的大小上限提供继续入口，加载失败提供重试。预览：#page=diff&amp;operation=loading、large 或 load-error；演示版：GODE_ED=diff-load:loading、large 或 error。', '已实现 · 未实机测试'],
     ['按块与按行操作', '在后台校验暂存区和工作区，再写入选中的差异。显示进行中、版本过期或写入失败，失败时保留选区。预览：#page=diff&amp;operation=busy、stale 或 error；演示版：GODE_ED=diff-operation:对应状态。', '已实现 · 未实机测试'],
   ];
   const appearance = [

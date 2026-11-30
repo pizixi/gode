@@ -4,6 +4,7 @@ package workspace
 
 import (
 	"errors"
+	"io"
 	"os"
 	"path"
 	"path/filepath"
@@ -170,15 +171,52 @@ const MaxRead = 8 << 20
 var ErrTooLarge = errors.New("文件过大")
 
 func (o *OS) Read(p string) (string, error) {
-	abs := o.Abs(p)
-	st, err := os.Stat(abs)
+	return readLimitedFile(o.Abs(p), MaxRead)
+}
+
+// ReadLimit 在磁盘文件分配内容缓冲区之前检查大小。
+func ReadLimit(fs FS, path string, limit int) (string, error) {
+	switch v := fs.(type) {
+	case *OS:
+		return readLimitedFile(v.Abs(path), limit)
+	case *WithExternal:
+		if IsExternalPath(path) {
+			return readLimitedFile(path, limit)
+		}
+		return ReadLimit(v.base, path, limit)
+	case *Multi:
+		if i, rel, ok := v.Split(path); ok {
+			return ReadLimit(v.roots[i].FS, rel, limit)
+		}
+	}
+	text, err := fs.Read(path)
+	if err == nil && len(text) > limit {
+		return "", ErrTooLarge
+	}
+	return text, err
+}
+
+func readLimitedFile(path string, limit int) (string, error) {
+	st, err := os.Stat(path)
 	if err != nil {
 		return "", err
 	}
-	if st.Size() > MaxRead {
+	if !st.Mode().IsRegular() {
+		return "", errors.New("不是可读的普通文件")
+	}
+	if st.Size() > int64(limit) {
 		return "", ErrTooLarge
 	}
-	b, err := os.ReadFile(abs)
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	// 文件可能在 stat 后增长，读入仍以实际字节数为准。
+	b, err := io.ReadAll(io.LimitReader(f, int64(limit)+1))
+	if len(b) > limit {
+		return "", ErrTooLarge
+	}
 	return string(b), err
 }
 

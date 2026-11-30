@@ -142,8 +142,8 @@ func Run(ctx context.Context, fs workspace.FS, q Query) (Result, error) {
 
 // readable 读文件并过滤掉太大 / 二进制 / 非 UTF-8 的。
 func readable(fs workspace.FS, p string) (string, bool) {
-	src, err := fs.Read(p)
-	if err != nil || len(src) > MaxFile {
+	src, err := workspace.ReadLimit(fs, p, MaxFile)
+	if err != nil {
 		return "", false
 	}
 	head := src

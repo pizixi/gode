@@ -154,6 +154,10 @@ func (a *App) saveNextBeforeLeaving(save *leaveSave) {
 			if a.ide != d || a.pd.leave != save {
 				return
 			}
+			if d.fs != fs {
+				fail(errors.New("项目已切换"))
+				return
+			}
 			if err != nil {
 				fail(err)
 				return
