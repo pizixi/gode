@@ -59,13 +59,10 @@ func (a *App) termTabBar(c *ui.Context) {
 	n := len(a.ide.tps)
 	if n <= 1 {
 		a.ide.termTabSt.X, a.ide.termTabIx, a.ide.termTabW = 0, -1, nil
-		a.termChip(c, 0, 0)
+		a.termChip(c, 0, a.termTabRawTitle(0), 0)
 		return
 	}
-	texts := make([]string, n)
-	for i := 0; i < n; i++ {
-		texts[i] = a.termTabRawTitle(i)
-	}
+	texts := a.bottomTerminalTitles(n)
 	ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Children(func() {
 		holder := ui.Row(c).Key("term-tabs-holder").Grow(1).MinWidth(0).AlignItems(ui.Center)
 		avail := holder.Bounds().W
@@ -100,7 +97,7 @@ func (a *App) termTabBar(c *ui.Context) {
 			strip.Children(func() {
 				ui.Row(c).Gap(1).AlignItems(ui.Center).Children(func() {
 					for i := 0; i < n; i++ {
-						a.termChip(c, i, widths[i])
+						a.termChip(c, i, texts[i], widths[i])
 					}
 				})
 			})
@@ -120,21 +117,20 @@ func (a *App) termVerticalList(c *ui.Context) {
 		})
 		kit.VScroll(c).Key("term-vscroll").Grow(1).Children(func() {
 			ui.Column(c).Children(func() {
-				for i := range a.ide.tps {
-					a.termSideRow(c, i, w-16)
+				for index, title := range a.bottomTerminalTitles(len(a.ide.tps)) {
+					a.termSideRow(c, index, title, w-16)
 				}
 			})
 		})
 	})
 }
 
-func (a *App) termSideRow(c *ui.Context, i int, textW float32) {
+func (a *App) termSideRow(c *ui.Context, i int, raw string, textW float32) {
 	t := a.tk
 	if i < 0 || i >= len(a.ide.tps) {
 		return
 	}
 	tp := a.ide.tps[i]
-	raw := a.termTabRawTitle(i)
 	show := termTabTitle(raw, textW)
 	on := a.ide.tpSel == i
 	ren := a.termRenaming(i)

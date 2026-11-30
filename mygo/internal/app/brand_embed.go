@@ -1,6 +1,9 @@
 package app
 
-import "embed"
+import (
+	"embed"
+	"io/fs"
+)
 
 // brandassets 由 assets/icon/build_all.sh 同步生成，运行时不依赖启动目录。
 //
@@ -18,6 +21,6 @@ func embeddedIcon(name string) ([]byte, bool) {
 
 // embeddedHas 内嵌素材是否存在。
 func embeddedHas(name string) bool {
-	_, ok := embeddedIcon(name)
-	return ok
+	info, err := fs.Stat(brandFS, "brandassets/"+name)
+	return err == nil && !info.IsDir() && info.Size() > 0
 }

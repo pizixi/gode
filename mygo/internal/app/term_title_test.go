@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -183,5 +184,21 @@ func TestTermTabRawTitleDedupe(t *testing.T) {
 		if got := a.termTabRawTitle(i); got != w {
 			t.Errorf("第 %d 个标题 = %q,想要 %q", i, got, w)
 		}
+	}
+}
+
+func TestBottomTerminalTitlesPreserveDedupeOrder(t *testing.T) {
+	a := New(Options{})
+	a.proj = "/tmp/demo"
+	a.ide.tps = []*termPanel{
+		{}, {}, {label: "demo 2"}, {demoTitle: "user@host:~/one"}, {label: "~/one"},
+		{cwd: "/tmp/other"}, {cwd: "/tmp/other"},
+	}
+	want := []string{"demo", "demo 2", "demo 2 3", "user@host:~/one", "~/one 5", "other", "other 7"}
+	if got := a.bottomTerminalTitles(len(a.ide.tps)); !slices.Equal(got, want) {
+		t.Fatalf("标题去重顺序改变: %q，期望 %q", got, want)
+	}
+	if got := a.termDefaultName(6); got != "other 7" {
+		t.Fatalf("重命名用的默认标题改变: %q", got)
 	}
 }

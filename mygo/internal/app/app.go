@@ -177,16 +177,19 @@ func New(o Options) *App {
 	if o.Screen != ScreenSettings {
 		o.Screen = ScreenWork
 	}
+	model := &ide{}
+	if o.Demo {
+		model = newIDE()
+	}
 	a := &App{
 		pal: theme.Find(o.Palette), defaultPal: o.Palette, sch: theme.FindScheme(o.Scheme), accent: o.Accent,
 		screen: o.Screen, sideOpen: true, nav: "files", setTab: "appearance",
-		ide: newIDE(), prefs: o.Prefs, density: 1, radius: 1,
+		ide: model, prefs: o.Prefs, density: 1, radius: 1,
 		fakeLights: o.FakeLights, devBadge: o.DevBadge, secondary: o.Secondary, runDemo: o.Demo,
 		folds: map[string]bool{}, foldAt: map[string]time.Time{}, projOpen: map[string]bool{},
 	}
 	if !o.Demo {
 		a.ide.useFS(workspace.NewWithExternal(workspace.NewMem("", nil)), nil, nil)
-		a.ide.termLines = nil
 		a.applyProjectLayout(projectLayout{})
 	}
 	a.loadProjectSessions(o.SessionHome)

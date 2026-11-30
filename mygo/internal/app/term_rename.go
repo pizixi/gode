@@ -2,6 +2,7 @@ package app
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -38,15 +39,11 @@ func terminalBaseName(cwd, project string) string {
 // 竖向列表里同项目开多个终端也分得清。
 func (a *App) termDefaultName(i int) string {
 	name := a.termBaseName(i)
-	for j := 0; j < i && j < len(a.ide.tps); j++ {
-		if a.termTabRawTitle(j) == name {
-			return name + " " + itoa(i+1)
-		}
+	if slices.Contains(a.bottomTerminalTitles(i), name) {
+		return name + " " + itoa(i+1)
 	}
 	return name
 }
-
-func (a *App) termDisplayName(i int) string { return a.termTabRawTitle(i) }
 
 // termRenaming 判断第 i 个终端标签是否正在行内重命名。
 func (a *App) termRenaming(i int) bool { return a.termRen.on && a.termRen.ix == i }
@@ -77,7 +74,7 @@ func (a *App) commitTermRename() {
 	a.termRen = termRen{}
 }
 
-func (a *App) termChip(c *ui.Context, i int, tabW float32) {
+func (a *App) termChip(c *ui.Context, i int, raw string, tabW float32) {
 	t := a.tk
 	if a.termRenaming(i) {
 		row := ui.Row(c).Gap(4).AlignItems(ui.Center)
@@ -92,7 +89,6 @@ func (a *App) termChip(c *ui.Context, i int, tabW float32) {
 		})
 		return
 	}
-	raw := a.termTabRawTitle(i)
 	on := a.ide.tpSel == i
 	chip := a.termSessionChip(c, "term-chip-"+itoa(i), raw, tabW, on)
 	if chip.Clicked() {

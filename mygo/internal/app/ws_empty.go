@@ -24,12 +24,13 @@ type termEntry struct {
 // 用途:起始页终端组与单元测试;不会创建终端(a.ide.tpc() 才会惰性创建)。
 // 返回:没有终端或演示模式时为空。
 func (a *App) termEntries() []termEntry {
-	if a.proj == "" {
+	if a.proj == "" || len(a.ide.tps) == 0 {
 		return nil
 	}
-	var out []termEntry
+	titles := a.bottomTerminalTitles(len(a.ide.tps))
+	out := make([]termEntry, 0, len(titles))
 	for i, tp := range a.ide.tps {
-		name := a.termDisplayName(i) // 与标签条一致(含用户重命名)
+		name := titles[i]
 		cur := a.ide.tpSel == i
 		sub := "后台运行"
 		switch {

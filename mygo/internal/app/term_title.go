@@ -28,30 +28,51 @@ const (
 	termTabAuto = 2
 )
 
-// termTabRawTitle 按设计稿优先级取标签标题全文(不截断);同名的后面几个自动加序号,免得并排两个一模一样。
-func (a *App) termTabRawTitle(i int) string {
-	base := a.termTabRawTitle0(i)
-	if base == "" {
-		return base
-	}
-	for j := 0; j < i && j < len(a.ide.tps); j++ {
-		if termNormalizeTitle(a.termTabRawTitle0(j)) == termNormalizeTitle(base) {
-			return base + " " + itoa(i+1)
-		}
-	}
-	return base
-}
-
-// termTabRawTitle0 是去重前的标题。
-func (a *App) termTabRawTitle0(i int) string {
-	if i < 0 || i >= len(a.ide.tps) {
+func (a *App) termTabRawTitle(index int) string {
+	if index < 0 || index >= len(a.ide.tps) {
 		return ""
 	}
-	if title := terminalSessionTitle(a.ide.tps[i]); title != "" {
+	if index == 0 {
+		return a.firstTerminalTitle()
+	}
+	return a.bottomTerminalTitles(index + 1)[index]
+}
+
+func (a *App) firstTerminalTitle() string {
+	if title := terminalSessionTitle(a.ide.tps[0]); title != "" {
 		return title
 	}
-	// 前台进程名:PTY 层暂未实现
-	return a.termDefaultName(i)
+	return a.termBaseName(0)
+}
+
+// bottomTerminalTitles 按顺序生成标题，默认名看前面的最终标题，去重则看归一化的原始标题。
+func (a *App) bottomTerminalTitles(limit int) []string {
+	count := min(limit, len(a.ide.tps))
+	if count <= 0 {
+		return nil
+	}
+	if count == 1 {
+		return []string{a.firstTerminalTitle()}
+	}
+	seenTitles := make(map[string]bool, count)
+	seenRaw := make(map[string]bool, count)
+	titles := make([]string, count)
+	for index, panel := range a.ide.tps[:count] {
+		raw := terminalSessionTitle(panel)
+		if raw == "" {
+			raw = a.termBaseName(index)
+			if seenTitles[raw] {
+				raw += " " + itoa(index+1)
+			}
+		}
+		title := raw
+		normalized := termNormalizeTitle(raw)
+		if raw != "" && seenRaw[normalized] {
+			title += " " + itoa(index+1)
+		}
+		titles[index], seenTitles[title], seenRaw[normalized] = title, true, true
+	}
+	return titles
 }
 
 func terminalSessionTitle(tp *termPanel) string {
