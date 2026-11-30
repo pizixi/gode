@@ -5,7 +5,7 @@
     ['项目 EditorConfig', '后台读取并缓存项目规则，支持缩进方式、缩进宽度、行尾和文件末尾换行。状态栏菜单显示规则来源并提供重新读取；行尾和末尾换行在保存时应用。预览：#page=work&amp;editorconfig=project、global、auto、loading 或 error；演示版：GODE_ED=editorconfig:对应状态。', '已实现 · 未实机测试'],
     ['按编码重新打开', '识别 UTF-8 和 UTF-16 的字节顺序标记。编码无效时提供重开菜单，支持 UTF-8、UTF-16 LE/BE 和 GB18030。切换前确认未保存的修改，正常保存保留所选文件编码。预览：#page=work&amp;encoding=invalid 或 loading；演示版：GODE_ED=file-encoding:invalid、loading 或 gb18030。', '已实现 · 未实机测试'],
     ['大文本只读查看', '普通编辑上限 8 MiB。可后台分页读 UTF-8 日志和文本，每页最多 256 KiB 或 512 行。支持复制、按行跳转和跨页查找。预览：#page=work&amp;large-text=entry、loading、ready 或 error；演示版：GODE_ED=large-text:对应状态。', '已实现 · 未实机测试'],
-    ['快速打开和执行命令', '复用命令面板，Ctrl/⌘+P 只找文件，Ctrl/⌘+Shift+P 只列命令。同名文件显示根目录与相对路径；可在本次文件查找中包含忽略文件。预览：#page=work&amp;palette=files 或 commands；演示版：GODE_ED=palette-mode:对应状态。', '已实现 · 未实机测试'],
+    ['快速打开和执行命令', '复用命令面板，Ctrl/⌘+P 只找文件，Ctrl/⌘+Shift+P 只列命令。同名文件显示根目录与相对路径；本次文件查找可通过单行按钮切换「包含忽略文件」，开启时以强调色显示。预览：#page=work&amp;palette=files 或 commands；演示版：GODE_ED=palette-mode:对应状态。', '已实现 · 未实机测试'],
     ['命令面板后台查找', '命令立即可用。最多缓存 5,000 个文件路径，预览只读取开头 32 KiB，结果更新时保留选中项。预览：#page=work&amp;palette=loading；演示版：GODE_ED=palette-loading。', '已实现 · 未实机测试'],
     ['编辑器工作台', '文件、搜索、源代码管理、编辑器标签与底部面板共用同一工作台。真实模式不初始化演示项目数据。', '已实现 · 未实机测试'],
     ['编辑时保留预览标签', '斜体的文件预览首次修改内容后变为普通标签，并显示未保存圆点。再单击其他文件不会替换该标签；保存或撤销也不恢复预览。可编辑差异的未保存修改也不会被预览替换。自动保留不等于「固定标签」菜单的缩窄置左。预览：#page=work&amp;preview-tab=clean 或 edited；演示版：GODE_ED=filepreview:clean 或 filepreview:edited。', '已实现 · 未实机测试'],
@@ -22,7 +22,7 @@
     ['编辑器内查找', '粘性函数标题与右上角查找栏相交时，查找栏绘制在上方并优先接收输入；露出的标题仍能点击跳转。预览：#page=work&amp;find-sticky=1；开发版：GODE_ED=find:self.routes.get,scroll:18。', '已实现 · 未实机测试'],
   ];
   const search = [
-    ['文件查找与全文搜索范围', '默认应用 Git 忽略规则、隐藏项和常见产物目录规则。「包含忽略文件」仅在当前搜索使用，始终跳过 Git 元数据目录。一次全文搜索缓存最多 30,000 个候选路径和 16 MiB 命中文本。到达上限时提示缩小范围。预览：#page=search&amp;ignored=1；演示版：GODE_ED=search-ignored。', '已实现 · 未实机测试'],
+    ['文件查找与全文搜索范围', '默认应用 Git 忽略规则、隐藏项和常见产物目录规则。「包含忽略文件」按钮按内容宽度单行显示，开启时以强调色显示。该选项仅在当前搜索使用，始终跳过 Git 元数据目录。一次全文搜索缓存最多 30,000 个候选路径和 16 MiB 命中文本。到达上限时提示缩小范围。预览：#page=search&amp;ignored=1；演示版：GODE_ED=search-ignored。', '已实现 · 未实机测试'],
     ['跳转并高亮匹配', '点击搜索结果后，目标分栏滚动到该行并高亮实际命中的文字。搜索侧栏保留焦点时高亮仍可见；缓冲区改动或开始新搜索时清除。预览：#page=search&amp;match=1；演示版：GODE_ED=search-hit。', '已实现 · 未实机测试'],
     ['项目搜索与替换', '逐行搜索，按字符列定位命中位置。单文件读取最多 2 MiB，最多显示 20,000 处命中，跳过空匹配；全部替换仅处理列出且未被忽略的命中。', '已实现 · 未实机测试'],
     ['批量替换预览与反馈', '替换前显示当前列出的命中数、涉及文件数及替换示例。核对文件版本、逐文件写入，停止时保留已完成项。完成后显示实际写入计数和跳过或失败原因。预览：#page=search&amp;replace=preview、writing 或 report；演示版：GODE_ED=search-replace:对应状态。', '已实现 · 未实机测试'],

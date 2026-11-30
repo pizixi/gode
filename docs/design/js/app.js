@@ -187,7 +187,7 @@
     if (state.page === 'work' && state.paletteLoad) {
       const mode = state.paletteLoad === 'files' ? '快速打开文件' : state.paletteLoad === 'commands' ? '执行命令' : '搜索命令与文件';
       const items = state.paletteLoad === 'files' ? '<div class="row"><span class="grow">router.rs</span><span class="t3">api/src</span></div><div class="row"><span class="grow">router.rs</span><span class="t3">web/src</span></div>' : '<div class="row">Git：打开提交图谱</div>';
-      const extra = state.paletteLoad === 'loading' ? '<div class="row t3" role="status">正在查找文件…</div>' : state.paletteLoad === 'files' ? `<label><input type="checkbox" data-action="search-ignored" ${state.searchIgnored ? 'checked' : ''}> 包含忽略文件</label>` : '';
+      const extra = state.paletteLoad === 'loading' ? '<div class="row t3" role="status">正在查找文件…</div>' : state.paletteLoad === 'files' ? `<div class="f ai">${IDE.ignoredFilesToggle(state.searchIgnored, '只影响本次快速打开')}</div>` : '';
       $('#vmain').insertAdjacentHTML('beforeend', `<dialog id="palette-loading" aria-label="${mode}"><div class="dlg save-before"><input class="inp" aria-label="${mode}" placeholder="${mode}" autofocus>${items}${extra}<button class="btn ghost" data-action="palette-close">关闭</button></div></dialog>`);
       const dialog = $('#palette-loading');
       dialog.addEventListener('cancel', () => { state.paletteLoad = false; render(); });

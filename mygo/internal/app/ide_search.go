@@ -356,11 +356,7 @@ func (a *App) searchView(c *ui.Context) {
 				}
 			})
 			ui.Row(c).PaddingStart(16).Children(func() {
-				label := "包含忽略文件"
-				if s.includeIgnored {
-					label = "已包含忽略文件"
-				}
-				a.toggleBtn(c, label, &s.includeIgnored, "本次搜索包含 Git 忽略项和隐藏文件")
+				ignoredFilesToggle(c.Key("sr-include-ignored"), &s.includeIgnored, "本次搜索包含 Git 忽略项和隐藏文件")
 			})
 			if s.showGlobs {
 				for _, g := range []struct {
@@ -484,6 +480,16 @@ func (a *App) toggleBtn(c *ui.Context, label string, on *bool, tip string) {
 	}
 	b.OnClick(func() { *on = !*on })
 	b.Children(func() { ui.Text(c, label).Font(theme.CodeFont()) })
+}
+
+func ignoredFilesToggle(c *ui.Context, on *bool, tip string) {
+	label := "包含忽略文件"
+	variant := kit.BtnGhost
+	if *on {
+		label = "已包含忽略文件"
+		variant = kit.BtnSoft
+	}
+	kit.Btn(c, label, kit.BtnOpt{Small: true, Variant: variant, Tip: tip}).OnClick(func() { *on = !*on })
 }
 
 func (a *App) searchRow(c *ui.Context, r srow, i int) {

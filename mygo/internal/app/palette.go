@@ -510,13 +510,9 @@ func (a *App) paletteView(c *ui.Context) {
 						hint = "文件范围已达上限"
 					}
 					if a.pq.mode == "files" {
-						label := "包含忽略文件"
-						if a.pq.includeIgnored {
-							label = "已包含忽略文件"
-						}
-						a.toggleBtn(c, label, &a.pq.includeIgnored, "只影响本次快速打开")
+						ignoredFilesToggle(c.Key("pal-include-ignored"), &a.pq.includeIgnored, "只影响本次快速打开")
 					}
-					ui.Text(c, hint)
+					ui.Text(c, hint).SingleLine().MinWidth(0).Tooltip(hint)
 				})
 			})
 		})
