@@ -19,23 +19,25 @@ import (
 
 // palState 是面板的临时状态,每次打开重置。
 type palState struct {
-	query        string
-	sel          int
-	sub          string // "" = 主列表;"theme" = 主题二级列表
-	origPal      string // 进入主题列表时的主题,Esc 时还原
-	lastSel      int    // 上一帧的选中项(变了才滚动到可见)
-	lastQ        string
-	listSt       ui.ScrollState
-	preview      string
-	previewLines []string
-	previewWork  *palettePreviewWork
-	rankQ        string
-	rankEpoch    uint64
-	ranked       []scored
-	selectedKey  string
-	demoScanning bool
-	composing    bool
-	palAt        time.Time // 列表 stagger 起点
+	query          string
+	sel            int
+	sub            string // "" = 主列表;"theme" = 主题二级列表
+	origPal        string // 进入主题列表时的主题,Esc 时还原
+	lastSel        int    // 上一帧的选中项(变了才滚动到可见)
+	lastQ          string
+	listSt         ui.ScrollState
+	preview        string
+	previewLines   []string
+	previewWork    *palettePreviewWork
+	rankQ          string
+	rankEpoch      uint64
+	ranked         []scored
+	selectedKey    string
+	demoScanning   bool
+	composing      bool
+	mode           string
+	includeIgnored bool
+	palAt          time.Time // 列表 stagger 起点
 }
 
 // palItem 是列表里的一项。
@@ -68,7 +70,11 @@ const (
 
 // openPalette 打开面板并重置状态。
 func (a *App) openPalette() {
-	a.pq = palState{lastSel: -1}
+	a.openPaletteMode("")
+}
+
+func (a *App) openPaletteMode(mode string) {
+	a.pq = palState{lastSel: -1, mode: mode}
 	a.paletteOn = true
 	a.pq.palAt = kit.Now()
 	log.Debug("打开命令面板")
@@ -240,11 +246,15 @@ func (a *App) palItems() []palItem {
 		}
 		return out
 	}
-	cmds, common := a.palCommands()
+	var cmds []palItem
+	var common map[int]bool
+	if a.pq.mode != "files" {
+		cmds, common = a.palCommands()
+	}
 	var cs, fs []scored
 	var recent []palItem // 无查询时置顶的「最近使用」(最近执行的命令,新→旧)
 	var recentUsed map[int]bool
-	if q == "" {
+	if q == "" && a.pq.mode != "files" {
 		recent, recentUsed = a.palRecentItems(cmds)
 	}
 	for i, cm := range cmds {
@@ -268,10 +278,12 @@ func (a *App) palItems() []palItem {
 			run: func() { a.gotoLineInCurrent(line, col) },
 		}, 1000, 0})
 	}
-	if q == "" {
+	if a.pq.mode == "commands" {
+		// 命令模式直接使用已匹配的命令。
+	} else if q == "" {
 		seen := map[string]bool{}
 		paths := []string(nil)
-		for _, tb := range a.ide.tabs {
+		for _, tb := range a.allFileTabs() {
 			if tb.diff || seen[tb.path] {
 				continue
 			}
@@ -439,14 +451,23 @@ func (a *App) paletteView(c *ui.Context) {
 				// 输入行
 				ui.Row(c).Height(44).PaddingX(14).Gap(10).AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(t.Bd1).Children(func() {
 					kit.Ic(c, "search", kit.S16).TextColor(t.Tx3)
+					placeholder := "搜索命令与文件"
+					switch {
+					case a.pq.sub == "theme":
+						placeholder = "筛选主题…"
+					case a.pq.mode == "files":
+						placeholder = "快速打开文件"
+					case a.pq.mode == "commands":
+						placeholder = "执行命令"
+					}
 					in := ui.TextInputBase(c.Key("pal-in"), &a.pq.query).Grow(1).FontSize(theme.FsTitle).AutoFocus().
-						Placeholder(map[bool]string{true: "筛选主题…", false: "搜索命令与文件"}[a.pq.sub == "theme"]).PlaceholderColor(t.Tx4)
+						Placeholder(placeholder).PlaceholderColor(t.Tx4)
 					a.pq.composing = in.Composing()
 					if a.pq.composing {
 						return
 					}
 					in.OnSubmit(func() {
-						if a.paletteGotoLine(strings.TrimSpace(a.pq.query)) {
+						if a.pq.mode != "commands" && a.paletteGotoLine(strings.TrimSpace(a.pq.query)) {
 							a.closePalette()
 							return
 						}
@@ -474,8 +495,15 @@ func (a *App) paletteView(c *ui.Context) {
 					hint := "共 " + itoa(len(items)) + " 项"
 					if a.pq.demoScanning || a.ide.filesScan != nil && a.pq.query != "" {
 						hint = "正在查找文件…"
-					} else if a.ide.filesTruncated && a.pq.query != "" {
+					} else if a.ide.pickerCatalog.capped && a.pq.mode != "commands" && a.pq.query != "" {
 						hint = "文件范围已达上限"
+					}
+					if a.pq.mode == "files" {
+						label := "包含忽略文件"
+						if a.pq.includeIgnored {
+							label = "已包含忽略文件"
+						}
+						a.toggleBtn(c, label, &a.pq.includeIgnored, "只影响本次快速打开")
 					}
 					ui.Text(c, hint)
 				})

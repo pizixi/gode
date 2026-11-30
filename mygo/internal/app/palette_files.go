@@ -12,31 +12,46 @@ import (
 	"gode/internal/workspace"
 )
 
-type fileListScan struct{ cancel context.CancelFunc }
+type fileListScan struct {
+	cancel  context.CancelFunc
+	ignored bool
+}
 
 func (a *App) paletteFiles() []string {
 	d := a.ide
 	if a.pq.demoScanning {
 		return nil
 	}
-	if a.win == nil {
-		return d.allFiles()
+	includeIgnored := a.pq.includeIgnored
+	if d.pickerCatalog.files != nil && d.pickerCatalog.ignored == includeIgnored {
+		return d.pickerCatalog.files
 	}
-	if d.filesCache != nil || d.filesScan != nil {
-		return d.filesCache
+	if d.filesScan != nil {
+		if d.filesScan.ignored == includeIgnored {
+			return nil
+		}
+		d.filesScan.cancel()
+		d.filesScan = nil
+	}
+	roots := a.searchRoots()
+	if a.win == nil {
+		files, capped := collectSearchCatalog(context.Background(), d.fs, projectFileLimit, includeIgnored, roots)
+		d.pickerCatalog = searchCatalog{files: files, capped: capped, ignored: includeIgnored}
+		d.filesEpoch++
+		return files
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	job := &fileListScan{cancel: cancel}
+	job := &fileListScan{cancel: cancel, ignored: includeIgnored}
 	d.filesScan = job
 	fs := d.fs
 	a.bg("查找项目文件", func() func() {
 		defer diag.SpanSlow("ide", "后台枚举项目文件", 100*time.Millisecond)()
-		files, truncated := collectProjectFiles(ctx, fs)
+		files, truncated := collectSearchCatalog(ctx, fs, projectFileLimit, includeIgnored, roots)
 		return func() {
 			cancel()
 			if d.filesScan == job {
 				d.filesScan = nil
-				d.filesCache, d.filesTruncated = files, truncated
+				d.pickerCatalog = searchCatalog{files: files, capped: truncated, ignored: includeIgnored}
 				d.filesEpoch++
 			}
 		}

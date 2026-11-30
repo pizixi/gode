@@ -389,6 +389,10 @@ func (a *App) shortcuts(c *ui.Context) {
 		} else {
 			a.openPalette()
 		}
+	case a.shortcutHit(c, "findFile", ui.Cmd, ui.KeyP):
+		a.openPaletteMode("files")
+	case a.shortcutHit(c, "runCommand", ui.Cmd|ui.Shift, ui.KeyP):
+		a.openPaletteMode("commands")
 	case a.shortcutHit(c, "newWin", ui.Cmd|ui.Shift, ui.KeyN):
 		if !a.secondary {
 			a.SpawnNewWindow(a.proj)

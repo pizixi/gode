@@ -17,8 +17,9 @@ import (
 
 // 限制:结果上限、单文件大小上限。
 const (
-	MaxMatches = 20000
-	MaxFile    = 2 << 20
+	MaxMatches   = 20000
+	MaxFile      = 2 << 20
+	maxMatchText = 16 << 20
 )
 
 // Query 是一次搜索。
@@ -32,6 +33,8 @@ type Query struct {
 	NoIgnore       bool // 不跳过 target / node_modules 等产物目录
 	PreserveCase   bool // 替换时保留大小写(仅替换用)
 	ExtraIgnoreDir []string
+	Paths          []string // 非 nil 时使用调用方已过滤的候选路径
+	PathsCapped    bool
 }
 
 // Match 是一处命中。Line 从 0 起;Col / End 是该行内的字符列(半开区间)。
@@ -74,8 +77,6 @@ func Compile(q Query) (*regexp.Regexp, error) {
 	return regexp.Compile(pat)
 }
 
-var defaultIgnore = map[string]bool{"target": true, "node_modules": true, "dist": true, "build": true, "vendor": true}
-
 // Run 搜索整个项目;ctx 取消时返回已找到的部分与 ctx.Err()。
 func Run(ctx context.Context, fs workspace.FS, q Query) (Result, error) {
 	re, err := Compile(q)
@@ -84,6 +85,31 @@ func Run(ctx context.Context, fs workspace.FS, q Query) (Result, error) {
 	}
 	inc, exc := parseGlobs(q.Include), parseGlobs(q.Exclude)
 	var res Result
+	textBudget := maxMatchText
+	checkFile := func(path string) {
+		if len(inc) > 0 && !anyMatch(inc, path) || anyMatch(exc, path) {
+			return
+		}
+		fr := searchFile(ctx, fs, path, re, MaxMatches-res.Total, q.Regex, &textBudget, &res.Truncated)
+		if len(fr.Matches) > 0 {
+			res.Files = append(res.Files, fr)
+			res.Total += len(fr.Matches)
+		}
+		res.Truncated = res.Truncated || res.Total >= MaxMatches
+	}
+	if q.Paths != nil {
+		for _, path := range q.Paths {
+			if err := ctx.Err(); err != nil {
+				return res, err
+			}
+			if res.Truncated {
+				break
+			}
+			checkFile(path)
+		}
+		res.Truncated = res.Truncated || q.PathsCapped
+		return res, ctx.Err()
+	}
 	var walk func(dir string) error
 	walk = func(dir string) error {
 		if err := ctx.Err(); err != nil {
@@ -97,30 +123,16 @@ func Run(ctx context.Context, fs workspace.FS, q Query) (Result, error) {
 			if res.Truncated {
 				return nil
 			}
-			if strings.HasPrefix(e.Name, ".") {
+			if !workspace.SearchableEntry(e, q.NoIgnore) {
 				continue
 			}
 			if e.Dir {
-				if !q.NoIgnore && defaultIgnore[e.Name] {
-					continue
-				}
 				if err := walk(e.Path); err != nil {
 					return err
 				}
 				continue
 			}
-			if len(inc) > 0 && !anyMatch(inc, e.Path) || anyMatch(exc, e.Path) {
-				continue
-			}
-			fr := searchFile(fs, e.Path, re, MaxMatches-res.Total, q.Regex)
-			if len(fr.Matches) == 0 {
-				continue
-			}
-			res.Files = append(res.Files, fr)
-			res.Total += len(fr.Matches)
-			if res.Total >= MaxMatches {
-				res.Truncated = true
-			}
+			checkFile(e.Path)
 		}
 		return nil
 	}
@@ -144,7 +156,7 @@ func readable(fs workspace.FS, p string) (string, bool) {
 	return src, true
 }
 
-func searchFile(fs workspace.FS, p string, re *regexp.Regexp, room int, regex bool) FileResult {
+func searchFile(ctx context.Context, fs workspace.FS, p string, re *regexp.Regexp, room int, regex bool, budget *int, capped *bool) FileResult {
 	fr := FileResult{Path: p}
 	src, ok := readable(fs, p)
 	if !ok {
@@ -152,6 +164,9 @@ func searchFile(fs workspace.FS, p string, re *regexp.Regexp, room int, regex bo
 	}
 	lineNumber := 0
 	for line := range strings.SplitSeq(src, "\n") {
+		if lineNumber&255 == 0 && ctx.Err() != nil {
+			return fr
+		}
 		line = strings.TrimSuffix(line, "\r")
 		limit := -1
 		if !regex { // 字面量不会匹配空串，可以按剩余名额限制匹配数。
@@ -167,6 +182,11 @@ func searchFile(fs workspace.FS, p string, re *regexp.Regexp, room int, regex bo
 			end := col + utf8.RuneCountInString(line[loc[0]:loc[1]])
 			prevByte, prevCol = loc[1], end
 			if text == "" {
+				if len(line) > *budget {
+					*capped = true
+					return fr
+				}
+				*budget -= len(line)
 				// 同一行的命中共用文本，避免结果继续持有整份文件。
 				text = strings.Clone(line)
 			}

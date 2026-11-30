@@ -278,11 +278,11 @@ type ide struct {
 	textCache      map[string]string   // 读盘缓存(引用 / 定义索引用)
 	symCache       map[string]symEntry // 符号缓存
 
-	filesCache     []string // allFiles 的缓存
-	filesScan      *fileListScan
-	filesEpoch     uint64
-	filesTruncated bool
-	listCache      map[string][]workspace.Entry // 目录列表缓存
+	filesCache    []string // allFiles 的缓存
+	filesScan     *fileListScan
+	filesEpoch    uint64
+	pickerCatalog searchCatalog
+	listCache     map[string][]workspace.Entry // 目录列表缓存
 	// 目录列表的后台读取(见 ide_tree_async.go):缓存失效后不在界面线程同步读盘,否则磁盘慢 / 系统弹权限提示时整个界面冻住,
 	listLast  map[string][]workspace.Entry // 每个目录最近一次读到的列表:重读期间继续显示它,树不闪空
 	listPend  map[string]bool              // 正在后台读的目录
@@ -326,7 +326,7 @@ func (d *ide) dropLists() {
 		d.filesScan = nil
 	}
 	d.filesEpoch++
-	d.filesTruncated = false
+	d.pickerCatalog = searchCatalog{}
 	d.listCache, d.filesCache, d.treeLineBuf = nil, nil, nil
 }
 
@@ -738,6 +738,9 @@ func (d *ide) finishTextSave(t *ideTab, text, eol string, version uint64, record
 		d.onSaved(t.path)
 	}
 	d.invalidate()
+	if path.Base(t.path) == ".gitignore" {
+		d.dropLists()
+	}
 	if recordSnap && d.onDiskSnap != nil {
 		d.onDiskSnap(t)
 	}

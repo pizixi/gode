@@ -37,13 +37,14 @@
   const toolbar = () => `<div class="ide-proto-toolbar">${ib('panelL', '', '切换侧栏', action('side'))}<strong>gode</strong><span class="t3 ell">router-demo</span><span class="grow"></span>${ib('search', '', '搜索', action('search'))}${ib('terminal', '', '切换底部面板', action('panel'))}${ib('panelR', state.rightOpen && !inSettings() ? 'on' : '', '右侧面板', `${action('right-panel')} aria-label="右侧面板" aria-expanded="${state.rightOpen && !inSettings()}"`)}${ib('gear', '', '设置', action('appearance'))}</div>`;
   const empty = () => `<div class="ide-proto-empty"><strong>开始编辑</strong><p class="t3">打开文件或文件夹,开始在工作区中编辑。</p><button class="btn pri" ${action('work')}>打开文件夹…</button><button class="btn" ${action('work')}>打开文件…</button></div>`;
   state.replacement = params.get('replace');
-  const sidebar = () => `<aside class="ide-proto-side${params.get('side-scroll') === '1' ? ' side-scroll-preview' : ''}">${state.scheme !== 'c' ? `<div class="ide-proto-tools">${buttons()}</div>` : ''}<div class="side-title">${navs.find(([id]) => id === state.nav)[2]}</div><div class="side-body">${state.nav === 'scm' ? IDE.scm({ graph: true }) : state.nav === 'search' ? IDE.search({ rep: true, selected: editorPreview.searchHit, replacement: state.replacement }) : IDE.tree()}</div></aside>`;
+  state.searchIgnored = params.get('ignored') === '1';
+  const sidebar = () => `<aside class="ide-proto-side${params.get('side-scroll') === '1' ? ' side-scroll-preview' : ''}">${state.scheme !== 'c' ? `<div class="ide-proto-tools">${buttons()}</div>` : ''}<div class="side-title">${navs.find(([id]) => id === state.nav)[2]}</div><div class="side-body">${state.nav === 'scm' ? IDE.scm({ graph: true }) : state.nav === 'search' ? IDE.search({ rep: true, selected: editorPreview.searchHit, replacement: state.replacement, includeIgnored: state.searchIgnored }) : IDE.tree()}</div></aside>`;
   const editorPreview = params.get('find-sticky') === '1' ? { ov: 'find', sticky: true, scroll: 17 } : {};
   editorPreview.previewTab = params.get('preview-tab');
   editorPreview.searchHit = params.get('match') === '1';
   state.session = params.get('project-session');
   state.diffOperation = params.get('operation');
-  state.paletteLoad = params.get('palette') === 'loading';
+  state.paletteLoad = params.get('palette');
   state.restore = params.get('restore') !== '0';
   const sessionEditor = () => {
     if (state.session === 'loading') return '<div class="ide-proto-empty" role="status">正在恢复文件…</div>';
@@ -178,7 +179,10 @@
       dialog.showModal();
     }
     if (state.page === 'work' && state.paletteLoad) {
-      $('#vmain').insertAdjacentHTML('beforeend', '<dialog id="palette-loading" aria-label="命令面板"><div class="dlg save-before"><input class="inp" aria-label="搜索命令与文件" value="router" autofocus><div class="row">Git：打开提交图谱</div><div class="row t3" role="status">正在查找文件…</div><button class="btn ghost" data-action="palette-close">关闭</button></div></dialog>');
+      const mode = state.paletteLoad === 'files' ? '快速打开文件' : state.paletteLoad === 'commands' ? '执行命令' : '搜索命令与文件';
+      const items = state.paletteLoad === 'files' ? '<div class="row"><span class="grow">router.rs</span><span class="t3">api/src</span></div><div class="row"><span class="grow">router.rs</span><span class="t3">web/src</span></div>' : '<div class="row">Git：打开提交图谱</div>';
+      const extra = state.paletteLoad === 'loading' ? '<div class="row t3" role="status">正在查找文件…</div>' : state.paletteLoad === 'files' ? `<label><input type="checkbox" data-action="search-ignored" ${state.searchIgnored ? 'checked' : ''}> 包含忽略文件</label>` : '';
+      $('#vmain').insertAdjacentHTML('beforeend', `<dialog id="palette-loading" aria-label="${mode}"><div class="dlg save-before"><input class="inp" aria-label="${mode}" placeholder="${mode}" autofocus>${items}${extra}<button class="btn ghost" data-action="palette-close">关闭</button></div></dialog>`);
       const dialog = $('#palette-loading');
       dialog.addEventListener('cancel', () => { state.paletteLoad = false; render(); });
       dialog.showModal();
@@ -218,6 +222,7 @@
       case 'replace-preview': state.replacement = 'preview'; break;
       case 'diff-refresh': state.diffOperation = ''; break;
       case 'palette-close': state.paletteLoad = false; break;
+      case 'search-ignored': state.searchIgnored = !state.searchIgnored; break;
       case 'draft-compare': state.session = 'draft-compare'; break;
       case 'toggle-file-preview':
         state.filePreview = !state.filePreview;

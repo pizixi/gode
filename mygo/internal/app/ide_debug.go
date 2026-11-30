@@ -66,6 +66,13 @@ func (a *App) EditorDemo(spec string) {
 		case "search-replace":
 			a.demoSearchReplace(arg)
 			continue
+		case "search-ignored":
+			if a.runDemo {
+				a.OpenSearch()
+				a.sr.includeIgnored = true
+				a.SetSearch("target", "", false)
+			}
+			continue
 		case "diff-operation":
 			a.demoDiffOperation(arg)
 			continue
@@ -76,6 +83,14 @@ func (a *App) EditorDemo(spec string) {
 			if a.runDemo {
 				a.OpenPalette("router")
 				a.pq.demoScanning = true
+			}
+			continue
+		case "palette-mode":
+			if a.runDemo && (arg == "files" || arg == "commands") {
+				a.openPaletteMode(arg)
+				if arg == "files" {
+					a.pq.query = "router"
+				}
 			}
 			continue
 		case "shortcut-scope":

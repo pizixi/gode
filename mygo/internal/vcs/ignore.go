@@ -26,15 +26,24 @@ const ignoreBatch = 400
 
 // Ignored 用 `git check-ignore` 判定,正确处理嵌套 .gitignore、全局忽略与取反规则。
 func (r *CLI) Ignored(paths []string) (map[string]bool, error) {
+	return r.ignored(context.Background(), paths, ignoreBatch)
+}
+
+// IgnoredIn 用较大批次处理交互查询，项目切换可直接取消 Git 子进程。
+func (r *CLI) IgnoredIn(ctx context.Context, paths []string) (map[string]bool, error) {
+	return r.ignored(ctx, paths, 4096)
+}
+
+func (r *CLI) ignored(ctx context.Context, paths []string, limit int) (map[string]bool, error) {
 	out := map[string]bool{}
 	if len(paths) == 0 {
 		return out, nil
 	}
 	end := diag.SpanSlow("vcs", "git check-ignore", 1500*time.Millisecond, "paths", len(paths))
 	defer end()
-	for i := 0; i < len(paths); i += ignoreBatch {
-		j := min(i+ignoreBatch, len(paths))
-		hit, err := r.checkIgnoreBatch(paths[i:j])
+	for i := 0; i < len(paths); i += limit {
+		j := min(i+limit, len(paths))
+		hit, err := r.checkIgnoreBatch(ctx, paths[i:j])
 		if err != nil {
 			return nil, err
 		}
@@ -46,8 +55,8 @@ func (r *CLI) Ignored(paths []string) (map[string]bool, error) {
 }
 
 // checkIgnoreBatch 跑一批。退出码 1 = 一个都没被忽略(正常),其余非零才是错误。
-func (r *CLI) checkIgnoreBatch(batch []string) ([]string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+func (r *CLI) checkIgnoreBatch(parent context.Context, batch []string) ([]string, error) {
+	ctx, cancel := context.WithTimeout(parent, 15*time.Second)
 	defer cancel()
 	// -z 只能和 --stdin 一起用:路径以 NUL 分隔从标准输入给,输出同样 NUL 分隔(不被引号转义)
 	cmd := exec.CommandContext(ctx, "git", "--no-optional-locks", "check-ignore", "--stdin", "-z")

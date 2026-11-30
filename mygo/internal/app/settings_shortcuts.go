@@ -18,6 +18,8 @@ type shortcutSpec struct {
 
 var shortcutTable = []shortcutSpec{
 	{id: "palette", title: "命令面板", group: "全局", def: "⌘ K"},
+	{id: "findFile", title: "快速打开文件", group: "全局", def: "⌘ P"},
+	{id: "runCommand", title: "执行命令", group: "全局", def: "⇧ ⌘ P"},
 	{id: "newWin", title: "新窗口", group: "全局", def: "⇧ ⌘ N"},
 	{id: "settings", title: "设置", group: "全局", def: "⌘ ,"},
 	{id: "nav", title: "显示 / 隐藏导航栏", group: "工作台", def: "⌘ B"},
@@ -65,6 +67,12 @@ func (a *App) shortcutLabel(id string) string {
 }
 
 func keyName(s string) ui.Key {
+	if len(s) == 1 {
+		ch := strings.ToUpper(s)[0]
+		if ch >= 'A' && ch <= 'Z' {
+			return ui.KeyA + ui.Key(ch-'A')
+		}
+	}
 	switch strings.ToLower(s) {
 	case "k":
 		return ui.KeyK
@@ -128,6 +136,9 @@ func formatCombo(mods ui.Modifiers, key ui.Key) string {
 }
 
 func keyLabel(k ui.Key) string {
+	if k >= ui.KeyA && k <= ui.KeyZ {
+		return string(rune('A' + (k - ui.KeyA)))
+	}
 	switch k {
 	case ui.KeyK:
 		return "K"
@@ -329,6 +340,7 @@ var recordBinds = []struct {
 }{
 	{ui.Cmd, ui.KeyK}, {ui.Cmd, ui.KeyN}, {ui.Cmd, ui.KeyE}, {ui.Cmd, ui.KeyJ},
 	{ui.Cmd, ui.KeyF}, {ui.Cmd, ui.KeyS}, {ui.Cmd, ui.KeyO}, {ui.Cmd, ui.KeyB},
+	{ui.Cmd, ui.KeyP}, {ui.Cmd | ui.Shift, ui.KeyP},
 	{ui.Cmd, ui.KeyComma}, {ui.Cmd, ui.KeySlash}, {ui.Cmd, ui.KeyTab},
 	{ui.Cmd, ui.Key1}, {ui.Cmd, ui.Key2}, {ui.Cmd, ui.Key3}, {ui.Cmd, ui.Key4},
 	{ui.Cmd | ui.Shift, ui.KeyN}, {ui.Cmd | ui.Shift, ui.KeyF}, {ui.Cmd | ui.Shift, ui.KeyO},

@@ -45,6 +45,8 @@ type searchState struct {
 	composing             bool
 	returnPane            int8
 	returnZone            closeZone
+	includeIgnored        bool
+	catalog               searchCatalog
 }
 
 // srow 是拍平后的一行:文件行或匹配行。
@@ -59,7 +61,7 @@ type searchMatch = search.Match
 func mkey(m search.Match) string { return m.Path + ":" + itoa(m.Line) + ":" + itoa(m.Col) }
 
 func (s *searchState) q() search.Query {
-	return search.Query{Text: s.query, Case: s.cs, Word: s.word, Regex: s.re, Include: s.inc, Exclude: s.exc, PreserveCase: s.pc}
+	return search.Query{Text: s.query, Case: s.cs, Word: s.word, Regex: s.re, Include: s.inc, Exclude: s.exc, PreserveCase: s.pc, NoIgnore: s.includeIgnored}
 }
 
 // flatten 把结果拍平成行(折叠的文件只留文件行),忽略的匹配不计入文件计数。
@@ -111,6 +113,8 @@ func (a *App) focusSearchOnEnter(id string) {
 	if id == "search" {
 		a.rememberSearchFocus()
 		a.sr.focusNext = true
+	} else {
+		a.sr.includeIgnored = false
 	}
 }
 
@@ -199,7 +203,7 @@ func (a *App) searchTick() {
 }
 
 func (s *searchState) signature() string {
-	return strings.Join([]string{s.query, s.scope, s.inc, s.exc, b2s(s.cs), b2s(s.word), b2s(s.re)}, "\x00")
+	return strings.Join([]string{s.query, s.scope, s.inc, s.exc, b2s(s.cs), b2s(s.word), b2s(s.re), b2s(s.includeIgnored)}, "\x00")
 }
 
 func b2s(b bool) string {
@@ -228,22 +232,32 @@ func (a *App) runSearch(immediate bool) {
 	s.running = true
 	q := s.q()
 	fs := a.searchFS()
-	work := func() {
+	scope, epoch, roots := s.scope, a.ide.filesEpoch, a.searchRoots()
+	catalog := s.catalog
+	a.bg("项目搜索", func() func() {
 		if !immediate {
 			select {
 			case <-time.After(300 * time.Millisecond):
 			case <-ctx.Done():
-				return
+				return nil
 			}
 		}
 		end := diag.SpanSlow("search", "项目搜索", 400*time.Millisecond)
+		if catalog.files == nil || catalog.scope != scope || catalog.ignored != q.NoIgnore || catalog.epoch != epoch {
+			catalog = searchCatalog{scope: scope, ignored: q.NoIgnore, epoch: epoch}
+			catalog.files, catalog.capped = collectSearchCatalog(ctx, fs, 30000, q.NoIgnore, roots)
+		}
+		q.Paths, q.PathsCapped = catalog.files, catalog.capped
 		res, err := search.Run(ctx, fs, q)
 		end()
-		apply := func() {
+		return func() {
 			if gen != a.sr.gen { // 只采纳最新一次
 				return
 			}
 			a.sr.running, a.sr.done = false, true
+			if ctx.Err() == nil && a.ide.filesEpoch == epoch {
+				a.sr.catalog = catalog
+			}
 			if err != nil && ctx.Err() == nil {
 				a.sr.err, a.sr.res = err.Error(), search.Result{}
 			} else {
@@ -257,17 +271,7 @@ func (a *App) runSearch(immediate bool) {
 			}
 			log.Debug("搜索完成", "files", len(res.Files), "total", res.Total)
 		}
-		if a.win != nil {
-			a.win.Update(apply)
-		} else {
-			apply()
-		}
-	}
-	if a.win == nil {
-		work()
-		return
-	}
-	go func() { defer diag.Recover("app.search"); work() }()
+	})
 }
 
 // replaceOne 替换搜索列表里当前选中的一处匹配(⏎)。
@@ -351,6 +355,13 @@ func (a *App) searchView(c *ui.Context) {
 					ui.Text(c, "仅替换列出的匹配")
 				}
 			})
+			ui.Row(c).PaddingStart(16).Children(func() {
+				label := "包含忽略文件"
+				if s.includeIgnored {
+					label = "已包含忽略文件"
+				}
+				a.toggleBtn(c, label, &s.includeIgnored, "本次搜索包含 Git 忽略项和隐藏文件")
+			})
 			if s.showGlobs {
 				for _, g := range []struct {
 					key, ph string
@@ -368,7 +379,10 @@ func (a *App) searchView(c *ui.Context) {
 		if s.done || s.running || s.err != "" {
 			ui.Row(c).Padding(0, 8, 4, 8).Gap(2).AlignItems(ui.Center).FontSize(theme.FsCap).TextColor(t.Tx3).Shrink(0).Children(func() {
 				ui.Text(c, a.searchSummary()).Grow(1).SingleLine().MinWidth(0)
-				kit.Ib(c, "refresh", kit.IbOpt{Small: true, Tip: "重新搜索"}).OnClick(func() { a.runSearch(true) })
+				kit.Ib(c, "refresh", kit.IbOpt{Small: true, Tip: "重新搜索"}).OnClick(func() {
+					s.catalog = searchCatalog{}
+					a.runSearch(true)
+				})
 				kit.Ib(c, "x", kit.IbOpt{Small: true, Tip: "清除结果"}).OnClick(func() { s.query, s.sig = "", ""; a.runSearch(true) })
 			})
 		}
@@ -414,6 +428,8 @@ func (a *App) searchSummary() string {
 		return "查询有误"
 	case s.running:
 		return "搜索中…"
+	case s.res.Truncated && s.res.Total == 0:
+		return "扫描上限内没有结果，请缩小搜索范围"
 	case s.res.Total == 0 && s.scope != "":
 		return s.scope + " 内没有结果"
 	case s.res.Total == 0:
