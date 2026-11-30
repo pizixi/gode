@@ -66,7 +66,7 @@ func TestTermRunsCommands(t *testing.T) {
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		if ex, msg := tm.Exited(); ex {
-			if !strings.Contains(msg, "exit status 3") {
+			if msg != "进程已结束(退出码 3)" {
 				t.Fatalf("退出说明 %q", msg)
 			}
 			break
