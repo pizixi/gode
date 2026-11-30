@@ -89,7 +89,7 @@ func (a *App) projectHasEdits() bool {
 		return false
 	}
 	for _, tab := range a.allFileTabs() {
-		if tab != nil && (tab.dirty() || tab.diff && tab.dv != nil && tab.dv.Editable && tab.dv.New.Modified()) {
+		if tab != nil && tab.hasEdits() {
 			return true
 		}
 	}
@@ -105,7 +105,7 @@ func (a *App) confirmProjectSwitch(run func()) {
 }
 
 func (a *App) askProjectSwitch(run func()) {
-	a.confirmDlg("不保存就切换项目?", "当前项目有未保存的修改，切换后这些修改会丢失。", "不保存并切换", true, run)
+	a.confirmLeaving("切换项目", "切换", a.allFileTabs(), run)
 }
 
 func (a *App) showProjectWorkbench() { a.screen = ScreenWork }

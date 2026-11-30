@@ -13,9 +13,9 @@ import (
 
 // ───────── 编辑器标签 ─────────
 
-// closeTabsWhere 关掉满足条件的标签(从后往前,保证下标稳定),返回关了几个。
+// closeTabsWhere 收集将关闭的标签，共用一次保存确认。
 func (a *App) closeTabsWhere(keep func(tb *ideTab) bool) int {
-	n := 0
+	var closing []*ideTab
 	for pane := int8(0); pane <= 1; pane++ {
 		if pane == 1 && a.ide.splitDir == 0 {
 			continue
@@ -23,12 +23,16 @@ func (a *App) closeTabsWhere(keep func(tb *ideTab) bool) int {
 		tabs := a.ide.paneTabs(pane)
 		for i := len(tabs) - 1; i >= 0; i-- {
 			if !keep(tabs[i]) {
-				a.closeWsTab(tabs[i].id)
-				n++
+				closing = append(closing, tabs[i])
 			}
 		}
 	}
-	return n
+	a.confirmLeaving("关闭标签", "关闭", closing, func() {
+		for _, tab := range closing {
+			a.ide.closeEditorTab(tab)
+		}
+	})
+	return len(closing)
 }
 
 // tabIndex 是当前焦点组里标签的下标(找不到 -1)。
@@ -66,14 +70,14 @@ func (a *App) tabStripMenu(m *ui.Menu) {
 	d := a.ide
 	saved := 0
 	for _, tb := range d.tabs {
-		if !tb.dirty() {
+		if !tb.hasEdits() {
 			saved++
 		}
 	}
 	if menuItem(m, "关闭已保存").Disabled(saved == 0).Chosen() {
-		a.closeTabsWhere(func(tb *ideTab) bool { return tb.dirty() })
+		a.closeTabsWhere(func(tb *ideTab) bool { return tb.hasEdits() })
 	}
-	if menuItem(m, "关闭全部").Disabled(len(d.tabs) == 0).Tooltip("有未保存修改的标签也会关闭").Chosen() {
+	if menuItem(m, "关闭全部").Disabled(len(d.tabs) == 0).Chosen() {
 		a.closeTabsWhere(func(*ideTab) bool { return false })
 	}
 	m.Separator()
@@ -147,7 +151,7 @@ func (a *App) tabMenu(m *ui.Menu, tb *ideTab) {
 	d := a.ide
 	ix := a.tabIndex(tb.id)
 	if menuItem(m, "关闭").Trailing("⌘W").Chosen() {
-		a.closeWsTab(tb.id)
+		a.askCloseEditorTab(tb)
 	}
 	if menuItem(m, "关闭其他").Disabled(len(d.tabs) < 2).Chosen() {
 		a.closeTabsWhere(func(x *ideTab) bool { return x.id == tb.id || x.pinned })
@@ -169,7 +173,7 @@ func (a *App) tabMenu(m *ui.Menu, tb *ideTab) {
 		a.openSide(tb.path, false)
 	}
 	if menuItem(m, "关闭已保存").Chosen() {
-		a.closeTabsWhere(func(x *ideTab) bool { return x.dirty() })
+		a.closeTabsWhere(func(x *ideTab) bool { return x.hasEdits() })
 	}
 	if tb.isVirt() {
 		m.Separator()

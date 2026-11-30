@@ -70,6 +70,9 @@ mark.hit { background: var(--warn-soft); color: inherit; border-radius: 2px; box
 .dlg { background: var(--bg-raised); border-radius: var(--r-xl); box-shadow: var(--sh-3); padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; width: 340px; max-width: 100%; }
 .dlg-i { width: 28px; height: 28px; border-radius: var(--r-md); display: grid; place-items: center; background: var(--ac-soft); color: var(--ac-tx); flex: none; }
 .dlg-i.warn { background: var(--warn-soft); color: var(--warn); } .dlg-i.err { background: var(--err-soft); color: var(--err); }
+.save-before { width: 420px; }
+.save-before-files { max-height: 144px; overflow: auto; margin: 0; padding: 4px 8px; list-style: none; background: var(--fill-1); border-radius: var(--r-sm); }
+.save-before-files li { padding: 4px 0; overflow-wrap: anywhere; }
 .ctxbar { height: 6px; border-radius: 3px; background: var(--fill-2); display: flex; gap: 1px; overflow: hidden; } .ctxbar i { display: block; height: 100%; }
 .empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 16px 12px; }
 .skel { height: 10px; border-radius: 5px; background: var(--fill-2); animation: skel var(--dur-loop) ease-in-out infinite; } @keyframes skel { 50% { opacity: .4; } }

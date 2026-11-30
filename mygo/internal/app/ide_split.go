@@ -249,35 +249,31 @@ func (a *App) etabsPane(c *ui.Context, pane int8) {
 // closePane 关掉一个编辑器组:留下另一组。关闭的组里有只在这里开着、带未保存修改的标签时先确认。
 func (a *App) closePane(pane int8) {
 	d := a.ide
-	lose := false
-	for _, tb := range d.paneTabs(pane) {
-		if a.closeLoses(tb) {
-			lose = true
-		}
-	}
-	do := func() {
+	a.confirmLeaving("关闭编辑器组", "关闭", d.paneTabs(pane), func() {
 		if pane == 0 { // 关主组:把次组的标签换过来再合并
 			d.tabs, d.active = d.tabs2, d.active2
 		}
 		a.mergeSplit()
-	}
-	if lose {
-		a.confirmDlg("不保存就关闭这个组?", "这个编辑器组里有未保存的修改,关闭后这些修改会丢失。", "不保存并关闭", true, do)
-		return
-	}
-	do()
+	})
 }
 
 // closeTabOnPane 关某一组里的标签(没拆分时就是普通关闭)。以前标签上的 × 一律按主组处理,次组的标签关不掉。
 func (a *App) closeTabOnPane(id string, pane int8) {
 	d := a.ide
-	switch {
-	case d.splitDir == 0:
-		a.closeWsTab(id)
-	case pane == 1:
-		d.closeOnPane(id, &d.tabs2, &d.active2)
-	default:
-		d.closeOnPane(id, &d.tabs, &d.active)
+	if tab := d.tabOn(id, d.paneTabs(pane)); tab != nil {
+		a.askCloseEditorTab(tab)
+	}
+}
+
+func (a *App) askCloseEditorTab(tab *ideTab) {
+	a.confirmLeaving("关闭标签", "关闭", []*ideTab{tab}, func() { a.ide.closeEditorTab(tab) })
+}
+
+func (d *ide) closeEditorTab(tab *ideTab) {
+	if d.tabOn(tab.id, d.tabs) == tab {
+		d.closeOnPane(tab.id, &d.tabs, &d.active)
+	} else if d.tabOn(tab.id, d.tabs2) == tab {
+		d.closeOnPane(tab.id, &d.tabs2, &d.active2)
 	}
 }
 

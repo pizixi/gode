@@ -44,6 +44,7 @@ type projDlg struct {
 	title, body, okText string
 	danger              bool
 	ok                  func()
+	leave               *leaveSave
 
 	branchName string
 	branchFn   func()
@@ -69,7 +70,7 @@ func (a *App) closeProjDlg() { a.pd = projDlg{} }
 
 // cancelProjDlg 请求关闭当前项目对话框(保留 kind 直到 dialogOpen 退场结束)。
 func (a *App) cancelProjDlg() {
-	if a.pd.kind != "" {
+	if a.pd.kind != "" && (a.pd.leave == nil || !a.pd.leave.running) {
 		a.pd.open = false
 	}
 }
@@ -286,12 +287,13 @@ func (a *App) dlgFrame(c *ui.Context, key string, w float32, title string, body 
 			panel.Children(func() {
 				ui.Row(c).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, title).FontSize(theme.FsHead).FontWeight(600).Grow(1)
-					kit.Ib(c, "x", kit.IbOpt{Small: true, Tip: "关闭 Esc"}).OnClick(func() { a.pd.open = false; *open = false })
+					kit.Ib(c, "x", kit.IbOpt{Small: true, Tip: "关闭 Esc"}).
+						Disabled(a.pd.leave != nil && a.pd.leave.running).OnClick(func() { a.pd.open = false; *open = false })
 				})
 				body()
 			})
 		})
-		if !*open {
+		if !*open && (a.pd.leave == nil || !a.pd.leave.running) {
 			a.pd.open = false
 		}
 	})
@@ -611,20 +613,32 @@ func (a *App) workspaceDialog(c *ui.Context) {
 func (a *App) confirmDialog(c *ui.Context) {
 	t := a.tk
 	d := &a.pd
-	a.dlgFrame(c, "confirm", 400, d.title, func() {
+	w := float32(400)
+	if d.leave != nil {
+		w = 420
+	}
+	a.dlgFrame(c, "confirm", w, d.title, func() {
 		ui.Text(c, d.body).FontSize(theme.FsBody).TextColor(t.Tx2).LineHeight(theme.LhBody)
+		save := d.leave
+		saving := save != nil && save.running
+		if save != nil {
+			a.leaveSaveList(c, save)
+		}
 		ui.Row(c).Gap(8).Justify(ui.End).Margin(10, 0, 0, 0).Children(func() {
-			kit.Btn(c, "取消", kit.BtnOpt{Variant: kit.BtnGhost}).OnClick(a.cancelProjDlg)
+			kit.Btn(c, "取消", kit.BtnOpt{Variant: kit.BtnGhost}).Disabled(saving).OnClick(a.cancelProjDlg)
 			v := kit.BtnPri
 			if d.danger {
 				v = kit.BtnDanger
 			}
-			if kit.Btn(c, d.okText, kit.BtnOpt{Variant: v}).Clicked() {
+			if kit.Btn(c, d.okText, kit.BtnOpt{Variant: v}).Disabled(saving).Clicked() {
 				f := d.ok
 				a.closeProjDlg()
 				if f != nil {
 					f()
 				}
+			}
+			if save != nil {
+				kit.Btn(c, save.label, kit.BtnOpt{Variant: kit.BtnPri}).Disabled(saving).OnClick(func() { a.saveBeforeLeaving(save) })
 			}
 		})
 	})

@@ -104,11 +104,22 @@ func (t *ideTab) dirty() bool {
 	return t.textDirty() || t.eolNow() != t.eolSaved()
 }
 
+func (t *ideTab) editBuffer() *editor.Buffer {
+	if t.diff && t.dv != nil && t.dv.Editable {
+		return t.dv.New
+	}
+	return t.buf
+}
+
+func (t *ideTab) hasEdits() bool {
+	return t.dirty() || t.diff && t.dv != nil && t.dv.Editable && t.dv.New.Modified()
+}
+
 func (tab *ideTab) keepEditedPreview() {
 	if !tab.preview {
 		return
 	}
-	if tab.dirty() || tab.diff && tab.dv != nil && tab.dv.Editable && tab.dv.New.Modified() {
+	if tab.hasEdits() {
 		tab.preview = false
 	}
 }
@@ -466,6 +477,27 @@ func (d *ide) reloadOpen() {
 	}
 }
 
+// syncSavedFile 复用刚写入的内容更新同一文件中干净的标签，不重复读盘。
+func (d *ide) syncSavedFile(p, src string) {
+	var clean []*ideTab
+	for _, tabs := range [][]*ideTab{d.tabs, d.tabs2} {
+		if t := d.tabOn(p, tabs); t != nil && t.buf != nil && !t.diff && !t.dirty() {
+			clean = append(clean, t)
+		}
+	}
+	if len(clean) == 0 {
+		return
+	}
+	text, eol := normEOL(src), detectEOL(src)
+	for i, t := range clean {
+		if i == 0 || t.buf != clean[0].buf {
+			setKeepCursor(t, text)
+			t.buf.MarkSaved()
+		}
+		t.saved, t.eol, t.eolDisk = text, eol, eol
+	}
+}
+
 // openAt 打开文件并(在下一次渲染时)选中 line 行 [col,end) 列的范围。
 func (d *ide) openAt(p string, line, col, end int, pin bool) {
 	d.openFile(p, pin)
@@ -622,8 +654,10 @@ func (d *ide) save() error {
 		if err := d.fs.Write(t.path, src); err != nil {
 			return err
 		}
+		t.dvNew = src
+		t.dv.New.MarkSaved()
 		d.invalidate()
-		d.reloadOpen()
+		d.syncSavedFile(t.path, src)
 		return nil
 	}
 	if t == nil || t.diff || t.buf == nil {
@@ -643,23 +677,35 @@ func (d *ide) save() error {
 		ideLog.Error("保存失败", "path", t.path, "err", err)
 		return err
 	}
-	t.saved = s
-	t.eolDisk = t.eolNow()
-	t.buf.MarkSaved()
+	d.finishTextSave(t, s, t.eolNow(), t.buf.Version(), true)
+	return nil
+}
+
+// finishTextSave 发布成功写入的版本，共享缓冲区的分栏使用同一份已保存内容。
+func (d *ide) finishTextSave(t *ideTab, text, eol string, version uint64, recordSnap bool) {
+	for _, tabs := range [][]*ideTab{d.tabs, d.tabs2} {
+		for _, tab := range tabs {
+			if tab.buf != t.buf {
+				continue
+			}
+			tab.saved, tab.eolDisk = text, eol
+			tab.extBanner, tab.extKeep = false, false
+			if !tab.extOrphan {
+				tab.extDeleted = false
+			}
+		}
+	}
+	if t.buf.Version() == version {
+		t.buf.MarkSaved()
+	}
 	if d.onSaved != nil {
 		d.onSaved(t.path)
 	}
 	d.invalidate()
-	if d.onDiskSnap != nil {
+	if recordSnap && d.onDiskSnap != nil {
 		d.onDiskSnap(t)
 	}
-	t.extBanner = false
-	t.extKeep = false
-	if !t.extOrphan {
-		t.extDeleted = false
-	}
-	ideLog.Info("已保存", "path", t.path, "bytes", len(s))
-	return nil
+	ideLog.Info("已保存", "path", t.path, "bytes", len(text))
 }
 
 // fileGit 返回文件在工作区的 Git 状态("" = 未改动)。

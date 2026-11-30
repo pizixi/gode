@@ -166,15 +166,7 @@ func (a *App) closeHere() closeKind {
 	switch k {
 	case closeTab:
 		tb := d.cur()
-		log.Info("关闭", "对象", k, "tab", tb.id, "组", d.paneSel, "未保存", a.closeLoses(tb))
-		if a.closeLoses(tb) { // ⌘W 比点 × 容易误按:会丢修改时先确认
-			a.confirmDlg("不保存就关闭?", "「"+a.tabTitle(tb)+"」有未保存的修改,关闭后这些修改会丢失。", "不保存并关闭", true, func() {
-				if d.cur() == tb {
-					a.closeCurTab()
-				}
-			})
-			break
-		}
+		log.Info("关闭", "对象", k, "tab", tb.id, "组", d.paneSel, "未保存", tb.hasEdits())
 		a.closeCurTab()
 	case closeGroup:
 		log.Info("关闭", "对象", k, "组", d.paneSel)
@@ -198,20 +190,6 @@ func (a *App) closeHere() closeKind {
 	return k
 }
 
-// closeLoses 关掉这个标签会不会丢未保存的修改(同一份缓冲区还开在另一组里就不会)。
-func (a *App) closeLoses(tb *ideTab) bool {
-	if tb == nil || !tb.dirty() {
-		return false
-	}
-	d := a.ide
-	for _, o := range append(append([]*ideTab{}, d.tabs...), d.tabs2...) {
-		if o != tb && o.buf == tb.buf {
-			return false
-		}
-	}
-	return true
-}
-
 // closeCurTab 关掉焦点组的当前标签(只关这一组里的;同一文件在另一组的标签留着)。
 func (a *App) closeCurTab() {
 	d := a.ide
@@ -219,15 +197,7 @@ func (a *App) closeCurTab() {
 	if tb == nil {
 		return
 	}
-	if d.splitDir == 0 {
-		a.closeWsTab(tb.id) // 没拆分:与点标签上的 × 同一条路
-		return
-	}
-	if d.paneSel == 1 {
-		d.closeOnPane(tb.id, &d.tabs2, &d.active2)
-	} else {
-		d.closeOnPane(tb.id, &d.tabs, &d.active)
-	}
+	a.closeTabOnPane(tb.id, d.paneSel)
 }
 
 // closeWindowOnly 与窗口关闭按钮走相同的关闭处理。

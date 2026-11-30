@@ -263,8 +263,30 @@ func (a *App) demoProjectSession(mode string) {
 		a.switchProjectFS(a.ide.fs, a.ide.git, a.ide.headOf)
 		a.applyProjectRuntime(state)
 		a.demoRightPanel("tabs")
-	case "confirm":
+	case "confirm", "confirm-saving", "confirm-error":
 		a.askProjectSwitch(func() { a.ActivateWorkspace("ws-fullstack") })
+		if save := a.pd.leave; save != nil {
+			switch mode {
+			case "confirm-saving":
+				save.running, save.demoEnd = true, time.Now().Add(3*time.Second)
+			case "confirm-error":
+				a.pd.err = save.tabs[0].path + " 保存失败：请检查写入权限后重试。"
+			}
+		}
+	case "confirm-tab", "confirm-group":
+		if mode == "confirm-group" {
+			a.splitEditor(1)
+		}
+		for _, tab := range a.ide.tabs {
+			if tab.hasEdits() {
+				if mode == "confirm-tab" {
+					a.askCloseEditorTab(tab)
+				} else {
+					a.closePane(0)
+				}
+				break
+			}
+		}
 	case "loading", "missing":
 		if tab := a.ide.cur(); tab != nil {
 			tab.buf, tab.st, tab.err, tab.restoring = nil, nil, "", mode == "loading"

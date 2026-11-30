@@ -18,6 +18,10 @@ func (a *App) ensureWindowCloseHook() {
 		if appQuitting.Load() {
 			return
 		}
+		if a.pd.leave != nil && a.pd.leave.running {
+			event.PreventDefault()
+			return
+		}
 		if !a.secondary && a.CloseHides() {
 			event.PreventDefault()
 			a.win.Hide()
@@ -25,7 +29,7 @@ func (a *App) ensureWindowCloseHook() {
 			return
 		}
 		for _, tab := range a.allFileTabs() {
-			if tab != nil && (tab.dirty() || tab.diff && tab.dv != nil && tab.dv.Editable && tab.dv.New.Modified()) {
+			if tab != nil && tab.hasEdits() {
 				event.PreventDefault()
 				a.confirmCloseWindow(a.win.Destroy)
 				a.redraw()
@@ -36,5 +40,5 @@ func (a *App) ensureWindowCloseHook() {
 }
 
 func (a *App) confirmCloseWindow(closeWindow func()) {
-	a.confirmDlg("不保存就关闭窗口?", "这个窗口里有未保存的修改，关闭后这些修改会丢失。", "不保存并关闭", true, closeWindow)
+	a.confirmLeaving("关闭窗口", "关闭", a.allFileTabs(), closeWindow)
 }

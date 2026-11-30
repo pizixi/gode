@@ -307,7 +307,7 @@ func (a *App) etabPane(c *ui.Context, tb *ideTab, pane int8) {
 		}
 		// 右侧:未保存圆点,悬停 / 当前标签显示关闭
 		slot := ui.Row(c).Size(14, 14).Justify(ui.Center).AlignItems(ui.Center).Radius(t.RXs()).Shrink(0)
-		if tb.dirty() && !hov {
+		if tb.hasEdits() && !hov {
 			slot.Children(func() { ui.Box(c).Size(6, 6).Radius(3).Background(t.Tx3) })
 			return
 		}

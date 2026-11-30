@@ -101,7 +101,7 @@ func (a *App) openedEditorRow(c *ui.Context, tb *ideTab) {
 			x.Background(t.Fill2)
 		}
 		if x.Clicked() {
-			a.closeWsTab(tb.id)
+			a.askCloseEditorTab(tb)
 		}
 		x.Children(func() { kit.Ic(c, "x", kit.S12).TextColor(t.Tx3) })
 	})

@@ -134,10 +134,22 @@
       dialog.addEventListener('cancel', () => { state.rightConfirm = false; render(); });
       dialog.showModal();
     }
-    if (state.page === 'work' && state.session === 'confirm') {
-      $('#vmain').insertAdjacentHTML('beforeend', `<dialog id="project-switch"><div class="dlg"><strong>不保存就切换项目?</strong><p class="t2">当前项目有未保存的修改，切换后这些修改会丢失。</p><div class="f ai g2"><span class="grow"></span><button class="btn" ${action('session-dismiss')} autofocus>取消</button><button class="btn danger" ${action('session-switch')}>不保存并切换</button></div></div></dialog>`);
+    if (state.page === 'work' && ['confirm', 'confirm-tab', 'confirm-group', 'confirm-saving', 'confirm-error'].includes(state.session)) {
+      const name = state.session === 'confirm-tab' ? '关闭标签' : state.session === 'confirm-group' ? '关闭编辑器组' : '切换项目';
+      $('#vmain').insertAdjacentHTML('beforeend', IDE.saveBefore(name, state.session.slice(8), 'id="project-switch"'));
       const dialog = $('#project-switch');
-      dialog.addEventListener('cancel', () => { state.session = ''; render(); });
+      dialog.addEventListener('cancel', event => {
+        if (state.session === 'confirm-saving') event.preventDefault();
+        else { state.session = ''; render(); }
+      });
+      dialog.addEventListener('click', event => {
+        const leave = event.target.closest('[data-leave]')?.dataset.leave;
+        if (leave) {
+          if (leave !== 'cancel' && name === '切换项目') Object.assign(state, { panel: false, rightOpen: true, rightWidth: 280 });
+          state.session = '';
+          render();
+        }
+      });
       dialog.showModal();
     }
     if (state.page === 'work' && state.session === 'save-error') {
@@ -172,7 +184,6 @@
     switch (id) {
       case 'toggle-restore': state.restore = !state.restore; break;
       case 'session-dismiss': state.session = ''; break;
-      case 'session-switch': Object.assign(state, { session: '', panel: false, rightOpen: true, rightWidth: 280 }); break;
       case 'toggle-file-preview':
         state.filePreview = !state.filePreview;
         control.classList.toggle('on', state.filePreview);
