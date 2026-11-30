@@ -12,10 +12,13 @@ import (
 )
 
 type termGridCache struct {
-	font    ui.Font
-	metrics ui.FontMetrics
-	cellW   float32
-	glyphs  map[termGridKey]termGridGlyph
+	font     ui.Font
+	metrics  ui.FontMetrics
+	cellW    float32
+	glyphs   map[termGridKey]termGridGlyph
+	inkProbe *termInkProbe
+	inkBatch []termInkRequest
+	inkBusy  bool
 }
 
 type termGridKey struct {
@@ -24,8 +27,10 @@ type termGridKey struct {
 }
 
 type termGridGlyph struct {
-	glyphs []ui.Glyph
-	width  float32
+	glyphs  []ui.Glyph
+	width   float32
+	ink     ui.Rect
+	needInk bool
 }
 
 type termGridCells struct {
@@ -154,6 +159,7 @@ func (cache *termGridCache) configure(font ui.Font) {
 	}
 	cache.font, cache.metrics = font, font.Metrics()
 	cache.glyphs = make(map[termGridKey]termGridGlyph)
+	cache.inkBatch = nil
 	cache.cellW = cache.shape("M", false, false).width
 	if cache.cellW < 4 {
 		cache.cellW = 6.9
@@ -162,23 +168,32 @@ func (cache *termGridCache) configure(font ui.Font) {
 
 func (cache *termGridCache) shape(text string, bold, italic bool) termGridGlyph {
 	key := termGridKey{text: text, bold: bold && cache.font.Weight != 700, italic: italic}
-	if glyph, ok := cache.glyphs[key]; ok {
-		return glyph
-	}
-	font := cache.font
-	font.Italic = italic
-	if bold {
-		font.Weight = 700
-	}
-	glyph := termGridGlyph{glyphs: ui.Shape(text, font)}
-	for _, item := range glyph.glyphs {
-		glyph.width = max(glyph.width, item.X+item.Advance)
-	}
-	if len(text) <= 128 {
+	glyph, found := cache.glyphs[key]
+	if !found {
+		font := cache.font
+		font.Italic = italic
+		if bold {
+			font.Weight = 700
+		}
+		glyph.glyphs = ui.Shape(text, font)
+		for _, item := range glyph.glyphs {
+			glyph.width = max(glyph.width, item.X+item.Advance)
+		}
+		if len(text) > 128 {
+			return glyph
+		}
 		if len(cache.glyphs) >= 2048 {
 			clear(cache.glyphs)
 		}
+		glyph.needInk = len(glyph.glyphs) > 0 && termPrivateIcon(text)
+	}
+	queue := glyph.needInk && !cache.inkBusy && len(cache.inkBatch) < termInkBatchSize
+	if !found || queue {
 		key.text = strings.Clone(text)
+		if queue {
+			cache.inkBatch = append(cache.inkBatch, termInkRequest{key: key, glyphs: glyph.glyphs})
+			glyph.needInk = false
+		}
 		cache.glyphs[key] = glyph
 	}
 	return glyph
@@ -256,6 +271,7 @@ func (a *App) termGrid(c *ui.Context, tp *termPanel, screen *term.Screen, focuse
 			}
 			painter.Fill(caret, cursorColor, 0)
 		}
+		a.measureTermInk()
 	})
 }
 
@@ -403,6 +419,17 @@ func paintTermGridGlyph(painter *ui.Painter, glyph termGridGlyph, cell ui.Rect, 
 	if cell.W <= 0 || len(glyph.glyphs) == 0 {
 		return
 	}
+	x := cell.X + max(0, (cell.W-glyph.width)/2)
+	if glyph.ink.W > 0 && glyph.ink.H > 0 {
+		fitX, fitY, scaleX, scaleY := fitTermGlyphInk(glyph.ink, cell, x, baseline, .5/painter.Scale())
+		transform := ui.Scaling(scaleX, scaleY).Then(ui.Translation(fitX-x, fitY-baseline))
+		painter.Clip(cell, 0, func() {
+			painter.Transform(transform, x, baseline, func() {
+				painter.Glyphs(glyph.glyphs, x, baseline, color)
+			})
+		})
+		return
+	}
 	if glyph.width > cell.W+.01 {
 		painter.Clip(cell, 0, func() {
 			painter.Transform(ui.Scaling(cell.W/glyph.width, 1), cell.X, baseline, func() {
@@ -411,7 +438,6 @@ func paintTermGridGlyph(painter *ui.Painter, glyph termGridGlyph, cell ui.Rect, 
 		})
 		return
 	}
-	x := cell.X + max(0, (cell.W-glyph.width)/2)
 	if clip {
 		painter.Clip(cell, 0, func() { painter.Glyphs(glyph.glyphs, x, baseline, color) })
 	} else {

@@ -91,3 +91,29 @@ func TestTermGridPowerlineDoesNotTriggerWindowsNerdWarning(t *testing.T) {
 		t.Fatal("其他 Nerd Font 图标仍应触发检查")
 	}
 }
+
+func TestTermGridFitsIconInkWithoutMovingCells(t *testing.T) {
+	cell := ui.Rect{X: 10, Y: 20, W: 8, H: 20}
+	for _, test := range []struct {
+		name       string
+		ink        ui.Rect
+		scaleX     float32
+		scaleY     float32
+		wantShiftX bool
+	}{
+		{"负左边距", ui.Rect{X: -2, Y: -9, W: 7, H: 12}, 1, 1, true},
+		{"超宽图标", ui.Rect{X: -1, Y: -9, W: 14, H: 12}, .5, 1, true},
+		{"超高图标", ui.Rect{X: 1, Y: -20, W: 5, H: 38}, 1, .5, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			pen, baseline, scaleX, scaleY := fitTermGlyphInk(test.ink, cell, cell.X, 32, .5)
+			if scaleX != test.scaleX || scaleY != test.scaleY || (pen != cell.X) != test.wantShiftX {
+				t.Fatalf("字形应优先平移，只缩放超出的方向：位置 %v，倍率 %vx%v", pen, scaleX, scaleY)
+			}
+			left, top := pen+test.ink.X*scaleX, baseline+test.ink.Y*scaleY
+			if left < cell.X || left+test.ink.W*scaleX > cell.X+cell.W || top < cell.Y || top+test.ink.H*scaleY > cell.Y+cell.H {
+				t.Fatal("字形轮廓超出原字符格")
+			}
+		})
+	}
+}

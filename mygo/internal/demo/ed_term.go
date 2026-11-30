@@ -19,7 +19,7 @@ const TermGridTitle = "✳ Claude Code"
 const TermSingleTabTitle = "✳ Claude Code · router-demo · 校对窄窗口的终端标题与操作按钮"
 
 func TermGridLines() []TermLine {
-	lines := make([]TermLine, 0, 47)
+	lines := make([]TermLine, 0, 48)
 	for row := 1; row <= 36; row++ {
 		lines = append(lines, TermLine{Segs: []TermSeg{{Text: fmt.Sprintf("%02d  构建输出 · router-demo", row)}}})
 	}
@@ -33,6 +33,7 @@ func TermGridLines() []TermLine {
 		{Segs: []TermSeg{{Text: "╰────╯  ╘══╛  ▗▚▞▙▛▜▟"}}},
 		{Segs: []TermSeg{{Text: "\ue0b6", Kind: 'c'}, {Text: " main ", Kind: 'a'}, {Text: "\ue0b4", Kind: 'c'}}},
 		{Segs: []TermSeg{{Text: "\ue0b6", Kind: 'l'}, {Text: "\U000f035b 模型 Alpha", Kind: 'v'}, {Text: "\ue0b0", Kind: 'j'}, {Text: " main ", Kind: 'a'}, {Text: "\ue0b4", Kind: 'c'}}},
+		{Segs: []TermSeg{{Text: "\ue0b6", Kind: 'c'}, {Text: "\U000f04c5 --  \U000f0150 11-30 15:15 ", Kind: 'a'}, {Text: "\ue0b4", Kind: 'c'}}},
 		{Segs: []TermSeg{{Text: "进度 ████████░░░░ 67%", Kind: 'p'}}},
 		{Segs: []TermSeg{{Text: `PS C:\项目\demo> `, Kind: 'b'}}},
 	}...)
