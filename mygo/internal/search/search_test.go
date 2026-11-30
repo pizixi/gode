@@ -220,3 +220,16 @@ func TestPreview(t *testing.T) {
 		t.Fatalf("长行应前后截断:%q %q %q", pre, hit, post)
 	}
 }
+
+func TestPreviewClipsLongUnicodeMatch(t *testing.T) {
+	line := strings.Repeat("甲", 10000) + strings.Repeat("猫", 10000) + "结束"
+	fs := workspace.NewMem("p", map[string]string{"long.txt": line})
+	res, err := Run(context.Background(), fs, Query{Text: `猫+`, Regex: true})
+	if err != nil || res.Total != 1 || len(res.Files) != 1 {
+		t.Fatalf("预期一条长命中，实际 %d 处、%d 个文件，错误 %v", res.Total, len(res.Files), err)
+	}
+	pre, hit, post := Preview(res.Files[0].Matches[0], 60)
+	if pre != "" || hit != strings.Repeat("猫", 59)+"…" || post != "" {
+		t.Fatal("长命中应在字符边界截断，省略号须计入预览上限")
+	}
+}

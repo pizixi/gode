@@ -40,10 +40,11 @@ type Query struct {
 
 // Match 是一处命中。Line 从 0 起;Col / End 是该行内的字符列(半开区间)。
 type Match struct {
-	Path     string
-	Line     int
-	Col, End int
-	Text     string // 整行(不含换行)
+	Path               string
+	Line               int
+	Col, End           int
+	Text               string // 整行(不含换行)
+	startByte, endByte int    // 预览直接从字节边界开始读取。
 }
 
 // FileResult 是一个文件里的全部命中。
@@ -207,7 +208,10 @@ func searchFile(ctx context.Context, fs workspace.FS, p string, re *regexp.Regex
 			if len(fr.Matches) == 0 {
 				fr.Digest = sha256.Sum256([]byte(src))
 			}
-			fr.Matches = append(fr.Matches, Match{Path: p, Line: lineNumber, Col: col, End: end, Text: text})
+			fr.Matches = append(fr.Matches, Match{
+				Path: p, Line: lineNumber, Col: col, End: end, Text: text,
+				startByte: loc[0], endByte: loc[1],
+			})
 			if len(fr.Matches) >= room {
 				return fr
 			}
@@ -434,35 +438,49 @@ func matchCase(orig, repl string) string {
 
 // ───────── 预览 ─────────
 
-// Preview 把命中行拆成「前文 / 命中 / 后文」:去掉行首缩进,过长时前后各留上下文并加省略号。
+// Preview 把命中行拆成前文、命中和后文，去掉行首缩进并限制总字符数。
 func Preview(m Match, maxRunes int) (pre, hit, post string) {
-	rs := []rune(m.Text)
-	col, end := m.Col, m.End
-	if end > len(rs) {
-		end = len(rs)
+	start, end := m.startByte, m.endByte
+	if end <= start {
+		col := max(0, m.Col)
+		start = bytesForRunes(m.Text, col)
+		end = start + bytesForRunes(m.Text[start:], max(0, m.End-col))
 	}
-	if col > end {
-		col = end
+	hit = clipPreviewPrefix(m.Text[start:end], maxRunes)
+	room := maxRunes - utf8.RuneCountInString(hit)
+	if room <= 0 {
+		return "", hit, ""
 	}
-	lead := 0
-	for lead < col && (rs[lead] == ' ' || rs[lead] == '\t') {
-		lead++
+	pre = clipPreviewSuffix(strings.TrimLeft(m.Text[:start], " \t"), room/3)
+	post = clipPreviewPrefix(m.Text[end:], room-utf8.RuneCountInString(pre))
+	return pre, hit, post
+}
+
+func clipPreviewPrefix(text string, maxRunes int) string {
+	if maxRunes <= 0 {
+		return ""
 	}
-	rs, col, end = rs[lead:], col-lead, end-lead
-	hit = string(rs[col:end])
-	before, after := rs[:col], rs[end:]
-	room := maxRunes - len([]rune(hit))
-	if room < 8 {
-		room = 8
+	if end := bytesForRunes(text, maxRunes); end < len(text) {
+		_, width := utf8.DecodeLastRuneInString(text[:end])
+		return text[:end-width] + "…"
 	}
-	if len(before) > room/3 {
-		before = append([]rune("…"), before[len(before)-room/3:]...)
+	return text
+}
+
+func clipPreviewSuffix(text string, maxRunes int) string {
+	if maxRunes <= 0 {
+		return ""
 	}
-	room -= len(before)
-	if len(after) > room {
-		after = append(append([]rune{}, after[:max(room, 0)]...), '…')
+	start := len(text)
+	for i := 0; i < maxRunes && start > 0; i++ {
+		_, width := utf8.DecodeLastRuneInString(text[:start])
+		start -= width
 	}
-	return string(before), hit, string(after)
+	if start == 0 {
+		return text
+	}
+	_, width := utf8.DecodeRuneInString(text[start:])
+	return "…" + text[start+width:]
 }
 
 // ───────── glob ─────────
