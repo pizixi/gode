@@ -18,6 +18,51 @@ type termGridGlyph struct {
 	width, height float32
 }
 
+type termGridCells struct {
+	bounds ui.Rect
+	cols   int
+	width  float32
+}
+
+func (cells termGridCells) rect(first, last int) ui.Rect {
+	first, last = min(max(first, 0), cells.cols), min(max(last, 0), cells.cols)
+	left := cells.bounds.X + float32(first)*cells.width
+	right := cells.bounds.X + float32(last)*cells.width
+	return ui.Rect{X: left, Y: cells.bounds.Y, W: max(0, right-left), H: cells.bounds.H}
+}
+
+type termGridTints struct {
+	selected, match, current ui.Color
+}
+
+func termHighlightTints(colors *theme.Tokens) termGridTints {
+	if colors.Dark() {
+		return termGridTints{colors.Ac.Alpha(.38), colors.Warn.Alpha(.32), colors.Ac.Alpha(.50)}
+	}
+	return termGridTints{colors.Ac.Alpha(.24), colors.Warn.Alpha(.24), colors.Ac.Alpha(.46)}
+}
+
+type termGridMatch uint8
+
+const (
+	termNoMatch termGridMatch = iota
+	termMatch
+	termCurrentMatch
+)
+
+func termGridMatches(dst []termGridMatch, hits []rowHit) {
+	clear(dst)
+	for _, hit := range hits {
+		style := termMatch
+		if hit.cur {
+			style = termCurrentMatch
+		}
+		for col := max(0, hit.c0); col < min(len(dst), hit.c1); col++ {
+			dst[col] = max(dst[col], style)
+		}
+	}
+}
+
 func (a *App) termPreviewGrid(c *ui.Context, tp *termPanel) {
 	if tp.cellW == 0 {
 		width, _ := c.MeasureText(10000, ui.Span{Text: "MMMMMMMMMM", Font: termFamily, Size: termFont})
@@ -29,8 +74,12 @@ func (a *App) termPreviewGrid(c *ui.Context, tp *termPanel) {
 			var line term.Line
 			for _, seg := range sample.Segs {
 				run := term.Run{Text: seg.Text, Bold: seg.Kind == 'b'}
-				if seg.Kind == 'p' {
+				switch seg.Kind {
+				case 'p':
 					run.Fg = term.Color{Kind: 1, Idx: 2}
+				case 'a':
+					run.Fg = term.Color{Kind: 2, R: 234, G: 243, B: 255}
+					run.Bg = term.Color{Kind: 2, R: 49, G: 89, B: 141}
 				}
 				line = append(line, run)
 			}
@@ -38,17 +87,32 @@ func (a *App) termPreviewGrid(c *ui.Context, tp *termPanel) {
 		}
 		screen.CursorY, screen.CursorX = len(screen.Lines)-1, 18
 		tp.scr = screen
+		if tp.preview == "highlights" {
+			tp.find = termFind{open: true, query: "中文|ABC|é", re: true}
+			row := len(screen.Lines) - 2
+			tp.sel = termSel{on: true, a: cellPos{row, 5}, b: cellPos{row, 12}}
+		}
 	}
 	ui.Column(c).Grow(1).MinHeight(0).Clip().Children(func() {
 		body := ui.Column(c).Key("termgrid-preview").Grow(1).MinHeight(0).Focusable().Cursor(ui.CursorText)
 		tp.bodyR = body.Bounds()
+		if tp.focusIt {
+			body.Focus()
+			tp.focusIt = false
+		}
+		a.termHasFocus = body.Focused()
 		body.HandleInput(func(ev ui.InputEvent) bool { return a.termInput(c, tp, ev) })
 		body.Children(func() {
+			tp.over = tp.over[:0]
 			a.termViewport(c, tp, func() { a.termGrid(c, tp, tp.scr, false, false) })
+			if tp.find.open || !tp.find.closingAt.IsZero() {
+				a.termFindBar(c, tp)
+			}
 		})
 		kit.Btn(c, "退出预览", kit.BtnOpt{Small: true, Variant: kit.BtnGhost}).OnClick(func() {
 			tp.cancelSelection()
 			tp.preview, tp.scr, tp.sel = "", nil, termSel{}
+			tp.find = termFind{}
 			tp.st.Y = math.MaxFloat32
 			a.redraw()
 		})
@@ -88,18 +152,30 @@ func (a *App) termGrid(c *ui.Context, tp *termPanel, screen *term.Screen, focuse
 	}
 	cursorStyle := a.prefs.Int("term.cursor", 0)
 	colors := a.tk
+	tints := termHighlightTints(colors)
 	ui.Box(c).Height(float32(len(screen.Lines)) * height).Shrink(0).Draw(func(painter *ui.Painter, bounds ui.Rect) {
 		scroll := tp.scrollY()
 		first := int(max(0, scroll/height-1))
 		last := min(len(screen.Lines), int(math.Ceil(float64((scroll+tp.viewH)/height)))+1)
+		cols := min(screen.Cols, max(0, int(bounds.W/cellWidth)))
+		var matches []termGridMatch
 		for row := first; row < last; row++ {
 			rowBounds := ui.Rect{X: bounds.X, Y: bounds.Y + float32(row)*height, W: bounds.W, H: height}
+			cells := termGridCells{bounds: rowBounds, cols: cols, width: cellWidth}
 			deco := a.rowDeco(tp, row, screen.Cols)
-			paintTermGridRow(painter, &tp.grid, colors, screen.Lines[row], deco, rowBounds, cellWidth)
-			if !showCursor || row != screen.CursorY {
+			var rowMatches []termGridMatch
+			if len(deco.hits) > 0 {
+				if matches == nil {
+					matches = make([]termGridMatch, cols)
+				}
+				termGridMatches(matches, deco.hits)
+				rowMatches = matches
+			}
+			paintTermGridRow(painter, &tp.grid, colors, tints, screen.Lines[row], deco, cells, rowMatches)
+			if !showCursor || row != screen.CursorY || screen.CursorX >= cols {
 				continue
 			}
-			caret := ui.Rect{X: bounds.X + float32(screen.CursorX)*cellWidth, Y: rowBounds.Y, W: cellWidth, H: height}
+			caret := cells.rect(screen.CursorX, screen.CursorX+1)
 			if tp.preedit != "" {
 				span := ui.Span{Text: tp.preedit, Font: termFamily, Size: termFont, Underline: true}
 				glyph := tp.grid.layout(span)
@@ -118,10 +194,12 @@ func (a *App) termGrid(c *ui.Context, tp *termPanel, screen *term.Screen, focuse
 	})
 }
 
-func paintTermGridRow(painter *ui.Painter, cache *termGridCache, colors *theme.Tokens, line term.Line, deco rowDeco, bounds ui.Rect, cellWidth float32) {
+func paintTermGridRow(painter *ui.Painter, cache *termGridCache, colors *theme.Tokens, tints termGridTints, line term.Line, deco rowDeco, cells termGridCells, matches []termGridMatch) {
+	bounds := cells.bounds
 	fillCols := func(first, last int, top, height float32, color ui.Color) {
-		if first < last {
-			painter.Fill(ui.Rect{X: bounds.X + float32(first)*cellWidth, Y: bounds.Y + top, W: float32(last-first) * cellWidth, H: height}, color, 0)
+		if rect := cells.rect(first, last); rect.W > 0 && height > 0 {
+			rect.Y, rect.H = rect.Y+top, height
+			painter.Fill(rect, color, 0)
 		}
 	}
 	column := 0
@@ -131,14 +209,25 @@ func paintTermGridRow(painter *ui.Painter, cache *termGridCache, colors *theme.T
 			fillCols(column, end, 0, bounds.H, background)
 		}
 		column = end
-	}
-	fillCols(deco.sel[0], deco.sel[1], 0, bounds.H, colors.Ac.Alpha(.32))
-	for _, hit := range deco.hits {
-		color := colors.Warn.Alpha(.38)
-		if hit.cur {
-			color = colors.Ac.Alpha(.62)
+		if column >= cells.cols {
+			break
 		}
-		fillCols(hit.c0, hit.c1, 1, bounds.H-2, color)
+	}
+	fillCols(deco.sel[0], deco.sel[1], 0, bounds.H, tints.selected)
+	for start := 0; start < len(matches); {
+		style := matches[start]
+		end := start + 1
+		for end < len(matches) && matches[end] == style {
+			end++
+		}
+		switch style {
+		case termMatch:
+			fillCols(start, end, 1, bounds.H-2, tints.match)
+		case termCurrentMatch:
+			fillCols(start, end, 1, bounds.H-2, tints.current)
+			fillCols(start, end, bounds.H-2, 1, colors.Ac)
+		}
+		start = end
 	}
 	fillCols(deco.link[0], deco.link[1], bounds.H-3, 1, colors.Ac)
 	if deco.cmd != 0 {
@@ -150,25 +239,104 @@ func paintTermGridRow(painter *ui.Painter, cache *termGridCache, colors *theme.T
 	}
 	column = 0
 	for _, run := range line {
-		for remaining := run.Text; remaining != ""; {
+		if column >= cells.cols {
+			break
+		}
+		base := runSpan(colors, run, "")
+		var adjusted [6]ui.Color
+		for remaining := run.Text; remaining != "" && column < cells.cols; {
 			cluster, width := ansi.FirstGraphemeCluster(remaining, ansi.GraphemeWidth)
 			remaining = remaining[len(cluster):]
 			if width <= 0 {
 				continue
 			}
-			cell := ui.Rect{X: bounds.X + float32(column)*cellWidth, Y: bounds.Y, W: float32(width) * cellWidth, H: bounds.H}
+			first := column
 			column += width
 			if cluster == " " && !run.Underline && !run.Strike {
 				continue
 			}
-			span := runSpan(colors, run, cluster)
+			cell := cells.rect(first, column)
+			span := base
+			span.Text = cluster
+			style := termNoMatch
+			if first < len(matches) {
+				style = matches[first]
+			}
+			selected := deco.sel[0] <= first && first < deco.sel[1]
+			if selected || style != termNoMatch {
+				idx := int(style)
+				if selected {
+					idx += 3
+				}
+				if adjusted[idx].A == 0 {
+					bg, ok := runBackground(colors, run)
+					if !ok {
+						bg = colors.BG
+					}
+					adjusted[idx] = tints.textColor(colors, span.Color, bg, selected, style)
+				}
+				span.Color = adjusted[idx]
+			}
 			if !span.Underline && !span.Strikethrough && paintTermGridSymbol(painter, cluster, cell, span.Color) {
 				continue
 			}
 			glyph := cache.layout(span)
-			painter.TextLayout(glyph.layout, cell.X+max(0, (cell.W-glyph.width)/2), cell.Y+max(0, (cell.H-glyph.height)/2), span.Color)
+			x, y := cell.X+max(0, (cell.W-glyph.width)/2), cell.Y+max(0, (cell.H-glyph.height)/2)
+			if column >= cells.cols && glyph.width > cell.W {
+				painter.Clip(cell, 0, func() { painter.TextLayout(glyph.layout, x, y, span.Color) })
+			} else {
+				painter.TextLayout(glyph.layout, x, y, span.Color)
+			}
 		}
 	}
+}
+
+func (tints termGridTints) background(base ui.Color, selected bool, match termGridMatch) ui.Color {
+	if selected {
+		base = base.Mix(tints.selected, float32(tints.selected.A)/255)
+	}
+	switch match {
+	case termMatch:
+		return base.Mix(tints.match, float32(tints.match.A)/255)
+	case termCurrentMatch:
+		return base.Mix(tints.current, float32(tints.current.A)/255)
+	}
+	return base
+}
+
+func (tints termGridTints) textColor(colors *theme.Tokens, text, base ui.Color, selected bool, match termGridMatch) ui.Color {
+	background := tints.background(base, selected, match)
+	if gridContrast(background.Mix(text, float32(text.A)/255), background) >= 4.5 {
+		return text
+	}
+	if gridContrast(colors.Tx1, background) >= 4.5 {
+		return colors.Tx1
+	}
+	if black := ui.RGB(0, 0, 0); gridContrast(black, background) >= 4.5 {
+		return black
+	}
+	return ui.RGB(255, 255, 255)
+}
+
+var gridLinearRGB = func() [256]float64 {
+	var linear [256]float64
+	for value := range linear {
+		srgb := float64(value) / 255
+		if srgb <= .04045 {
+			linear[value] = srgb / 12.92
+		} else {
+			linear[value] = math.Pow((srgb+.055)/1.055, 2.4)
+		}
+	}
+	return linear
+}()
+
+func gridContrast(first, second ui.Color) float64 {
+	luminance := func(color ui.Color) float64 {
+		return .2126*gridLinearRGB[color.R] + .7152*gridLinearRGB[color.G] + .0722*gridLinearRGB[color.B]
+	}
+	left, right := luminance(first), luminance(second)
+	return (max(left, right) + .05) / (min(left, right) + .05)
 }
 
 var terminalBoxStrokes = map[string]string{

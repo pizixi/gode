@@ -1,17 +1,18 @@
 package app
 
 import (
+	"slices"
 	"testing"
 
 	"gode/internal/term"
 )
 
 func TestWordBound(t *testing.T) {
-	rs := []rune("foo bar")
-	if !wordBound(rs, 0, 3) || !wordBound(rs, 4, 7) {
+	const text = "foo bar"
+	if !wordBound(text, 0, 3) || !wordBound(text, 4, 7) {
 		t.Fatal("应对齐整词")
 	}
-	if wordBound(rs, 1, 3) {
+	if wordBound(text, 1, 3) {
 		t.Fatal("中间子串不算全词")
 	}
 }
@@ -58,17 +59,12 @@ func TestTermSelectionCopyAndWord(t *testing.T) {
 }
 
 func TestWordBoundFull(t *testing.T) {
-	rs := []rune("foo bar")
-	if !wordBound(rs, 0, 3) {
-		t.Fatal("foo 应是全词")
+	const text = "前缀 中文 foo后"
+	if !wordBound(text, len("前缀 "), len("前缀 中文")) {
+		t.Fatal("独立的中文词应是全词")
 	}
-	if wordBound(rs, 4, 7) == false {
-		// bar
-	} else if !wordBound(rs, 4, 7) {
-		t.Fatal("bar 应是全词")
-	}
-	if wordBound(rs, 1, 4) {
-		t.Fatal("oob 子串不应算全词")
+	if wordBound(text, len("前缀 中文 "), len("前缀 中文 foo")) {
+		t.Fatal("紧邻中文的 foo 不应算全词")
 	}
 }
 
@@ -91,6 +87,34 @@ func TestTermFind(t *testing.T) {
 	tp.refreshFind()
 	if len(tp.find.hits) != 0 {
 		t.Fatal("空查询没有命中")
+	}
+}
+
+func TestTermFindUsesGraphemeColumns(t *testing.T) {
+	tp := &termPanel{scr: fakeScreen("中é👩‍💻X文")}
+	tp.find = termFind{open: true, query: "中|́|💻|x|文|$", re: true}
+	tp.refreshFind()
+	want := []termHit{{0, 0, 2}, {0, 2, 3}, {0, 3, 5}, {0, 5, 6}, {0, 6, 8}, {0, 8, 8}}
+	if !slices.Equal(tp.find.hits, want) {
+		t.Fatalf("正则命中位置 %v，预期 %v", tp.find.hits, want)
+	}
+	tp.find.query, tp.find.re = "💻x", false
+	tp.refreshFind()
+	if want := []termHit{{0, 3, 6}}; !slices.Equal(tp.find.hits, want) {
+		t.Fatalf("字面量命中应着色完整 emoji：%v", tp.find.hits)
+	}
+}
+
+func TestTermSelectionKeepsWholeWideCell(t *testing.T) {
+	a := New(Options{Palette: "paper", Scheme: "a"})
+	tp := &termPanel{scr: fakeScreen("中X")}
+	tp.sel = termSel{on: true, a: cellPos{0, 1}, b: cellPos{0, 1}}
+	if got := a.rowDeco(tp, 0, 3).sel; got != [2]int{0, 2} || tp.selectedText() != "中" {
+		t.Fatalf("从后半格选择应绘制并复制整个字：%v %q", got, tp.selectedText())
+	}
+	tp.sel.b.col = 100
+	if got := a.rowDeco(tp, 0, 3).sel; got != [2]int{0, 3} {
+		t.Fatalf("选区不应超出字符格：%v", got)
 	}
 }
 

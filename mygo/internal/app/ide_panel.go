@@ -183,7 +183,7 @@ func (a *App) terminal(c *ui.Context) {
 		case "loading":
 			a.termLaunchState(c, "正在启动终端…", "取消", reset)
 			return
-		case "grid":
+		case "grid", "highlights":
 			a.termPreviewGrid(c, tp)
 			return
 		}

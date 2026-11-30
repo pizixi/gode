@@ -288,7 +288,7 @@ func (a *App) EditorDemo(spec string) {
 		}
 		if name == "termstate" {
 			switch arg {
-			case "error", "loading", "grid":
+			case "error", "loading", "grid", "highlights":
 				a.screen = ScreenWork
 				a.ide.bottomOpen, a.ide.bottomTab = true, "term"
 				a.ide.tpc().preview = arg

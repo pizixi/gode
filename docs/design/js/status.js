@@ -30,6 +30,7 @@
   const terminal = [
     ['滚轮回看', '向上滚动查看较早的输出，向下回到最新输出。滚轮一次只移动设定的行数，触控板按实际位移滚动。终端程序的鼠标上报不变。', '已实现 · 未实机测试'],
     ['跨页拖选', '按住左键拖到正文上下缘，视口继续滚动，选区从原起点延伸；拖选中也可用滚轮。松手立即停止，失去捕获则取消本次选择且不写剪贴板。预览：终端页的多屏输出；开发版：GODE_ED=termstate:grid。', '已实现 · 未实机测试'],
+    ['Windows 字符格与高亮', 'ANSI 底色、选区、查找命中按字符格绘制，不越过正文网格。中文、组合字符和 emoji 不会只着色半格。选区用主题强调色，普通命中用暖色，当前命中加底线；仅在这些高亮上校正低对比度文字。开发版：GODE_ED=termstate:highlights。', '已实现 · 未实机测试'],
   ];
   window.STATUS_BLOCK = (page) => {
     const rows = page === 'appearance' ? appearance : page === 'title-menus' ? titleMenus : page === 'brand' ? brand : page === 'terminal' ? terminal : ['work', 'empty'].includes(page) ? work : [['编辑器能力', '沿用原有编辑器实现；此页只展示界面参考。', '未实机测试'], ...(['search', 'scm'].includes(page) ? [sideScroll] : [])];

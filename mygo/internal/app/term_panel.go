@@ -402,7 +402,7 @@ func (a *App) termInput(c *ui.Context, tp *termPanel, ev ui.InputEvent) bool {
 		}
 	}
 	if tp.t == nil {
-		if tp.preview != "grid" {
+		if tp.preview != "grid" && tp.preview != "highlights" {
 			return false
 		}
 	} else if exited, _ := tp.t.Exited(); exited {

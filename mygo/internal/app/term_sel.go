@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"sort"
 	"strings"
 	"time"
 	"unicode"
@@ -154,6 +155,41 @@ func lineCells(ln term.Line) []string {
 	return cells
 }
 
+func expandTermCols(cells []string, start, end int) (int, int) {
+	for start > 0 && start < len(cells) && cells[start] == "" {
+		start--
+	}
+	for end < len(cells) && cells[end] == "" {
+		end++
+	}
+	return start, end
+}
+
+func termLineText(cells []string, lower bool) (string, []int) {
+	var text strings.Builder
+	byByte := make([]int, 0, len(cells))
+	for column, cluster := range cells {
+		if lower {
+			cluster = strings.ToLower(cluster)
+		}
+		text.WriteString(cluster)
+		for range len(cluster) {
+			byByte = append(byByte, column)
+		}
+	}
+	return text.String(), byByte
+}
+
+func termMatchCols(cells []string, byByte []int, start, end int) (int, int) {
+	if start >= len(byByte) {
+		return len(cells), len(cells)
+	}
+	if start == end {
+		return byByte[start], byByte[start]
+	}
+	return expandTermCols(cells, byByte[start], byByte[end-1]+1)
+}
+
 // norm 返回按先后排好的选区两端。
 func (s termSel) norm() (from, to cellPos) {
 	from, to = s.a, s.b
@@ -179,6 +215,7 @@ func (s termSel) span(row, cols int) (c0, c1 int, ok bool) {
 	if row == to.row {
 		c1 = to.col + 1
 	}
+	c0, c1 = min(max(c0, 0), cols), min(max(c1, 0), cols)
 	return c0, c1, c1 > c0
 }
 
@@ -189,17 +226,11 @@ func (tp *termPanel) selectedText() string {
 	}
 	from, to := tp.sel.norm()
 	var rows []string
-	for y := from.row; y <= to.row && y < len(tp.scr.Lines); y++ {
+	for y := max(0, from.row); y <= to.row && y < len(tp.scr.Lines); y++ {
 		cells := lineCells(tp.scr.Lines[y])
-		c0, c1 := 0, len(cells)
-		if y == from.row {
-			c0 = from.col
-		}
-		if y == to.row {
-			c1 = min(to.col+1, len(cells))
-		}
 		var s string
-		if c0 < c1 && c0 < len(cells) {
+		if c0, c1, ok := tp.sel.span(y, len(cells)); ok {
+			c0, c1 = expandTermCols(cells, c0, c1)
 			s = strings.Join(cells[c0:c1], "")
 		}
 		rows = append(rows, strings.TrimRight(s, " "))
@@ -319,34 +350,15 @@ func (a *App) linkAt(tp *termPanel, p cellPos) *termLink {
 		return nil
 	}
 	cells := lineCells(tp.scr.Lines[p.row])
-	// 字节偏移 → 列
-	var sb strings.Builder
-	var colAt []int // 每个字节所属的列
-	for c, g := range cells {
-		for range []byte(g) {
-			colAt = append(colAt, c)
-		}
-		sb.WriteString(g)
-	}
-	text := sb.String()
-	toCols := func(b0, b1 int) (int, int) {
-		if b0 >= len(colAt) {
-			return len(cells), len(cells)
-		}
-		c1 := len(cells)
-		if b1 < len(colAt) {
-			c1 = colAt[b1]
-		}
-		return colAt[b0], c1
-	}
+	text, byByte := termLineText(cells, false)
 	for _, m := range reURL.FindAllStringIndex(text, -1) {
-		c0, c1 := toCols(m[0], m[1])
+		c0, c1 := termMatchCols(cells, byByte, m[0], m[1])
 		if p.col >= c0 && p.col < c1 {
 			return &termLink{kind: "url", target: strings.TrimRight(text[m[0]:m[1]], ".,;:"), c0: c0, c1: c1}
 		}
 	}
 	for _, m := range reFile.FindAllStringIndex(text, -1) {
-		c0, c1 := toCols(m[0], m[1])
+		c0, c1 := termMatchCols(cells, byByte, m[0], m[1])
 		if p.col < c0 || p.col >= c1 {
 			continue
 		}
@@ -421,8 +433,9 @@ func (tp *termPanel) refreshFind() {
 		return
 	}
 	var re *regexp.Regexp
-	if f.re && f.query != "" {
-		pat := f.query
+	query := f.query
+	if f.re {
+		pat := query
 		if !f.cs {
 			pat = "(?i)" + pat
 		}
@@ -432,65 +445,36 @@ func (tp *termPanel) refreshFind() {
 			f.cur = 0
 			return
 		}
+	} else if !f.cs {
+		query = strings.ToLower(query)
 	}
 	for y, ln := range tp.scr.Lines {
 		cells := lineCells(ln)
-		// 逐格拼出文本,同时记下每个字符起始的列
-		var sb strings.Builder
-		var cols []int
-		for c, g := range cells {
-			if g == "" {
-				continue
-			}
-			s := g
-			if !f.cs {
-				s = strings.ToLower(s)
-			}
-			for range []rune(s) {
-				cols = append(cols, c)
-			}
-			sb.WriteString(s)
-		}
-		text := sb.String()
+		text, byByte := termLineText(cells, re == nil && !f.cs)
 		matchAt := func(b0, b1 int) {
-			c0 := 0
-			if b0 < len(cols) {
-				c0 = cols[b0]
-			}
-			c1 := len(cells)
-			if b1 < len(cols) {
-				c1 = cols[b1]
-			}
+			c0, c1 := termMatchCols(cells, byByte, b0, b1)
 			f.hits = append(f.hits, termHit{y, c0, c1})
 		}
 		if re != nil {
-			locs := re.FindAllStringIndex(text, -1)
-			for _, m := range locs {
+			for _, m := range re.FindAllStringIndex(text, -1) {
 				matchAt(m[0], m[1])
 			}
 			continue
 		}
-		q := f.query
-		if !f.cs {
-			q = strings.ToLower(q)
-		}
-		rs := []rune(text)
-		qr := []rune(q)
-		qc := len(qr)
-		for i := 0; i+qc <= len(rs); i++ {
-			if string(rs[i:i+qc]) != string(qr) {
+		for offset := 0; offset < len(text); {
+			found := strings.Index(text[offset:], query)
+			if found < 0 {
+				break
+			}
+			start := offset + found
+			end := start + len(query)
+			if f.word && !wordBound(text, start, end) {
+				_, size := utf8.DecodeRuneInString(text[start:])
+				offset = start + size
 				continue
 			}
-			if f.word && !wordBound(rs, i, i+qc) {
-				continue
-			}
-			c0 := cols[i]
-			c1 := len(cells)
-			if i+qc < len(cols) {
-				c1 = cols[i+qc]
-			}
-			f.hits = append(f.hits, termHit{y, c0, c1})
-			i += qc - 1
+			matchAt(start, end)
+			offset = end
 		}
 	}
 	if f.cur >= len(f.hits) {
@@ -507,7 +491,7 @@ func (a *App) findStep(tp *termPanel, dir int) {
 	}
 	f.cur = (f.cur + dir + len(f.hits)) % len(f.hits)
 	h := f.hits[f.cur]
-	top := float32(h.row)*termLineH + 6
+	top := float32(h.row)*termLineH + padYTerm
 	tp.st.Y = max(0, top-tp.viewH/2)
 }
 
@@ -614,13 +598,16 @@ type rowHit struct {
 func (a *App) rowDeco(tp *termPanel, row, cols int) rowDeco {
 	var d rowDeco
 	if c0, c1, ok := tp.sel.span(row, cols); ok {
-		d.sel = [2]int{c0, c1}
+		if tp.scr != nil && row >= 0 && row < len(tp.scr.Lines) && (c0 > 0 || c1 < cols) {
+			c0, c1 = expandTermCols(lineCells(tp.scr.Lines[row]), c0, c1)
+		}
+		d.sel = [2]int{c0, min(c1, cols)}
 	}
 	if tp.find.open {
-		for i, h := range tp.find.hits {
-			if h.row == row {
-				d.hits = append(d.hits, rowHit{h.c0, h.c1, i == tp.find.cur})
-			}
+		hits := tp.find.hits
+		first := sort.Search(len(hits), func(i int) bool { return hits[i].row >= row })
+		for i := first; i < len(hits) && hits[i].row == row; i++ {
+			d.hits = append(d.hits, rowHit{hits[i].c0, hits[i].c1, i == tp.find.cur})
 		}
 	}
 	if tp.link != nil && tp.hoverOn && tp.hover.row == row {
@@ -649,17 +636,13 @@ func (a *App) rowDeco(tp *termPanel, row, cols int) rowDeco {
 	return d
 }
 
-func wordBound(rs []rune, a, b int) bool {
+func wordBound(text string, start, end int) bool {
 	isW := func(r rune) bool {
 		return r == '_' || r == '-' || unicode.IsLetter(r) || unicode.IsDigit(r)
 	}
-	if a > 0 && isW(rs[a-1]) {
-		return false
-	}
-	if b < len(rs) && isW(rs[b]) {
-		return false
-	}
-	return true
+	before, _ := utf8.DecodeLastRuneInString(text[:start])
+	after, _ := utf8.DecodeRuneInString(text[end:])
+	return !isW(before) && !isW(after)
 }
 
 // termMenu 是终端的右键菜单。

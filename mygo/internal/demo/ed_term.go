@@ -11,7 +11,7 @@ type TermLine struct {
 }
 type TermSeg struct {
 	Text string
-	Kind byte // 0 默认 / p 成功 / e 错误 / d 暗 / b 粗
+	Kind byte // 0 默认 / p 成功 / e 错误 / d 暗 / b 粗 / a ANSI 底色
 }
 
 const TermPreviewError = "终端启动失败: 找不到 Shell，请在终端设置里指定可执行文件（演示）"
@@ -24,7 +24,7 @@ func TermGridLines() []TermLine {
 	return append(lines, []TermLine{
 		{Segs: []TermSeg{{Text: `PS C:\项目\demo> `, Kind: 'b'}, {Text: "运行示例（演示）"}}},
 		{Segs: []TermSeg{{Text: "┌────────────────┐"}}},
-		{Segs: []TermSeg{{Text: "│ 中文 👩‍💻 ABC é │", Kind: 'p'}}},
+		{Segs: []TermSeg{{Text: "│ "}, {Text: "中文", Kind: 'a'}, {Text: " 👩‍💻 ABC é │", Kind: 'p'}}},
 		{Segs: []TermSeg{{Text: "└────────────────┘"}}},
 		{Segs: []TermSeg{{Text: "进度 ████████░░░░ 67%", Kind: 'p'}}},
 		{Segs: []TermSeg{{Text: `PS C:\项目\demo> `, Kind: 'b'}}},
