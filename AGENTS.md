@@ -1,6 +1,6 @@
 # gode
 
-macOS 与 Windows 原生代码编辑器。Go 1.27 + [MyGo](https://mygo.run/zh)(Go 原生 UI,无 WebView),代码在 `mygo/`,模块名 `gode`。
+macOS、Windows 与 Linux x64(预览)原生代码编辑器。Go 1.27 + [MyGo](https://mygo.run/zh)(Go 原生 UI,无 WebView),代码在 `mygo/`,模块名 `gode`。
 
 **设计稿 `docs/design` 是界面的唯一依据**;本文件与设计稿冲突时以设计稿为准,并同步改本文件。
 仍适用于 gode 的实现和性能排查笔记见 `docs/dev-notes.md`(不自动加载,要查再翻)。
@@ -20,10 +20,10 @@ scripts/gen-lockup.py                         # 锁定版式与样式条 → doc
 
 Windows 在 PowerShell 下用 `Remove-Item Env:GOROOT -ErrorAction SilentlyContinue` 清 `GOROOT`,在 `mygo/` 用 `go build ./...` 编译。重启开发版用 `scripts/dev.ps1 [-Demo|-Real]`；用 `scripts/package.ps1 -Arch amd64` 或 `-Arch arm64` 生成安装包与免安装 ZIP。
 
-双平台发布先同步 `mygo/main.go` 与 `mygo/mygo.json` 的版本号，提交并推送，再在默认分支运行 GitHub Actions 的「发布」工作流。全部平台打包成功后生成校验文件、macOS 更新源与 GitHub Release。README 使用 `docs/screenshot.png`（亮色）与 `docs/screenshot-dark.png`（暗色）。
+发布先同步 `mygo/main.go` 与 `mygo/mygo.json` 的版本号、提交推送，再在默认分支运行 GitHub Actions 的「发布」工作流。打包涵盖 macOS 通用版、Windows x64 / ARM64、Linux x64(GTK 3),全部通过后发布校验文件与 macOS 更新源。README 使用 `docs/screenshot.png`（亮色）与 `docs/screenshot-dark.png`（暗色）。
 
 运行模式优先级:`--demo` / `--real` / `GODE_DEMO=1|0` > 开发版记住的上次选择 > 真实。常用调试变量:`GODE_PROJECT=<目录>`、`GODE_THEME` / `GODE_SCHEME`、`GODE_SCREEN` + `GODE_TAB`(设置分类)、`GODE_ED=<编辑器动作>`、`GODE_HOME`、`GODE_WIN_W/H`(见 README)。
-默认数据目录为 macOS 的 `~/.gode`、Windows 的 `%USERPROFILE%\.gode`,可用 `GODE_HOME` 覆盖。对应的日志 `logs/gode.log`、崩溃 `crashes/`。**密钥只在本机文件里,不进仓库 / 日志 / 文档 / 提交。**
+默认数据目录为 macOS、Linux 的 `~/.gode`、Windows 的 `%USERPROFILE%\.gode`,可用 `GODE_HOME` 覆盖。对应的日志 `logs/gode.log`、崩溃 `crashes/`。**密钥只在本机文件里,不进仓库 / 日志 / 文档 / 提交。**
 
 ## 工作流(按顺序,不能跳步)
 

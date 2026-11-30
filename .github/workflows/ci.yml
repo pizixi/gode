@@ -1,6 +1,6 @@
 # 最小 CI:保证 HEAD「格式对、能编译、vet 过」,并跑除 internal/app 外各包的单元测试(约 7 秒)。
 # internal/app 的界面测试多且重,仍按项目工作流在阶段三集中跑(连同 computer use 实测);
-# 双平台打包与发布由独立的 release.yml 处理。
+# 各平台打包与发布由独立的 release.yml 处理。
 name: CI
 
 on:

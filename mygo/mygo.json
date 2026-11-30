@@ -1,11 +1,18 @@
 {
   "name": "gode",
   "identifier": "dev.gode.app",
-  "version": "0.3.18",
+  "version": "0.1.0",
   "icon": "internal/app/brandassets/app-style2-dark.png",
   "resources": ["../LICENSE"],
   "macos": {
     "icon": "../assets/icon/app-style0.icns"
+  },
+  "linux": {
+    "webview": false,
+    "command": "gode",
+    "categories": ["Development", "IDE"],
+    "comment": "原生代码编辑器",
+    "formats": ["deb", "rpm"]
   },
   "out": "build"
 }

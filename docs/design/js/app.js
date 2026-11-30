@@ -7,7 +7,7 @@
   ];
   const pages = PAGES.flatMap(([, items]) => items);
   const params = new URLSearchParams(location.hash.slice(1));
-  const previewPlatforms = [['mac', 'macOS'], ['win', 'Windows 11 22H2+'], ['legacy', '旧版 Windows'], ['opaque', '系统降低透明度']];
+  const previewPlatforms = [['mac', 'macOS'], ['win', 'Windows 11 22H2+'], ['legacy', '旧版 Windows'], ['linux', 'Linux · GTK 3'], ['opaque', '系统降低透明度']];
   const state = { page: params.get('page') || 'work', nav: 'files', panel: true, side: true, theme: params.get('theme') || 'paper', scheme: params.get('scheme') || 'a', wallpaper: '', path: '', blur: 0, opacity: 100, frost: false, platform: params.get('platform') || 'mac', frostAtLaunch: false };
   document.body.classList.toggle('bare', params.get('bare') === '1');
   const navs = [['files', 'folder', '文件'], ['search', 'search', '搜索'], ['scm', 'branch', '源代码管理']];
@@ -28,9 +28,11 @@
   };
   const restartNeeded = () => state.platform === 'win' && state.frost !== state.frostAtLaunch;
   const opacityDisabled = () => state.platform === 'opaque' || state.platform === 'win' && (state.frost || state.frostAtLaunch);
+  const frostDisabled = () => ['legacy', 'linux', 'opaque'].includes(state.platform);
   const frostHint = () => {
     if (state.platform === 'opaque') return '系统要求降低透明度，已暂停窗口透明和系统磨砂。';
     if (state.platform === 'legacy') return '此系统不支持原生磨砂；仍可使用壁纸模糊和整窗半透明。';
+    if (state.platform === 'linux') return 'Linux 不提供原生磨砂；仍可使用壁纸模糊，整窗半透明取决于桌面合成器。';
     if (restartNeeded()) return 'Windows 的磨砂和整窗半透明不能同时使用。退出应用后重新打开，即可切换。';
     if (state.frost && state.wallpaper) return '当前壁纸覆盖系统背景，清除壁纸后可看到磨砂。';
     if (state.platform === 'win' && state.frostAtLaunch) return '磨砂窗口固定为 100% 不透明度；关闭磨砂并重新打开后可调整。';
@@ -48,7 +50,7 @@
     <div class="ide-proto-load t3" role="status">${state.loading ? '正在加载壁纸…' : state.error ? `<span class="c-err">${wallpaperErrors[state.error]}</span>` : ''}</div>
     ${desc('壁纸模糊', '只模糊图片,不模糊代码与界面文字。', `<input aria-label="壁纸模糊" data-pref="blur" type="range" min="0" max="24" step="2" value="${state.blur}" ${state.wallpaper ? '' : 'disabled'}><output>${state.blur} px</output>`)}
     ${desc('窗口不透明度', '低于 100% 时可看见窗口后方，包括文字在内的整个窗口一起变透明。', `<input aria-label="窗口不透明度" data-pref="opacity" type="range" min="60" max="100" step="5" value="${state.opacity}" ${opacityDisabled() ? 'disabled' : ''}><output>${state.opacity}%</output>`)}
-    ${desc('系统背景模糊', '使用原生磨砂材质。Windows 仅支持 Windows 11 22H2 或更新版本。', `<input aria-label="系统背景模糊" data-pref="frost" type="checkbox" ${state.frost ? 'checked' : ''} ${state.platform === 'legacy' || state.platform === 'opaque' ? 'disabled' : ''}>`)}
+    ${desc('系统背景模糊', '使用原生磨砂材质。Windows 仅支持 Windows 11 22H2 或更新版本。', `<input aria-label="系统背景模糊" data-pref="frost" type="checkbox" ${state.frost ? 'checked' : ''} ${frostDisabled() ? 'disabled' : ''}>`)}
     ${desc('恢复默认', '清除壁纸,关闭模糊,将窗口恢复为完全不透明。', `<button class="btn" ${action('reset')} ${changed() ? '' : 'disabled'}>恢复默认</button>`)}
     <div class="ide-proto-appearance-note t3" role="status">${state.path ? esc(state.path) : '未选择壁纸，使用窗口背景。'}${frostHint() ? `<br>${frostHint()}` : ''}${restartNeeded() ? ` <button class="btn" ${action('reopen')}>模拟重新打开</button>` : ''}${state.saving ? '<br>正在保存外观…' : ''}${state.saveError ? `<br><span class="c-err">外观未保存。请检查设置目录权限后重试。</span> <button class="btn" ${action('retry-save')}>重试保存</button>` : ''}</div>
     </div></div><p class="t3">改动自动保存。壁纸仅记住本机路径，设置备份不包含该路径。取消选择保留原设置，文件失效时可重新选择。高对比度模式不显示壁纸。</p></div>`;

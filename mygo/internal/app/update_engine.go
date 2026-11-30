@@ -10,10 +10,12 @@ import (
 	"time"
 
 	"gode/internal/diag"
+	"gode/internal/product"
 	"gode/internal/update"
 )
 
 const windowsUpdateHint = "Windows 版暂不支持自动更新"
+const linuxUpdateHint = "Linux 预览版请从发布页手动下载更新"
 
 func (a *App) initUpdater(demo bool) {
 	if a.upd != nil {
@@ -137,9 +139,15 @@ func (a *App) updBusy() bool {
 // checkUpdate 检查更新。silent 为真是后台定时检查:不改状态栏、失败与「已是最新」都只写日志;
 // 偏好「自动下载更新」开着就接着下载,关着就停在「发现新版本」等用户点。
 func (a *App) checkUpdate(silent bool) {
-	if runtime.GOOS == "windows" {
+	switch runtime.GOOS {
+	case "windows":
 		if !silent {
 			a.flash(windowsUpdateHint)
+		}
+		return
+	case "linux":
+		if !silent {
+			a.openURL(product.RepositoryURL + "/releases/latest")
 		}
 		return
 	}

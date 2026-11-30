@@ -485,7 +485,7 @@ func termShellRows() []setRow {
 }
 
 func aboutUpdateGroup() setGroup {
-	if runtime.GOOS == "windows" {
+	if runtime.GOOS != "darwin" {
 		return setGroup{}
 	}
 	return setGroup{title: "更新", rows: []setRow{
@@ -523,6 +523,8 @@ func aboutCard(a *App, c *ui.Context) {
 		ui.Text(c, "版本 "+Version).TextColor(t.Tx3)
 		if runtime.GOOS == "windows" {
 			ui.Text(c, windowsUpdateHint).FontSize(theme.FsCap).TextColor(t.Tx3)
+		} else if runtime.GOOS == "linux" {
+			ui.Text(c, linuxUpdateHint).FontSize(theme.FsCap).TextColor(t.Tx3)
 		} else if hint, ok := a.updAboutHint(); ok {
 			col := t.Ok
 			ic := "okc"
@@ -547,9 +549,12 @@ func aboutCard(a *App, c *ui.Context) {
 			})
 		}
 		ui.Row(c).Gap(8).Margin(6, 0, 0, 0).Children(func() {
-			if runtime.GOOS == "windows" {
+			switch runtime.GOOS {
+			case "windows":
 				kit.Btn(c, "查看源代码", kit.BtnOpt{Icon: "ext"}).OnClick(func() { a.openURL(product.RepositoryURL) })
-			} else {
+			case "linux":
+				kit.Btn(c, "打开发布页", kit.BtnOpt{Icon: "ext"}).OnClick(a.checkUpdateAsync)
+			default:
 				kit.Btn(c, "检查更新", kit.BtnOpt{Icon: "refresh"}).OnClick(func() {
 					a.checkUpdateAsync()
 					if h, ok := a.updAboutHint(); ok {
@@ -568,7 +573,7 @@ func aboutCard(a *App, c *ui.Context) {
 }
 
 // Version 是显示用的版本号(构建时可用 -ldflags 覆盖)。
-var Version = "0.3.1-mygo"
+var Version = "0.1.0-mygo"
 
 // fmtPerfDur 把耗时写成易读形式:不足 1 秒用毫秒(两位小数),否则用秒(两位小数)。
 func fmtPerfDur(d time.Duration) string {

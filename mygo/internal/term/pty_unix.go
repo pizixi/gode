@@ -6,13 +6,19 @@ import (
 	"cmp"
 	"os"
 	"os/exec"
+	"runtime"
 	"syscall"
 	"time"
 
 	"github.com/creack/pty"
 )
 
-func DefaultShell() string { return cmp.Or(os.Getenv("SHELL"), "/bin/zsh") }
+func DefaultShell() string {
+	if runtime.GOOS == "linux" {
+		return cmp.Or(os.Getenv("SHELL"), "/bin/bash")
+	}
+	return cmp.Or(os.Getenv("SHELL"), "/bin/zsh")
+}
 
 type unixPTY struct {
 	*os.File

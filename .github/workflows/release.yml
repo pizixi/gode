@@ -1,4 +1,5 @@
 name: 发布
+run-name: 发布 gode · ${{ github.ref_name }} · ${{ github.sha }}
 
 on:
   workflow_dispatch:
@@ -29,7 +30,7 @@ jobs:
           unset GOROOT
           (cd mygo && go mod download github.com/egoist/mygo)
           scripts/package.sh --dmg
-          lipo -verify_arch arm64 x86_64 dist/gode.app/Contents/MacOS/gode
+          lipo dist/gode.app/Contents/MacOS/gode -verify_arch arm64 x86_64
       - uses: actions/upload-artifact@v4
         with:
           name: release-macos
@@ -65,8 +66,69 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
+  linux:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: mygo/go.mod
+          cache-dependency-path: mygo/go.sum
+      - name: 打包 Linux x64 预览版
+        working-directory: mygo
+        shell: bash
+        run: |
+          unset GOROOT
+          version=$(jq -er .version mygo.json)
+          source_version=$(sed -n 's/^var version = "\([^"]*\)"$/\1/p' main.go)
+          if [ "${source_version%-mygo}" != "$version" ]; then
+            echo '请先同步 mygo/main.go 与 mygo/mygo.json 的版本号。' >&2
+            exit 1
+          fi
+          MYGO_LDFLAGS="-X main.version=$version" go tool mygo build -platform linux/amd64 -o ../dist
+      - name: 确认 Linux 包能打开 GTK 窗口
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk-3-0t64 xvfb xauth xdotool
+          deb=(dist/linux-amd64/gode_*_amd64.deb)
+          dpkg-deb -x "${deb[0]}" "$RUNNER_TEMP/gode-linux"
+          xvfb-run -a bash -euo pipefail <<'BASH'
+          export GODE_HOME="$RUNNER_TEMP/gode-linux-home"
+          "$RUNNER_TEMP/gode-linux/opt/gode/gode" --demo &
+          app=$!
+          trap 'kill "$app" 2>/dev/null || true; wait "$app" 2>/dev/null || true' EXIT
+          for (( attempt=0; attempt<40; attempt++ )); do
+            kill -0 "$app" 2>/dev/null || break
+            if xdotool search --onlyvisible --all --pid "$app" --name '^gode$' >/dev/null 2>&1; then
+              exit 0
+            fi
+            sleep 0.5
+          done
+          if [ -f "$GODE_HOME/logs/gode.log" ]; then
+            tail -n 30 "$GODE_HOME/logs/gode.log" >&2
+          fi
+          echo 'Linux 预览版未能打开 GTK 窗口。' >&2
+          exit 1
+          BASH
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-linux-amd64
+          path: |
+            dist/linux-amd64/gode_*_amd64.deb
+            dist/linux-amd64/gode-*.x86_64.rpm
+            dist/linux-amd64/gode-*-linux-amd64.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+
   publish:
-    needs: [macos, windows]
+    needs: [macos, windows, linux]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -95,7 +157,8 @@ jobs:
           build=$(git rev-list --count "$GITHUB_SHA")
           dmg="gode-$version.dmg"
           assets=("$dmg" "gode-setup-$version-amd64.exe" "gode-$version-windows-amd64.zip"
-                         "gode-setup-$version-arm64.exe" "gode-$version-windows-arm64.zip")
+                         "gode-setup-$version-arm64.exe" "gode-$version-windows-arm64.zip"
+                         "gode_${version}_amd64.deb" "gode-$version-1.x86_64.rpm" "gode-$version-linux-amd64.tar.gz")
           cd release
           for asset in "${assets[@]}"; do
             if [ ! -s "$asset" ]; then
@@ -112,6 +175,7 @@ jobs:
           - **macOS 13 及以上（Intel / Apple Silicon）**：打开 \`$dmg\`，将 gode 拖到「应用程序」。
           - **Windows x64**：运行 \`gode-setup-$version-amd64.exe\` 安装，或解压 \`gode-$version-windows-amd64.zip\` 后运行 \`gode.exe\`。
           - **Windows ARM64**：运行 \`gode-setup-$version-arm64.exe\` 安装，或解压 \`gode-$version-windows-arm64.zip\` 后运行 \`gode.exe\`。
+          - **Linux x64（预览）**：Debian / Ubuntu 使用 \`gode_${version}_amd64.deb\`，RPM 系统使用 \`gode-$version-1.x86_64.rpm\`；也可解压 \`gode-$version-linux-amd64.tar.gz\` 后运行 \`gode\`。需 GTK 3，不支持系统磨砂和应用内自动更新。
 
           Windows 包未做 Authenticode 签名；macOS 应用使用临时签名、未公证。下载后可对照 \`SHA256SUMS.txt\` 校验文件。
           EOF

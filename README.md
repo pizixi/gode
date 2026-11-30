@@ -1,6 +1,6 @@
 # gode
 
-**gode 是面向 macOS 和 Windows 的原生代码编辑器。** 使用 Go 和 [MyGo](https://mygo.run/zh) 构建，不依赖 WebView。文件、Git、语言服务与终端集中在同一个工作台。
+**gode 是面向 macOS、Windows 和 Linux 的原生代码编辑器。** 使用 Go 和 [MyGo](https://mygo.run/zh) 构建，不依赖 WebView。文件、Git、语言服务与终端集中在同一个工作台。Linux x64 目前为预览版。
 
 [下载最新版](https://github.com/pizixi/gode/releases/latest) · [浏览所有版本](https://github.com/pizixi/gode/releases) · [查看界面设计](docs/design/index.html)
 
@@ -23,8 +23,9 @@
 | macOS 13 或更新版本 | 通用 `.dmg` 同时支持 Apple Silicon 和 Intel。打开后将 gode 拖入「应用程序」。 |
 | Windows x64（AMD64） | 运行 `gode-setup-…-amd64.exe` 安装，或完整解压 `gode-…-windows-amd64.zip` 后运行 `gode.exe`。 |
 | Windows ARM64 | 运行 `gode-setup-…-arm64.exe` 安装，或完整解压 `gode-…-windows-arm64.zip` 后运行 `gode.exe`。 |
+| Linux x64（预览） | Debian / Ubuntu 下载 `.deb`，Fedora 等 RPM 系统下载 `.rpm`；也可解压 `gode-…-linux-amd64.tar.gz` 后运行 `gode`。需要 GTK 3。 |
 
-Windows 请从发布页手动下载新版。可使用同页的 `SHA256SUMS.txt` 校验下载内容。
+Windows 和 Linux 请从发布页手动下载新版。Windows 包未签名，macOS 应用未公证；可用同页的 `SHA256SUMS.txt` 校验下载内容。Linux 预览版仅验证构建与 GTK 窗口启动，尚未完成桌面功能回归。
 
 ## 主要功能
 
@@ -37,7 +38,7 @@ Windows 请从发布页手动下载新版。可使用同页的 `SHA256SUMS.txt` 
 
 在「设置 → 外观 → 壁纸与窗口」选择图片或试用示例，调整壁纸模糊（0–24 px）和窗口不透明度（60–100%）。只调整壁纸模糊不会模糊代码文字；整窗半透明会影响整个窗口。支持 PNG、JPEG、WebP、GIF（首帧）、BMP、TIFF；包括常见 8K 壁纸，应用不会改写原图。
 
-macOS 的原生磨砂即时切换；Windows 11 22H2 或更新版本支持原生磨砂，但不能与整窗半透明同时使用，切换后须退出并重新打开。已设置壁纸时壁纸优先。系统要求降低透明度时会暂停整窗半透明和磨砂；高对比度模式下壁纸也会隐藏。
+macOS 的原生磨砂即时切换；Windows 11 22H2 或更新版本支持原生磨砂，但不能与整窗半透明同时使用，切换后须退出并重新打开。Linux 支持壁纸模糊，整窗半透明取决于桌面合成器，不提供原生磨砂。已设置壁纸时壁纸优先；系统要求降低透明度时会暂停整窗半透明和磨砂，高对比度模式下壁纸也会隐藏。
 
 ## 从源码构建
 
@@ -65,7 +66,7 @@ scripts/dev.sh
 
 用 `scripts/dev.ps1 -Demo` 或 `scripts/dev.sh --demo` 打开沙盒项目；用 `-Real` 或 `--real` 回到真实模式。演示数据不写回真实设置。
 
-本机打包使用 `scripts/package.sh --dmg` 或 `scripts/package.ps1 -Arch amd64`（ARM64 使用 `-Arch arm64`），产物位于 `dist/`。双平台发布在默认分支的 GitHub Actions 中手动运行「发布」工作流，所有包齐全后才创建 Release。
+本机打包使用 `scripts/package.sh --dmg`（macOS）或 `scripts/package.ps1 -Arch amd64`（Windows ARM64 使用 `-Arch arm64`）。Linux 可在 `mygo/` 下运行 `unset GOROOT; CGO_ENABLED=0 go tool mygo build -platform linux/amd64 -o ../dist`，运行需要 GTK 3。全平台发布在默认分支的 GitHub Actions 中手动运行「发布」工作流，所有包齐全后才创建 Release。
 
 <details>
 <summary>调试入口</summary>
@@ -79,7 +80,7 @@ scripts/dev.sh
 
 ## 数据与项目文档
 
-默认数据目录为 macOS 的 `~/.gode` 或 Windows 的 `%USERPROFILE%\.gode`，也可通过 `GODE_HOME` 覆盖（未设置时兼容 `MINI_HOME`）。运行日志位于数据目录下的 `logs/gode.log`，崩溃记录位于 `crashes/`。
+默认数据目录为 macOS、Linux 的 `~/.gode` 或 Windows 的 `%USERPROFILE%\.gode`，也可通过 `GODE_HOME` 覆盖。运行日志位于数据目录下的 `logs/gode.log`，崩溃记录位于 `crashes/`。
 
 工作区文件使用 `.mcworkspace`，设置备份使用 `.mcsettings`。
 
