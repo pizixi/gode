@@ -392,6 +392,27 @@ func TestTermSelectionAcrossPages(t *testing.T) {
 	}
 }
 
+func TestTermRightClickCopiesSelection(t *testing.T) {
+	for _, setting := range []int{0, 1} {
+		a, tp, tester := newTermHistoryTester(t)
+		a.prefs.Set(pTermCopyOnSelect, false)
+		a.prefs.Set(pTermRightClick, setting)
+		tp.sel = termSel{on: true, a: cellPos{0, 0}, b: cellPos{1, 4}}
+		want := tp.selectedText()
+		if want == "" {
+			t.Fatal("预览应有可复制的文字")
+		}
+		tester.SetClipboard("原剪贴板")
+		x := tp.bodyR.X + padXTerm + tp.cellW/2
+		y := tp.bodyR.Y + tp.viewTop + tp.viewH/2
+		tester.PressButton(1, x, y)
+		tester.ReleaseButton(1, x, y)
+		if tester.Clipboard() != want || tp.sel.on || a.termPasteReq {
+			t.Fatalf("右键设置 %d：应复制完整选区、取消高亮而不粘贴，得到 %q", setting, tester.Clipboard())
+		}
+	}
+}
+
 func TestTermSelectionWheelAndCancel(t *testing.T) {
 	_, tp, tester := newTermHistoryTester(t)
 	old := termSel{on: true, a: cellPos{0, 0}, b: cellPos{0, 1}}

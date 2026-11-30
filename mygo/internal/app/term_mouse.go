@@ -6,6 +6,9 @@ import (
 )
 
 func (a *App) termPointerInput(tp *termPanel, ev ui.InputEvent) bool {
+	if ev.Kind == ui.InputPointerUp {
+		return a.termPointerToMouse(tp, ev)
+	}
 	if ev.Kind != ui.InputScroll && tp.overlayHit(ev.X, ev.Y) {
 		return false
 	}
@@ -69,68 +72,79 @@ func (a *App) termPointerInput(tp *termPanel, ev ui.InputEvent) bool {
 		if a.termLinkModHeld(ev.Mods) {
 			tp.link = a.linkAt(tp, point)
 		}
-	case ui.InputPointerUp:
-		return a.termPointerToMouse(tp, ev)
 	}
 	return false
 }
 
-// termPointerToMouse 在鼠标上报模式下把指针事件编码给 shell;按住 ⌥ 时走选择逻辑。
-func (a *App) termPointerToMouse(tp *termPanel, ev ui.InputEvent) bool {
-	if tp.t == nil || !tp.t.MouseTracking() || ev.Mods&ui.Alt != 0 {
-		return false
-	}
-	p := a.termCell(tp, ev.X, ev.Y)
-	if tp.scr == nil {
-		return false
-	}
-	// 鼠标坐标相对当前屏幕(不含历史偏移时 y 要减去 ScreenTop)
-	row := p.row
-	if row >= tp.scr.ScreenTop {
-		row -= tp.scr.ScreenTop
-	} else {
-		// 点在历史区:多数程序只关心屏幕区,仍发屏幕坐标 0
-		row = 0
-	}
-	col := p.col
-	btn := uv.MouseLeft
-	switch ev.Button {
+func (tp *termPanel) reportsMouse(mods ui.Modifiers) bool {
+	return tp.t != nil && tp.scr != nil && tp.t.MouseTracking() &&
+		mods&(ui.Shift|ui.Alt) == 0 && tp.scrollY() >= tp.st.MaxY
+}
+
+func termMouseButton(button int) uv.MouseButton {
+	switch button {
+	case 0:
+		return uv.MouseLeft
 	case 1:
-		btn = uv.MouseRight
+		return uv.MouseRight
 	case 2:
-		btn = uv.MouseMiddle
+		return uv.MouseMiddle
 	}
-	var me uv.MouseEvent
+	return uv.MouseNone
+}
+
+func (a *App) termMousePosition(tp *termPanel, ev ui.InputEvent, button uv.MouseButton) uv.Mouse {
+	point := a.termCell(tp, ev.X, ev.Y)
+	return uv.Mouse{X: point.col, Y: max(0, point.row-tp.scr.ScreenTop), Button: button, Mod: termMods(ev.Mods)}
+}
+
+// termPointerToMouse 在鼠标上报模式下把指针事件编码给程序;Shift / Alt 和历史区保留本地鼠标操作。
+func (a *App) termPointerToMouse(tp *termPanel, ev ui.InputEvent) bool {
+	button := termMouseButton(ev.Button)
+	if ev.Kind == ui.InputPointerUp {
+		pressed := tp.mouseDown
+		if button == uv.MouseNone || pressed.Button != button {
+			return false
+		}
+		tp.mouseDown = uv.Mouse{}
+		if tp.t != nil && tp.scr != nil && tp.t.MouseTracking() {
+			if !ev.Canceled {
+				pressed = a.termMousePosition(tp, ev, button)
+			}
+			tp.t.SendMouse(uv.MouseReleaseEvent(pressed))
+		}
+		return true
+	}
+	if !tp.reportsMouse(ev.Mods) {
+		return false
+	}
+	position := a.termMousePosition(tp, ev, button)
 	switch ev.Kind {
 	case ui.InputPointerDown:
-		if ev.Button != 0 && ev.Button != 2 {
+		if button != uv.MouseLeft && button != uv.MouseMiddle {
 			return false
 		}
-		me = uv.MouseClickEvent{X: col, Y: row, Button: btn, Mod: termMods(ev.Mods)}
-	case ui.InputPointerUp:
-		if ev.Button != 0 && ev.Button != 2 {
-			return false
-		}
-		me = uv.MouseReleaseEvent{X: col, Y: row, Button: btn, Mod: termMods(ev.Mods)}
+		tp.mouseDown = position
+		tp.t.SendMouse(uv.MouseClickEvent(position))
 	case ui.InputPointerMove:
-		if ev.Button == 0 {
-			me = uv.MouseMotionEvent{X: col, Y: row, Button: uv.MouseNone, Mod: termMods(ev.Mods)}
-		} else {
-			me = uv.MouseMotionEvent{X: col, Y: row, Button: btn, Mod: termMods(ev.Mods)}
+		if button != uv.MouseNone {
+			if tp.mouseDown.Button != button {
+				return false
+			}
+			tp.mouseDown = position
 		}
+		tp.t.SendMouse(uv.MouseMotionEvent(position))
 	default:
 		return false
 	}
-	tp.t.SendMouse(me)
 	return true
 }
 
 // termPointerWheel 在鼠标跟踪开启时把滚轮编成 SGR 滚轮事件。
 func (a *App) termPointerWheel(tp *termPanel, ev ui.InputEvent) bool {
-	if tp.t == nil || tp.scr == nil || !tp.t.MouseTracking() || ev.Mods&ui.Alt != 0 || ev.DX == 0 && ev.DY == 0 {
+	if !tp.reportsMouse(ev.Mods) || ev.DX == 0 && ev.DY == 0 {
 		return false
 	}
-	p := a.termCell(tp, ev.X, ev.Y)
 	btn := uv.MouseWheelUp
 	if ev.DY > 0 {
 		btn = uv.MouseWheelDown
@@ -139,11 +153,6 @@ func (a *App) termPointerWheel(tp *termPanel, ev ui.InputEvent) bool {
 	} else if ev.DY == 0 && ev.DX < 0 {
 		btn = uv.MouseWheelLeft
 	}
-	row := p.row
-	if row >= tp.scr.ScreenTop {
-		row -= tp.scr.ScreenTop
-	}
-	me := uv.MouseWheelEvent{X: p.col, Y: row, Button: btn, Mod: termMods(ev.Mods)}
-	tp.t.SendMouse(me)
+	tp.t.SendMouse(uv.MouseWheelEvent(a.termMousePosition(tp, ev, btn)))
 	return true
 }

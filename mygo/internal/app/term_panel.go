@@ -67,6 +67,7 @@ type termPanel struct {
 	sel       termSel
 	drag      termDrag
 	find      termFind
+	mouseDown uv.Mouse
 	hover     cellPos // 鼠标悬停的格
 	hoverOn   bool
 	hoverMods ui.Modifiers
@@ -401,6 +402,15 @@ func (a *App) termInput(c *ui.Context, tp *termPanel, ev ui.InputEvent) bool {
 			a.finishTermSelection(c, tp, ev)
 			return true
 		}
+	}
+	if ev.Kind == ui.InputPointerDown && ev.Button == 1 && tp.sel.on && !tp.sel.drag && !tp.overlayHit(ev.X, ev.Y) {
+		if text := tp.selectedText(); text != "" {
+			tp.sel = termSel{}
+			log.Info("右键复制终端选区", "len", len(text))
+			a.termClip(c, text)
+		}
+		tp.focusIt = true
+		return true
 	}
 	if tp.t == nil {
 		if tp.preview != "grid" && tp.preview != "highlights" {

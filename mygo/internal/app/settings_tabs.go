@@ -390,7 +390,7 @@ var settingsTabs = []setTabDef{
 			{key: pTermFontManual, title: "字体选择器", desc: "常见等宽、系统字体与逗号分隔回退链", kind: kNone},
 		}, body: func(a *App, c *ui.Context) { a.termFontPickerBody(c) }},
 		{title: "交互", rows: []setRow{
-			rSeg(pTermRightClick, "右键行为", "", 0, "上下文菜单", "直接粘贴"),
+			rSeg(pTermRightClick, "右键行为", "有选区时右键复制；无选区时按此设置处理。", 0, "上下文菜单", "直接粘贴"),
 			rSeg(pTermLinkMod, "打开链接", "按住修饰键点击终端里的链接", 0, "⌘ 点击", "⌃ 点击"),
 			rTog(pTermOptionMeta, "Option 作 Meta", "把 ⌥ 发给 shell 的 Meta 键(Emacs / readline)", false),
 			rSeg(pTermBell, "响铃 (BEL)", "0x07 视觉闪屏;系统蜂鸣未接", 1, "关", "视觉", "视觉+记录"),
