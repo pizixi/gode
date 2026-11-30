@@ -42,6 +42,7 @@ func DefaultShell() string { return defaultWindowsShell() }
 type windowsPTY struct {
 	input, output *os.File
 	processID     int
+	backend       *conPTYBackend
 
 	mu        sync.Mutex
 	console   windows.Handle
@@ -50,9 +51,6 @@ type windowsPTY struct {
 }
 
 func startPTY(shell string, opts Options, env []string) (terminalPTY, bool, error) {
-	if err := createConsole.Find(); err != nil {
-		return nil, false, fmt.Errorf("内置终端需要 Windows 10 1809 或更高版本: %w", err)
-	}
 	path, err := exec.LookPath(strings.Trim(strings.TrimSpace(shell), `"`))
 	if err != nil || !strings.EqualFold(filepath.Ext(path), ".exe") {
 		return nil, false, fmt.Errorf("找不到可用的 Shell，请在终端设置里指定 .exe 文件: %s", shell)
@@ -84,20 +82,24 @@ func startPTY(shell string, opts Options, env []string) (terminalPTY, bool, erro
 		_ = windows.CloseHandle(input)
 		return nil, false, fmt.Errorf("打开终端输出管道: %w", err)
 	}
-	var console windows.Handle
+	backend := bundledConPTY()
+	size := consoleSize(opts.Cols, opts.Rows)
+	console, err := backend.open(size, consoleIn, consoleOut)
+	if err != nil && backend != nil {
+		log.Warn("内嵌 ConPTY 创建伪终端失败，使用系统 ConPTY", "err", err)
+		backend = nil
+		console, err = backend.open(size, consoleIn, consoleOut)
+	}
+	_ = windows.CloseHandle(consoleIn)
+	_ = windows.CloseHandle(consoleOut)
 	started := false
 	defer func() {
 		if !started {
 			_ = windows.CloseHandle(output)
 			_ = windows.CloseHandle(input)
-			if console != 0 {
-				windows.ClosePseudoConsole(console)
-			}
+			backend.closeHandle(console)
 		}
 	}()
-	err = windows.CreatePseudoConsole(consoleSize(opts.Cols, opts.Rows), consoleIn, consoleOut, 0, &console)
-	_ = windows.CloseHandle(consoleIn)
-	_ = windows.CloseHandle(consoleOut)
 	if err != nil {
 		return nil, false, fmt.Errorf("创建 Windows 伪终端: %w", err)
 	}
@@ -122,7 +124,7 @@ func startPTY(shell string, opts Options, env []string) (terminalPTY, bool, erro
 	started = true
 	return &windowsPTY{
 		input: os.NewFile(uintptr(input), "conpty-input"), output: os.NewFile(uintptr(output), "conpty-output"),
-		console: console, process: process.Process, processID: int(process.ProcessId),
+		console: console, process: process.Process, processID: int(process.ProcessId), backend: backend,
 	}, false, nil
 }
 
@@ -158,7 +160,7 @@ func (p *windowsPTY) resize(cols, rows int) error {
 	if p.console == 0 {
 		return io.ErrClosedPipe
 	}
-	return windows.ResizePseudoConsole(p.console, consoleSize(cols, rows))
+	return p.backend.resizeTo(p.console, consoleSize(cols, rows))
 }
 
 func (p *windowsPTY) wait() (int, error) {
@@ -195,7 +197,7 @@ func (p *windowsPTY) Close() error {
 		console := p.console
 		p.console = 0
 		p.mu.Unlock()
-		windows.ClosePseudoConsole(console)
+		p.backend.closeHandle(console)
 		p.mu.Lock()
 		if p.process != 0 {
 			_ = windows.TerminateProcess(p.process, 1)

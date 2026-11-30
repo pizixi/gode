@@ -35,6 +35,7 @@
     ['Windows 字符格与高亮', 'ANSI 底色、选区、查找命中按字符格绘制，不越过正文网格。中文、组合字符和 emoji 不会只着色半格。选区用主题强调色，普通命中用暖色，当前命中加底线；仅在这些高亮上校正低对比度文字。开发版：GODE_ED=termstate:highlights。', 'Windows x64 亮暗主题窗口核对通过'],
     ['Windows 字形和装饰', '同一行的中文、组合字符和回退字形使用统一基线，超宽字形收进所属格。ANSI 下划线和删除线接到格边，隐藏属性不画字符和装饰但保留底色。块状和下划线光标覆盖整个宽字符，竖线及输入法使用内核的光标列。开发版：GODE_ED=termstate:grid。', '已实现 · 未实机测试'],
     ['Windows 框线和提示符', '细线、粗线、双线、圆角、块字符与 Powerline 分隔符按设备像素画到格边，与相邻格的线条及 ANSI 底色衔接。分隔符不依赖 Nerd Font；其他图标仍走原字体回退。预览：终端页的框线、进度和 Git 提示符；开发版：GODE_ED=termstate:grid。', '已实现 · 未实机测试'],
+    ['Windows 彩色状态栏', '彩色分段里的补充平面图标与 Powerline 分隔符按字素占格，不在分隔符前多出透明格，也不删除程序主动输出的空格。开发和发布时内嵌微软最新稳定版 ConPTY，打开终端时离线释放；不可用时回退到系统版本。开发版：GODE_ED=termstate:grid。', '已实现 · Windows x64 合成输出已复现并对照 · 未实机测试'],
   ];
   window.STATUS_BLOCK = (page) => {
     const rows = page === 'appearance' ? appearance : page === 'title-menus' ? titleMenus : page === 'brand' ? brand : page === 'terminal' ? terminal : ['work', 'empty'].includes(page) ? work : [['编辑器能力', '沿用原有编辑器实现；此页只展示界面参考。', '未实机测试'], ...(['search', 'scm'].includes(page) ? [sideScroll] : [])];

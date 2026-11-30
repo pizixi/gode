@@ -77,6 +77,9 @@ func (a *App) termPreviewGrid(c *ui.Context, tp *termPanel) {
 	a.measureTermGrid(tp)
 	if tp.scr == nil {
 		screen := &term.Screen{Cols: 64}
+		segmentText := term.Color{Kind: 2, R: 234, G: 243, B: 255}
+		branchColor := term.Color{Kind: 2, R: 49, G: 89, B: 141}
+		modelColor := term.Color{Kind: 2, R: 120, G: 70, B: 140}
 		for _, sample := range demo.TermGridLines() {
 			var line term.Line
 			for _, seg := range sample.Segs {
@@ -91,10 +94,15 @@ func (a *App) termPreviewGrid(c *ui.Context, tp *termPanel) {
 				case 'r':
 					run.Reverse = true
 				case 'c':
-					run.Fg = term.Color{Kind: 2, R: 49, G: 89, B: 141}
+					run.Fg = branchColor
 				case 'a':
-					run.Fg = term.Color{Kind: 2, R: 234, G: 243, B: 255}
-					run.Bg = term.Color{Kind: 2, R: 49, G: 89, B: 141}
+					run.Fg, run.Bg = segmentText, branchColor
+				case 'l':
+					run.Fg = modelColor
+				case 'v':
+					run.Fg, run.Bg = segmentText, modelColor
+				case 'j':
+					run.Fg, run.Bg = modelColor, branchColor
 				}
 				line = append(line, run)
 			}

@@ -10,6 +10,7 @@ if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
 }
 
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+. (Join-Path $PSScriptRoot 'conpty.ps1')
 $devDir = Join-Path $repo 'target\dev'
 $exe = Join-Path $devDir 'gode Dev.exe'
 $buildDir = Join-Path $repo 'target\dev-build'
@@ -18,6 +19,7 @@ New-Item -ItemType Directory -Path $devDir -Force | Out-Null
 $previousGOOS = $env:GOOS
 $previousGOARCH = $env:GOARCH
 $previousCGO = $env:CGO_ENABLED
+$previousGOFLAGS = $env:GOFLAGS
 Remove-Item Env:GOROOT -ErrorAction SilentlyContinue
 $env:GOOS = 'windows'
 $env:CGO_ENABLED = '0'
@@ -28,6 +30,7 @@ try {
         throw '需要 x64 或 ARM64 版 Go 工具链。'
     }
     $env:GOARCH = $hostArch
+    Initialize-GodeConPTY -Repository $repo -Arch $hostArch
     $nextExe = Join-Path $buildDir "windows-$hostArch\gode.exe"
     go tool mygo build -platform "windows/$hostArch" -debug -skip-installer -o $buildDir
     if ($LASTEXITCODE -ne 0) { throw '编译失败，旧开发版仍在运行。' }
@@ -37,6 +40,7 @@ try {
     $env:GOOS = $previousGOOS
     $env:GOARCH = $previousGOARCH
     $env:CGO_ENABLED = $previousCGO
+    $env:GOFLAGS = $previousGOFLAGS
 }
 
 foreach ($instance in (Get-Process -Name 'gode Dev' -ErrorAction SilentlyContinue)) {

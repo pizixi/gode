@@ -72,6 +72,8 @@
 .term-power-cap { width: 1ch; background: #31598d; }
 .term-power-cap.left { clip-path: ellipse(100% 50% at 100% 50%); }
 .term-power-cap.right { clip-path: ellipse(100% 50% at 0% 50%); }
+.term-model-seg, .term-power-join::before { background: #78468c; }
+.term-power-join::before { content: ''; display: block; height: 100%; clip-path: polygon(0 0, 100% 50%, 0 100%); }
 .term-history mark { color: inherit; }
 .term-selection, .term-history::selection, .term-history *::selection { background: light-dark(color-mix(in srgb, var(--ac) 24%, transparent), color-mix(in srgb, var(--ac) 38%, transparent)); }
 .term-match { background: light-dark(color-mix(in srgb, var(--warn) 24%, transparent), color-mix(in srgb, var(--warn) 32%, transparent)); }

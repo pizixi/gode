@@ -10,6 +10,7 @@ if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
 }
 
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+. (Join-Path $PSScriptRoot 'conpty.ps1')
 $module = Join-Path $repo 'mygo'
 $source = Get-Content -LiteralPath (Join-Path $module 'main.go') -Raw -Encoding UTF8
 $version = [regex]::Match($source, '(?m)^var version = "(\d+\.\d+\.\d+)(?:-mygo)?"\r?$').Groups[1].Value
@@ -21,6 +22,7 @@ if (!$version -or $config.version -cne $version) {
 $previousGOOS = $env:GOOS
 $previousGOARCH = $env:GOARCH
 $previousCGO = $env:CGO_ENABLED
+$previousGOFLAGS = $env:GOFLAGS
 $previousFlags = $env:MYGO_LDFLAGS
 Remove-Item Env:GOROOT -ErrorAction SilentlyContinue
 Push-Location $module
@@ -35,6 +37,7 @@ try {
     $env:GOARCH = $hostArch
     $env:CGO_ENABLED = '0'
     $env:MYGO_LDFLAGS = "-X main.version=$version"
+    Initialize-GodeConPTY -Repository $repo -Arch $Arch
     $buildArgs = @('build', '-platform', "windows/$Arch", '-o', (Join-Path $repo 'dist'))
     if ($SkipInstaller) { $buildArgs += '-skip-installer' }
     go tool mygo @buildArgs
@@ -57,5 +60,6 @@ try {
     $env:GOOS = $previousGOOS
     $env:GOARCH = $previousGOARCH
     $env:CGO_ENABLED = $previousCGO
+    $env:GOFLAGS = $previousGOFLAGS
     $env:MYGO_LDFLAGS = $previousFlags
 }
