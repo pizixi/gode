@@ -510,11 +510,12 @@ func globToRegexp(g string) string {
 		switch c := g[i]; c {
 		case '*':
 			if i+1 < len(g) && g[i+1] == '*' {
-				b.WriteString(".*")
 				i++
 				if i+1 < len(g) && g[i+1] == '/' {
 					i++
 					b.WriteString("(?:.*/)?") // **/ 也匹配零层
+				} else {
+					b.WriteString(".*")
 				}
 			} else {
 				b.WriteString("[^/]*")

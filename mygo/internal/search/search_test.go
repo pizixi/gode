@@ -95,6 +95,35 @@ func TestGlobFilters(t *testing.T) {
 	}
 }
 
+func TestGlobstarMatchesWholeDirectories(t *testing.T) {
+	files := map[string]string{
+		"src/router.go":              "hit",
+		"src/nested/router.go":       "hit",
+		"src/other-router.go":        "hit",
+		"src/nested/other-router.go": "hit",
+		"outside/router.go":          "hit",
+	}
+	fs := workspace.NewMem("p", files)
+	const pattern = "src/**/router.go"
+	matched := map[string]bool{"src/router.go": true, "src/nested/router.go": true}
+	for _, q := range []Query{{Text: "hit", Include: pattern}, {Text: "hit", Exclude: pattern}} {
+		want := len(matched)
+		including := q.Include != ""
+		if !including {
+			want = len(files) - want
+		}
+		res, err := Run(context.Background(), fs, q)
+		if err != nil || len(res.Files) != want {
+			t.Fatalf("预期 %d 个文件，实际 %+v，错误 %v", want, res.Files, err)
+		}
+		for _, f := range res.Files {
+			if matched[f.Path] != including {
+				t.Fatalf("%+v 不应留下 %s", q, f.Path)
+			}
+		}
+	}
+}
+
 func TestCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
