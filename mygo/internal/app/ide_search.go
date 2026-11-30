@@ -32,6 +32,9 @@ type searchState struct {
 	folded                map[string]bool
 	ignored               map[string]bool // 被忽略的匹配:path:line:col
 	selMatch              string          // 最近点开的匹配(mkey),行显示选中外观
+	markSeq               uint64
+	mark                  searchJump
+	demoJump              bool
 	list                  ui.ListState
 	listH                 float32 // 结果列表视口高(上一帧);落下动效要靠它才知道哪些行在视野里
 	rows                  []srow
@@ -164,6 +167,7 @@ func (a *App) runSearch(immediate bool) {
 		s.cancel()
 	}
 	s.gen++
+	s.mark = searchJump{}
 	gen := s.gen
 	if strings.TrimSpace(s.query) == "" {
 		s.res, s.err, s.running, s.done, s.rows = search.Result{}, "", false, false, nil
@@ -197,6 +201,10 @@ func (a *App) runSearch(immediate bool) {
 			}
 			a.sr.ignored = map[string]bool{}
 			a.sr.rows = a.sr.flatten()
+			if a.sr.demoJump && len(res.Files) > 0 {
+				a.sr.demoJump = false
+				a.openSearchMatch(res.Files[0].Matches[0], false)
+			}
 			log.Debug("搜索完成", "q", q.Text, "files", len(res.Files), "total", res.Total)
 		}
 		if a.win != nil {
@@ -458,13 +466,7 @@ func (a *App) searchRow(c *ui.Context, r srow, i int) {
 		row.Background(t.Fill1)
 	}
 	kit.CtxMenu(row, func(menu *ui.Menu) { a.searchMatchMenu(menu, m) })
-	row.OnClick(func() {
-		s.selMatch = mkey(m)
-		a.ide.navMark()
-		a.ide.openAt(m.Path, m.Line, m.Col, m.End, false)
-		a.ide.sel = m.Path
-		a.ide.navPush(navPos{m.Path, m.Line, m.Col})
-	})
+	row.OnClick(func() { a.openSearchMatch(m, false) })
 	pre, hit, post := search.Preview(m, 60)
 	row.Children(func() {
 		col := t.Tx2

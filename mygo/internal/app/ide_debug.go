@@ -56,6 +56,12 @@ func (a *App) EditorDemo(spec string) {
 		case "projectsession":
 			a.demoProjectSession(arg)
 			continue
+		case "search-hit":
+			if a.runDemo {
+				a.sr.demoJump = true
+				a.SetSearch("match_path", "", false)
+			}
+			continue
 		case "windowclose":
 			if a.runDemo && arg == "confirm" {
 				a.confirmCloseWindow(func() {})

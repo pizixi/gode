@@ -9,6 +9,7 @@
   const params = new URLSearchParams(location.hash.slice(1));
   const previewPlatforms = [['mac', 'macOS'], ['win', 'Windows 11 22H2+'], ['legacy', '旧版 Windows'], ['linux', 'Linux · GTK 3'], ['opaque', '系统降低透明度']];
   const state = { page: params.get('page') || 'work', nav: 'files', panel: true, side: true, theme: params.get('theme') || 'paper', scheme: params.get('scheme') || 'a', wallpaper: '', path: '', blur: 0, opacity: 100, frost: false, platform: params.get('platform') || 'mac', frostAtLaunch: false };
+  if (state.page === 'search') state.nav = 'search';
   const rightPreview = params.get('right');
   const sampleRightTerms = ['tabs', 'menu', 'rename'].includes(rightPreview)
     ? [{ title: '✳ Claude Code', mode: 'grid' }, { title: '构建 · router-demo', mode: 'reflow' }, { title: '日志 · router-demo', mode: 'grid' }]
@@ -35,9 +36,10 @@
   const buttons = () => navs.map(([id, icon, title]) => ib(icon, state.nav === id ? 'on' : '', title, action(id))).join('');
   const toolbar = () => `<div class="ide-proto-toolbar">${ib('panelL', '', '切换侧栏', action('side'))}<strong>gode</strong><span class="t3 ell">router-demo</span><span class="grow"></span>${ib('search', '', '搜索', action('search'))}${ib('terminal', '', '切换底部面板', action('panel'))}${ib('panelR', state.rightOpen && !inSettings() ? 'on' : '', '右侧面板', `${action('right-panel')} aria-label="右侧面板" aria-expanded="${state.rightOpen && !inSettings()}"`)}${ib('gear', '', '设置', action('appearance'))}</div>`;
   const empty = () => `<div class="ide-proto-empty"><strong>开始编辑</strong><p class="t3">打开文件或文件夹,开始在工作区中编辑。</p><button class="btn pri" ${action('work')}>打开文件夹…</button><button class="btn" ${action('work')}>打开文件…</button></div>`;
-  const sidebar = () => `<aside class="ide-proto-side${params.get('side-scroll') === '1' ? ' side-scroll-preview' : ''}">${state.scheme !== 'c' ? `<div class="ide-proto-tools">${buttons()}</div>` : ''}<div class="side-title">${navs.find(([id]) => id === state.nav)[2]}</div><div class="side-body">${state.nav === 'scm' ? IDE.scm({ graph: true }) : state.nav === 'search' ? IDE.search({ rep: true }) : IDE.tree()}</div></aside>`;
+  const sidebar = () => `<aside class="ide-proto-side${params.get('side-scroll') === '1' ? ' side-scroll-preview' : ''}">${state.scheme !== 'c' ? `<div class="ide-proto-tools">${buttons()}</div>` : ''}<div class="side-title">${navs.find(([id]) => id === state.nav)[2]}</div><div class="side-body">${state.nav === 'scm' ? IDE.scm({ graph: true }) : state.nav === 'search' ? IDE.search({ rep: true, selected: editorPreview.searchHit }) : IDE.tree()}</div></aside>`;
   const editorPreview = params.get('find-sticky') === '1' ? { ov: 'find', sticky: true, scroll: 17 } : {};
   editorPreview.previewTab = params.get('preview-tab');
+  editorPreview.searchHit = params.get('match') === '1';
   state.session = params.get('project-session');
   state.restore = params.get('restore') !== '0';
   const sessionEditor = () => {
@@ -48,7 +50,7 @@
       : state.session === 'draft' ? '<div class="draft-note" role="status">已恢复未保存草稿。保存后写入磁盘。</div>' : '';
     return banner + (state.session === 'draft-compare' ? IDE.diffView() : IDE.editor(editorPreview));
   };
-  const work = (page) => `<div class="ide-proto-body">${state.scheme === 'c' ? `<aside class="ide-proto-rail">${buttons()}</aside>` : ''}${state.side ? sidebar() : ''}<section class="ide-proto-main"><div class="ide-proto-editor-row" style="--right-width:${state.rightWidth}px"><div class="ide-proto-editor">${page === 'empty' ? empty() : page === 'merge' ? WS.conflict() : page === 'diff' ? IDE.diffView() : page === 'work' ? sessionEditor() : IDE.editor({})}</div>${state.rightOpen ? IDE.rightPanel(state) : ''}</div>${state.panel || page === 'problems' ? IDE.bpanel(page === 'problems' ? 'problems' : 'term', { history: page === 'terminal', reflow: page === 'terminal' && params.get('term') === 'reflow' }) : ''}</section></div>`;
+  const work = (page) => `<div class="ide-proto-body">${state.scheme === 'c' ? `<aside class="ide-proto-rail">${buttons()}</aside>` : ''}${state.side ? sidebar() : ''}<section class="ide-proto-main"><div class="ide-proto-editor-row" style="--right-width:${state.rightWidth}px"><div class="ide-proto-editor">${page === 'empty' ? empty() : page === 'merge' ? WS.conflict() : page === 'diff' ? IDE.diffView() : ['work', 'search'].includes(page) ? sessionEditor() : IDE.editor({})}</div>${state.rightOpen ? IDE.rightPanel(state) : ''}</div>${state.panel || page === 'problems' ? IDE.bpanel(page === 'problems' ? 'problems' : 'term', { history: page === 'terminal', reflow: page === 'terminal' && params.get('term') === 'reflow' }) : ''}</section></div>`;
   const desc = (title, detail, control) => `<div class="set-row"><div class="grow"><div class="m">${title}</div><div class="d">${detail}</div></div>${control}</div>`;
   const restoreLabel = '恢复上次的项目与布局';
   const general = () => `<div class="ide-proto-settings"><div class="f ai jb g2"><h2>通用</h2><button class="btn" ${action('work')}>关闭</button></div><div class="set-grp"><div class="gt">启动与窗口</div><div class="card">
@@ -191,6 +193,7 @@
     switch (id) {
       case 'toggle-restore': state.restore = !state.restore; break;
       case 'session-dismiss': state.session = ''; break;
+      case 'search-hit': editorPreview.searchHit = true; break;
       case 'draft-compare': state.session = 'draft-compare'; break;
       case 'toggle-file-preview':
         state.filePreview = !state.filePreview;

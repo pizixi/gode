@@ -113,7 +113,8 @@ fn normalize(path: &str) -> String {
     const scrollPx = o.scroll ? ytop(o.scroll + 1) : 0;
     const gut = SRC.map((_, k) => { const n = k + 1; return `${IDE.lens && LENS[n] ? '<div class="lens-sp"></div>' : ''}<div class="ln ${n === CUR ? 'cur' : ''} ${GIT[n] || ''}">${[4, 9, 11, 17].includes(n) ? ic('chevD', 'fold') : ''}${ov === 'action' && n === 13 ? ic('bulb', 'bulb') : ''}${n}</div>`; }).join('');
     const src = SRC.map((l, k) => { const n = k + 1; let h = rust(l);
-      if (hits.length) h = hl(h.split(/(<[^>]+>)/).map(s => s[0] === '<' ? s : s).join(''));
+      if (o.searchHit && n === CUR) h = mark(h, 'match_path', 'hit cur-hit');
+      else if (hits.length) h = hl(h.split(/(<[^>]+>)/).map(s => s[0] === '<' ? s : s).join(''));
       else if (word) h = mark(h, word, 'occ');
       if (o.link && n === o.linkLine) h = mark(h, o.link, 'lnk');
       if (!hits.length && n === 13 && ov !== 'action') h = h.replace('insert', '<span class="sqw">insert</span>'); else if (n === 13) h = h.replace('insert', '<span class="sqw">insert</span>');
@@ -222,14 +223,14 @@ ${Array.from({ length: 24 }, (_, index) => `${String(index + 1).padStart(2, '0')
     ${head ? `<div class="sep" style="margin:8px 2px"></div><div class="grp-h">${ic('chevD', 's12')}大纲<span class="grow"></span></div><div style="height:72px;margin:0 4px;border:1px solid var(--bd-1);border-radius:6px;overflow:hidden"><div class="sash" style="height:3px;background:var(--ac-line);opacity:.6"></div><div style="padding:4px 8px;font-size:11px" class="t2">fn match_path …</div></div><div class="grp-h" style="border-top:1px solid var(--bd-soft)">${ic('chevD', 's12')}时间线<span class="grow"></span>${ib('refresh', 'sm', '刷新')}</div><div style="height:64px;margin:0 4px 4px;border:1px solid var(--bd-1);border-radius:6px;overflow:hidden">${[['fix(router)…', 1], ['test: …', 0]].map(([m, on]) => `<div class="row ${on ? 'on' : ''}" style="height:26px;padding:0 6px">${ic('commit', 's12')}<span class="ell grow">${m}</span></div>`).join('')}</div>` : ''}`;
 
   /** 搜索命中行。rep:替换预览(红色删除线旧文 + 绿色新文) */
-  const hit = (pre, m, post, ln, rep) => `<div class="row hitrow" style="padding-left:26px"><span class="ell mono">${pre}${rep ? `<del>${m}</del><ins>${rep}</ins>` : `<mark class="hit">${m}</mark>`}${post}</span><span class="acts">${ib('x', 'sm', '忽略此处')}</span><span class="aux swap">${ln}</span></div>`;
+  const hit = (pre, m, post, ln, rep, selected) => `<div class="row hitrow${selected ? ' on' : ''}" ${selected !== undefined ? 'data-action="search-hit"' : ''} style="padding-left:26px"><span class="ell mono">${pre}${rep ? `<del>${m}</del><ins>${rep}</ins>` : `<mark class="hit">${m}</mark>`}${post}</span><span class="acts">${ib('x', 'sm', '忽略此处')}</span><span class="aux swap">${ln}</span></div>`;
   /** 项目内搜索。o.rep:展开替换行(并在命中行显示替换预览) */
   IDE.search = (o = {}) => { const r = o.rep ? 'find_route' : '';
     return `<div class="fc g2" style="padding:0 2px 6px"><div class="f g1 ai"><span class="t3" style="width:14px">${ic(o.rep ? 'chevD' : 'chevR', 's12')}</span><div class="inp focus grow">${ic('search', 's12')}<span class="v grow">match_path</span>${tgl('Aa', 0, '区分大小写 ⌥⌘C')}${tgl('ab', 1, '全词匹配 ⌥⌘W')}${tgl('.*', 0, '正则 ⌥⌘R')}</div></div>
       ${o.rep ? `<div class="f g1 ai"><span style="width:14px"></span><div class="inp grow">${ic('swap', 's12')}<span class="v grow">find_route</span>${tgl('AB', 0, '保留大小写 ⌥⌘P')}${ib('check', 'sm', '全部替换 ⌥⌘↩')}</div></div>` : ''}
       <div class="f ai g2 t3 fs-cap" style="padding-left:16px">${tgl('···', 0, '要包含 / 排除的文件')}<span class="grow"></span>${o.rep ? '<span>仅替换列出的匹配</span>' : ''}</div></div>
     <div class="t3 fs-cap f ai" style="padding:0 8px 4px"><span class="grow">2 个文件中 4 处结果</span>${ib('refresh', 'sm', '重新搜索')}${ib('x', 'sm', '清除结果')}</div>
-    <div class="stagger side-scroll"><div class="row proj">${ic('chevD', 's12')}${ic('code', 's12')}<span class="grow ell">router.rs</span>${cnt(2)}</div>${hit('pub fn ', 'match_path', '(&self', 18, r)}${hit('// ', 'match_path', ' 忽略', 16, r)}
+    <div class="stagger side-scroll"><div class="row proj">${ic('chevD', 's12')}${ic('code', 's12')}<span class="grow ell">router.rs</span>${cnt(2)}</div>${hit('pub fn ', 'match_path', '(&self', 17, r, !!o.selected)}${hit('// ', 'match_path', ' 忽略', 16, r)}
     <div class="row proj">${ic('chevD', 's12')}${ic('code', 's12')}<span class="grow ell">router_test.rs</span>${cnt(2)}</div>${hit('r.', 'match_path', '("/Users")', 21, r)}${hit('r.', 'match_path', '("/users/")', 29, r)}</div>`; };
 
   /** 变更行。acts:悬停时出现的行内操作;g:状态字母(M 修改 / A 新增 / D 删除 / C 冲突) */

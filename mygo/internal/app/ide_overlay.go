@@ -71,6 +71,7 @@ func (a *App) codeView(c *ui.Context, tb *ideTab) {
 			a.findBar(c, tb, bar.ZIndex(1), f)
 		}
 	}
+	a.resolveSearchJump(tb)
 	if r := tb.reveal; r != nil { // 搜索结果 / 跳转:先展开折叠再选中命中处
 		tb.reveal = nil
 		unfoldLineForNav(tb, r[0])
@@ -148,7 +149,7 @@ func (a *App) decorate(tb *ideTab) {
 			}
 		}
 	}
-	st.TextBackgrounds = tbs
+	tbs = a.appendSearchHighlight(tb, tbs)
 	var lbs []editor.LineBackground
 	if bg := a.scopeLineBackgrounds(tb); len(bg) > 0 {
 		lbs = append(lbs, bg...)

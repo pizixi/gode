@@ -274,13 +274,10 @@ func (a *App) openCompareWork(cm vcs.Commit, p string) {
 func (a *App) searchMatchMenu(m *ui.Menu, mt searchMatch) {
 	s := &a.sr
 	if menuItem(m, "打开").Chosen() {
-		a.ide.navMark()
-		a.ide.openAt(mt.Path, mt.Line, mt.Col, mt.End, false)
-		a.ide.sel = mt.Path
-		a.ide.navPush(navPos{mt.Path, mt.Line, mt.Col})
+		a.openSearchMatch(mt, false)
 	}
 	if menuItem(m, "在侧边预览").Chosen() {
-		a.searchPreviewSide(mt)
+		a.openSearchMatch(mt, true)
 	}
 	label := "忽略此结果"
 	if s.ignored[mkey(mt)] {

@@ -18,27 +18,28 @@ var ideLog = diag.L("ide")
 
 // ideTab 是编辑区的一个标签:真文件,或某个文件的左右对比(HEAD ↔ 工作区)。
 type ideTab struct {
-	id      string // 文件 = 相对路径;对比 = "diff:" + 相对路径
-	path    string // 相对项目根的路径
-	diff    bool
-	dvOld   string // 差异标签上次载入的旧侧 / 新侧(refreshDiffTabs 用来判断工作区一侧有没有被用户改过)
-	dvNew   string
-	label   string // 对比标签的说明,如「HEAD ↔ 工作区」「a3f9c21 的改动」
-	preview bool   // 预览标签(斜体,下一次单击会被替换)
-	pinned  bool   // 固定标签:缩成图标宽、排在最左、「关闭其他」不关
-	buf     *editor.Buffer
-	st      *editor.State
-	dv      *editor.DiffState
-	imgd    *imgDiffState // 图片 / 二进制文件的差异:不逐行对比,改成并排预览(ide_imgdiff.go)
-	dirtyM  dirtyMemo     // dirty() 的比较结果缓存
-	saved   string        // 最近一次落盘的内容(已把 \r\n 归一成 \n,与缓冲区同口径;判断是否有未保存修改)
-	eol     string        // 保存时使用的行尾(空 = LF;状态栏可切换,ide_eol.go)
-	eolDisk string        // 磁盘上现在的行尾
-	err     string        // 读取失败 / 太大时的提示
-	reveal  *[3]int       // 待选中的范围:行、起止列(下一次渲染时应用)
-	headKey string        // 上次用于 DiffBase 的 HEAD 文本摘要(ide_gutter.go)
-	virt    string        // 虚拟标签种类，空值表示文件或对比
-	ref     string        // 虚拟标签关联的路径或标识
+	id         string // 文件 = 相对路径;对比 = "diff:" + 相对路径
+	path       string // 相对项目根的路径
+	diff       bool
+	dvOld      string // 差异标签上次载入的旧侧 / 新侧(refreshDiffTabs 用来判断工作区一侧有没有被用户改过)
+	dvNew      string
+	label      string // 对比标签的说明,如「HEAD ↔ 工作区」「a3f9c21 的改动」
+	preview    bool   // 预览标签(斜体,下一次单击会被替换)
+	pinned     bool   // 固定标签:缩成图标宽、排在最左、「关闭其他」不关
+	buf        *editor.Buffer
+	st         *editor.State
+	dv         *editor.DiffState
+	imgd       *imgDiffState // 图片 / 二进制文件的差异:不逐行对比,改成并排预览(ide_imgdiff.go)
+	dirtyM     dirtyMemo     // dirty() 的比较结果缓存
+	saved      string        // 最近一次落盘的内容(已把 \r\n 归一成 \n,与缓冲区同口径;判断是否有未保存修改)
+	eol        string        // 保存时使用的行尾(空 = LF;状态栏可切换,ide_eol.go)
+	eolDisk    string        // 磁盘上现在的行尾
+	err        string        // 读取失败 / 太大时的提示
+	reveal     *[3]int       // 待选中的范围:行、起止列(下一次渲染时应用)
+	searchMark uint64
+	headKey    string // 上次用于 DiffBase 的 HEAD 文本摘要(ide_gutter.go)
+	virt       string // 虚拟标签种类，空值表示文件或对比
+	ref        string // 虚拟标签关联的路径或标识
 
 	restoring              bool
 	draftRecovered         bool
