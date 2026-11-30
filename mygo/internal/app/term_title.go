@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"gode/internal/demo"
 	"gode/internal/kit"
 )
 
@@ -49,6 +50,9 @@ func (a *App) termTabRawTitle0(i int) string {
 	tp := a.ide.tps[i]
 	if s := strings.TrimSpace(tp.label); s != "" {
 		return s
+	}
+	if tp.preview == "grid" {
+		return demo.TermGridTitle
 	}
 	if tp.t != nil {
 		if s := strings.TrimSpace(tp.t.Title()); s != "" {

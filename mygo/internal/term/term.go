@@ -113,11 +113,7 @@ func Start(o Options) (*Term, error) {
 	t.SetColors(o.FG, o.BG)
 	onBell := o.OnBell
 	cb := vt.Callbacks{
-		Title: func(s string) {
-			t.mu.Lock()
-			t.title = s
-			t.mu.Unlock()
-		},
+		Title: t.setTitle,
 		Bell: func() {
 			if onBell != nil {
 				onBell()
@@ -180,10 +176,11 @@ func (t *Term) readLoop() {
 	defer diag.Recover("term.read")
 	defer close(t.readDone)
 	buf := make([]byte, 32*1024)
+	output := oscTitleStream{terminal: t}
 	for {
 		n, err := t.ptmx.Read(buf)
 		if n > 0 {
-			_, _ = t.em.Write(buf[:n])
+			output.write(buf[:n])
 			t.ver.Add(1)
 			t.poke()
 		}
@@ -257,6 +254,12 @@ func (t *Term) Title() string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return t.title
+}
+
+func (t *Term) setTitle(title string) {
+	t.mu.Lock()
+	t.title = title
+	t.mu.Unlock()
 }
 
 // Size 当前字符网格大小。
