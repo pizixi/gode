@@ -33,6 +33,19 @@ func waitFor(t *testing.T, tm *Term, want string) *Screen {
 	return nil
 }
 
+func waitForExit(test *testing.T, terminal *Term) string {
+	test.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if exited, detail := terminal.Exited(); exited {
+			return detail
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	test.Fatal("shell 没有退出")
+	return ""
+}
+
 func start(t *testing.T) *Term {
 	t.Helper()
 	tm, err := Start(Options{Shell: "/bin/sh", Cwd: t.TempDir(), Cols: 60, Rows: 10})
@@ -63,18 +76,8 @@ func TestTermRunsCommands(t *testing.T) {
 
 	tm.SendText("exit 3")
 	tm.SendKey(uv.KeyEnter, "", 0)
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		if ex, msg := tm.Exited(); ex {
-			if msg != "进程已结束(退出码 3)" {
-				t.Fatalf("退出说明 %q", msg)
-			}
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("shell 没有退出")
-		}
-		time.Sleep(20 * time.Millisecond)
+	if detail := waitForExit(t, tm); detail != "进程已结束(退出码 3)" {
+		t.Fatalf("退出说明 %q", detail)
 	}
 }
 
@@ -115,16 +118,7 @@ func TestTermClose(t *testing.T) {
 	time.Sleep(200 * time.Millisecond)
 	tm.Close()
 	tm.Close()
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		if ex, _ := tm.Exited(); ex {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("关闭后进程没有退出")
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	waitForExit(t, tm)
 }
 
 // 画面没变化时快照复用同一个对象。

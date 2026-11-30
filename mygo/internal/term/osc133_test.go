@@ -16,11 +16,15 @@ func TestOsc133Blocks(t *testing.T) {
 		t.Skip("没有 zsh")
 	}
 	home := t.TempDir()
+	t.Setenv("GODE_HOME", home)
 	tm, err := Start(Options{Shell: "/bin/zsh", Cwd: home, Cols: 60, Rows: 12, Env: []string{"ZDOTDIR=" + home, "HOME=" + home}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(tm.Close)
+	t.Cleanup(func() {
+		tm.Close()
+		waitForExit(t, tm)
+	})
 	tm.SendText(IntegrationCmd("zsh"))
 	time.Sleep(600 * time.Millisecond)
 	run := func(cmd, wantOut string) {
