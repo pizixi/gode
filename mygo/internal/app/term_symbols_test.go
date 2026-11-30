@@ -94,25 +94,28 @@ func TestTermGridPowerlineDoesNotTriggerWindowsNerdWarning(t *testing.T) {
 
 func TestTermGridFitsIconInkWithoutMovingCells(t *testing.T) {
 	cell := ui.Rect{X: 10, Y: 20, W: 8, H: 20}
+	const padding = .5
 	for _, test := range []struct {
-		name       string
-		ink        ui.Rect
-		scaleX     float32
-		scaleY     float32
-		wantShiftX bool
+		name         string
+		ink          ui.Rect
+		wantX        float32
+		wantBaseline float32
+		wantScale    float32
 	}{
-		{"负左边距", ui.Rect{X: -2, Y: -9, W: 7, H: 12}, 1, 1, true},
-		{"超宽图标", ui.Rect{X: -1, Y: -9, W: 14, H: 12}, .5, 1, true},
-		{"超高图标", ui.Rect{X: 1, Y: -20, W: 5, H: 38}, 1, .5, false},
+		{"保持原位", ui.Rect{X: 1, Y: -9, W: 6, H: 12}, 10, 32, 1},
+		{"负左边距", ui.Rect{X: -2, Y: -9, W: 7, H: 12}, 12.5, 32, 1},
+		{"宽度受限", ui.Rect{X: -1, Y: -9, W: 14, H: 12}, 11, 30.5, .5},
+		{"高度受限", ui.Rect{X: 1, Y: -20, W: 5, H: 38}, 11.75, 30.5, .5},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			pen, baseline, scaleX, scaleY := fitTermGlyphInk(test.ink, cell, cell.X, 32, .5)
-			if scaleX != test.scaleX || scaleY != test.scaleY || (pen != cell.X) != test.wantShiftX {
-				t.Fatalf("字形应优先平移，只缩放超出的方向：位置 %v，倍率 %vx%v", pen, scaleX, scaleY)
+			pen, baseline, scale := fitTermGlyphInk(test.ink, cell, cell.X, 32, padding)
+			if pen != test.wantX || baseline != test.wantBaseline || scale != test.wantScale {
+				t.Fatalf("字形应优先平移，必要时等比缩小：位置 (%v, %v)，倍率 %v；期望 (%v, %v)，倍率 %v", pen, baseline, scale, test.wantX, test.wantBaseline, test.wantScale)
 			}
-			left, top := pen+test.ink.X*scaleX, baseline+test.ink.Y*scaleY
-			if left < cell.X || left+test.ink.W*scaleX > cell.X+cell.W || top < cell.Y || top+test.ink.H*scaleY > cell.Y+cell.H {
-				t.Fatal("字形轮廓超出原字符格")
+			left, top := pen+test.ink.X*scale, baseline+test.ink.Y*scale
+			right, bottom := left+test.ink.W*scale, top+test.ink.H*scale
+			if left < cell.X+padding || right > cell.X+cell.W-padding || top < cell.Y+padding || bottom > cell.Y+cell.H-padding {
+				t.Fatal("字形轮廓超出原字符格的留白范围")
 			}
 		})
 	}

@@ -421,8 +421,8 @@ func paintTermGridGlyph(painter *ui.Painter, glyph termGridGlyph, cell ui.Rect, 
 	}
 	x := cell.X + max(0, (cell.W-glyph.width)/2)
 	if glyph.ink.W > 0 && glyph.ink.H > 0 {
-		fitX, fitY, scaleX, scaleY := fitTermGlyphInk(glyph.ink, cell, x, baseline, .5/painter.Scale())
-		transform := ui.Scaling(scaleX, scaleY).Then(ui.Translation(fitX-x, fitY-baseline))
+		fitX, fitY, scale := fitTermGlyphInk(glyph.ink, cell, x, baseline, .5/painter.Scale())
+		transform := ui.Scaling(scale, scale).Then(ui.Translation(fitX-x, fitY-baseline))
 		painter.Clip(cell, 0, func() {
 			painter.Transform(transform, x, baseline, func() {
 				painter.Glyphs(glyph.glyphs, x, baseline, color)

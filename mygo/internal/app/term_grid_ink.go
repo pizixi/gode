@@ -110,16 +110,14 @@ func (probe *termInkProbe) measure(requests []termInkRequest) []ui.Rect {
 	return bounds
 }
 
-func fitTermGlyphInk(ink, cell ui.Rect, x, baseline, padding float32) (float32, float32, float32, float32) {
-	fit := func(start, size, pen, bearing, extent float32) (float32, float32) {
-		inset := min(padding, size/4)
-		first, last := start+inset, start+size-inset
-		scale := min(1, (last-first)/extent)
-		lower := first - bearing*scale
-		upper := last - (bearing+extent)*scale
-		return max(lower, min(pen, upper)), scale
+func fitTermGlyphInk(ink, cell ui.Rect, penX, baseline, padding float32) (float32, float32, float32) {
+	padX, padY := min(padding, cell.W/4), min(padding, cell.H/4)
+	scale := min(1, (cell.W-2*padX)/ink.W, (cell.H-2*padY)/ink.H)
+	fit := func(start, size, pen, bearing, extent, inset float32) float32 {
+		pen += (bearing + extent/2) * (1 - scale)
+		lower := start + inset - bearing*scale
+		upper := start + size - inset - (bearing+extent)*scale
+		return max(lower, min(pen, upper))
 	}
-	x, scaleX := fit(cell.X, cell.W, x, ink.X, ink.W)
-	baseline, scaleY := fit(cell.Y, cell.H, baseline, ink.Y, ink.H)
-	return x, baseline, scaleX, scaleY
+	return fit(cell.X, cell.W, penX, ink.X, ink.W, padX), fit(cell.Y, cell.H, baseline, ink.Y, ink.H, padY), scale
 }
