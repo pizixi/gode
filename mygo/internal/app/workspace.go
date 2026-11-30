@@ -38,6 +38,17 @@ func (a *App) wsNarrow() bool {
 	return width > 0 && width < 520
 }
 
+func (a *App) paneActionState(c *ui.Context, message, action string, onClick func()) {
+	ui.Row(c).Padding(6, 10).Gap(8).AlignItems(ui.Center).Children(func() {
+		color := a.tk.Tx2
+		if action == "重试" {
+			color = a.tk.Err
+		}
+		ui.Text(c, message).TextColor(color).Grow(1).MinWidth(0)
+		kit.Btn(c, action, kit.BtnOpt{Small: true, Variant: kit.BtnGhost}).OnClick(onClick)
+	})
+}
+
 // flashOverlay 是「开标签唤起工作区」时边框闪一下的描边层(约 0.9 秒:快速亮起、缓慢淡出)。
 func (a *App) flashOverlay(c *ui.Context) {
 	el := kit.Since(a.flashAt)

@@ -192,7 +192,7 @@ func (a *App) terminal(c *ui.Context) {
 		return
 	}
 	if !a.runDemo {
-		a.termLaunchState(c, "打开项目文件夹后可启动终端", "打开文件夹…", a.openAddProject)
+		a.paneActionState(c, "打开项目文件夹后可启动终端", "打开文件夹…", a.openAddProject)
 		return
 	}
 	t := a.tk

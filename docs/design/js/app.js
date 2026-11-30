@@ -10,7 +10,7 @@
   const previewPlatforms = [['mac', 'macOS'], ['win', 'Windows 11 22H2+'], ['legacy', '旧版 Windows'], ['linux', 'Linux · GTK 3'], ['opaque', '系统降低透明度']];
   const state = { page: params.get('page') || 'work', nav: 'files', panel: true, side: true, theme: params.get('theme') || 'paper', scheme: params.get('scheme') || 'a', wallpaper: '', path: '', blur: 0, opacity: 100, frost: false, platform: params.get('platform') || 'mac', frostAtLaunch: false };
   const rightPreview = params.get('right');
-  Object.assign(state, { rightOpen: false, rightMode: ['empty', 'no-project', 'loading', 'error', 'find'].includes(rightPreview) ? rightPreview : 'grid', rightWidth: 360, rightConfirm: rightPreview === 'confirm' });
+  Object.assign(state, { rightOpen: false, rightMode: ['grid', 'empty', 'no-project', 'loading', 'error', 'find'].includes(rightPreview) ? rightPreview : rightPreview === 'confirm' ? 'grid' : 'panel', rightWidth: 360, rightConfirm: rightPreview === 'confirm' });
   document.body.classList.toggle('bare', params.get('bare') === '1');
   const navs = [['files', 'folder', '文件'], ['search', 'search', '搜索'], ['scm', 'branch', '源代码管理']];
   const $ = (selector) => document.querySelector(selector);
@@ -125,7 +125,11 @@
           return show('work');
         }
         state.rightOpen = !state.rightOpen;
-        if (state.rightOpen && state.rightMode === 'empty') state.rightMode = 'grid';
+        break;
+      case 'right-open-term':
+        state.rightOpen = true;
+        if (state.rightMode === 'panel' || state.rightMode === 'empty') state.rightMode = 'grid';
+        if (state.page === 'appearance') return show('work');
         break;
       case 'right-hide': state.rightOpen = false; break;
       case 'right-start': case 'right-retry': case 'right-folder': case 'right-find-close': state.rightMode = 'grid'; break;
@@ -149,7 +153,7 @@
     if (!handle || event.button !== 0) return;
     const layout = handle.closest('.ide-proto-editor-row');
     const available = layout.clientWidth;
-    const limit = available < 540 ? available : Math.min(600, available - 300);
+    const limit = available < 540 ? available : available - 300;
     const startWidth = handle.parentElement.getBoundingClientRect().width;
     const startX = event.clientX;
     handle.setPointerCapture(event.pointerId);

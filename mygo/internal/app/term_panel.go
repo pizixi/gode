@@ -225,14 +225,14 @@ func (a *App) resizeTerminal(tp *termPanel, cols, rows int) {
 func (a *App) termPreview(c *ui.Context, tp *termPanel) bool {
 	switch tp.preview {
 	case "no-project":
-		a.termLaunchState(c, "打开项目文件夹后可启动终端", "打开文件夹…", a.openAddProject)
+		a.paneActionState(c, "打开项目文件夹后可启动终端", "打开文件夹…", a.openAddProject)
 	case "error":
-		a.termLaunchState(c, demo.TermPreviewError, "重试", func() {
+		a.paneActionState(c, demo.TermPreviewError, "重试", func() {
 			tp.preview, tp.focusIt = "grid", true
 			a.redraw()
 		})
 	case "loading":
-		a.termLaunchState(c, "正在启动终端…", "取消", func() {
+		a.paneActionState(c, "正在启动终端…", "取消", func() {
 			if tp == a.ide.rightTerm {
 				a.endRightTerminal(tp)
 				return
@@ -253,7 +253,7 @@ func (a *App) visibleTerminal(tp *termPanel) bool {
 		return false
 	}
 	if tp == a.ide.rightTerm {
-		return a.rightPanelShown()
+		return a.rightPanelShown() && a.ide.rightView == rightViewTerminal
 	}
 	return a.ide.bottomOpen && a.ide.bottomTab == "term" && len(a.ide.tps) > 0 && a.ide.tpc() == tp
 }
@@ -351,10 +351,10 @@ func (a *App) realTerminal(c *ui.Context, tp *termPanel, key string) {
 		}
 		switch {
 		case tp.err != "":
-			a.termLaunchState(c, tp.err, "重试", func() { a.replaceTerminal(tp, "") })
+			a.paneActionState(c, tp.err, "重试", func() { a.replaceTerminal(tp, "") })
 			return
 		case tp.starting:
-			a.termLaunchState(c, "正在启动终端…", "取消", func() {
+			a.paneActionState(c, "正在启动终端…", "取消", func() {
 				if tp == a.ide.rightTerm {
 					a.endRightTerminal(tp)
 					return
@@ -421,17 +421,6 @@ func (a *App) termViewport(c *ui.Context, tp *termPanel, draw func()) {
 // padXTerm 是终端正文左右留白;命令成败点就画在左边这条留白里。
 const padXTerm = 10
 const padYTerm = 6
-
-func (a *App) termLaunchState(c *ui.Context, message, action string, onClick func()) {
-	ui.Row(c).Padding(6, padXTerm).Gap(8).AlignItems(ui.Center).Children(func() {
-		color := a.tk.Tx2
-		if action == "重试" {
-			color = a.tk.Err
-		}
-		ui.Text(c, message).TextColor(color).Grow(1).MinWidth(0)
-		kit.Btn(c, action, kit.BtnOpt{Small: true, Variant: kit.BtnGhost}).OnClick(onClick)
-	})
-}
 
 func (a *App) replaceTerminal(tp *termPanel, message string) {
 	if !a.visibleTerminal(tp) {

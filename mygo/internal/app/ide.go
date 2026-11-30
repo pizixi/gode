@@ -173,6 +173,7 @@ type ide struct {
 
 	bottomOpen bool
 	rightOpen  bool
+	rightView  rightViewKind
 	rightTerm  *termPanel
 	onSaved    func(path string) // 保存成功后(语言服务 didSave)
 	beforeSave func(*ideTab)     // 保存前(设置:保存时格式化 / 去行尾空白)

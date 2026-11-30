@@ -329,7 +329,7 @@ var titleMenuIcons = map[string]string{
 	"关于 " + product.Name: "info", "设置…": "gear", "打开文件…": "file", "打开文件夹…": "folderOpen", "新建窗口": "plus",
 	"打开最近的项目": "history", "尚无最近项目": "history", "关闭": "x", "关闭窗口": "x", "命令面板…": "cmd",
 	"搜索": "search", "源代码管理": "branch", "快捷键": "kbd", "检查更新": "refresh", "隐私与诊断": "shield",
-	"切换右侧面板": "panelR",
+	"切换右侧面板": "panelR", "在右侧打开终端": "terminal",
 }
 
 func (a *App) demoWindowTitleMenu(label string) {

@@ -170,7 +170,13 @@ test result: <span class="p">ok</span>. 12 passed; 0 failed
       : o.history ? `<div class="term term-history grow" tabindex="0" aria-label="终端历史示例，可滚动和跨页选字；开发版选中后右键复制">${termGridSample()}\n${Array.from({ length: 30 }, (_, index) => `${String(index + 1).padStart(2, '0')}  构建输出 · router-demo`).join('\n')}\n${IDE.termLines()}</div>`
       : `<div class="term grow">${IDE.termLines()}</div>`}</div>`;
 
+  const rightControl = (icon, tip, action) => ib(icon, 'sm', tip, `aria-label="${tip}" data-action="${action}"`);
+  const rightPanel = (icon, title, actions, content) => `<aside class="right-panel" aria-label="右侧面板"><div class="right-sash" role="separator" aria-label="调整右侧面板宽度" aria-orientation="vertical"></div><div class="right-panel-body">
+    <div class="right-panel-head">${ic(icon, 's12')}<strong>${title}</strong><span class="grow"></span>${actions}${rightControl('x', '隐藏右侧面板', 'right-hide')}</div>
+    ${content}
+  </div></aside>`;
   IDE.rightPanel = (mode) => {
+    if (mode === 'panel') return rightPanel('panelR', '右侧面板', '', `<div class="right-term-state"><span class="grow t2">还没有打开视图</span>${btn('打开终端', 'sm ghost', '', 'data-action="right-open-term"')}</div>`);
     const states = {
       'no-project': ['打开项目文件夹后可启动终端', '打开文件夹…', 'right-folder'],
       empty: ['右侧没有运行的终端', '启动终端', 'right-start'],
@@ -178,12 +184,9 @@ test result: <span class="p">ok</span>. 12 passed; 0 failed
       error: ['终端启动失败: 找不到 Shell，请在终端设置里指定可执行文件（演示）', '重试', 'right-retry'],
     };
     const info = states[mode];
-    const control = (icon, tip, action) => ib(icon, 'sm', tip, `aria-label="${tip}" data-action="${action}"`);
-    const find = `<div class="right-term-find"><div class="f ai g1"><input class="inp grow" aria-label="在终端中查找" value="ABC"><span class="t3 fs-cap">1/2</span></div><div class="f ai g1"><span class="tgl">Aa</span><span class="tgl">ab</span><span class="tgl">.*</span>${ib('chevD', 'sm', '下一个')}${ib('chevU', 'sm', '上一个')}${control('x', '关闭查找', 'right-find-close')}</div></div>`;
-    return `<aside class="right-panel" aria-label="右侧终端"><div class="right-sash" role="separator" aria-label="调整右侧面板宽度" aria-orientation="vertical"></div><div class="right-panel-body">
-      <div class="right-panel-head">${ic('terminal', 's12')}<strong>终端</strong><span class="grow"></span>${mode !== 'empty' && mode !== 'no-project' && mode !== 'loading' ? control('trash', '结束右侧终端', 'right-end') : ''}${control('x', '隐藏右侧面板', 'right-hide')}</div>
-      ${info ? `<div class="right-term-state" role="status"><span class="grow ${mode === 'error' ? 'c-err' : 't2'}">${info[0]}</span>${btn(info[1], 'sm ghost', '', `data-action="${info[2]}"`)}</div>` : `<div class="term term-history grow" tabindex="0" aria-label="右侧终端输出示例">${termGridSample()}</div>${mode === 'find' ? find : ''}${btn('退出预览', 'sm ghost', '', 'data-action="right-preview-exit"')}`}
-    </div></aside>`;
+    const actions = mode !== 'empty' && mode !== 'no-project' && mode !== 'loading' ? rightControl('trash', '结束右侧终端', 'right-end') : '';
+    const find = `<div class="right-term-find"><div class="f ai g1"><input class="inp grow" aria-label="在终端中查找" value="ABC"><span class="t3 fs-cap">1/2</span></div><div class="f ai g1"><span class="tgl">Aa</span><span class="tgl">ab</span><span class="tgl">.*</span>${ib('chevD', 'sm', '下一个')}${ib('chevU', 'sm', '上一个')}${rightControl('x', '关闭查找', 'right-find-close')}</div></div>`;
+    return rightPanel('terminal', '终端', actions, info ? `<div class="right-term-state" role="status"><span class="grow ${mode === 'error' ? 'c-err' : 't2'}">${info[0]}</span>${btn(info[1], 'sm ghost', '', `data-action="${info[2]}"`)}</div>` : `<div class="term term-history grow" tabindex="0" aria-label="右侧终端输出示例">${termGridSample()}</div>${mode === 'find' ? find : ''}${btn('退出预览', 'sm ghost', '', 'data-action="right-preview-exit"')}`);
   };
   IDE.rightTermConfirm = () => `<dialog id="right-term-confirm" aria-labelledby="right-end-title"><div class="dlg"><strong id="right-end-title">结束正在运行的命令?</strong><p class="t2">这个终端里还有前台命令在跑,结束 shell 会一并终止。</p><div class="f ai g2"><span class="grow"></span>${btn('取消', 'ghost', '', 'data-action="right-end-cancel" autofocus')}${btn('结束 shell', 'danger', '', 'data-action="right-end-confirm"')}</div></div></dialog>`;
 
