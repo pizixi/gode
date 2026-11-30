@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 	"gode/internal/kit"
 	"gode/internal/theme"
 )
@@ -51,6 +52,9 @@ func prefKeyShortcut(id string) string { return "shortcuts." + id }
 func (a *App) shortcutLabel(id string) string {
 	if s := a.prefs.Str(prefKeyShortcut(id), ""); s != "" {
 		return s
+	}
+	if id == "termClear" && runtime.GOOS != "darwin" {
+		return ""
 	}
 	for _, sp := range shortcutTable {
 		if sp.id == id {
@@ -116,7 +120,7 @@ func formatCombo(mods ui.Modifiers, key ui.Key) string {
 	if mods&ui.Alt != 0 {
 		parts = append(parts, "⌥")
 	}
-	if mods&ui.Ctrl != 0 {
+	if mods&ui.Ctrl != 0 && ui.Cmd != ui.Ctrl {
 		parts = append(parts, "⌃")
 	}
 	parts = append(parts, keyLabel(key))
@@ -168,20 +172,43 @@ func keyLabel(k ui.Key) string {
 	}
 }
 
+type shortcutScope uint8
+
+const (
+	shortcutInEditor shortcutScope = 1 << iota
+	shortcutInTerminal
+	shortcutElsewhere
+)
+
+func (s shortcutSpec) scope() shortcutScope {
+	if s.group == "终端" {
+		return shortcutInTerminal
+	}
+	if s.group == "编辑器" && s.id != "save" && s.id != "wrap" {
+		return shortcutInEditor
+	}
+	return shortcutInEditor | shortcutInTerminal | shortcutElsewhere
+}
+
 func (a *App) shortcutConflict(id, combo string) string {
-	if combo == "" {
+	mods, key := parseShortcut(combo)
+	if key == 0 {
 		return ""
 	}
+	var scope shortcutScope
+	for _, spec := range shortcutTable {
+		if spec.id == id {
+			scope = spec.scope()
+			break
+		}
+	}
 	for _, sp := range shortcutTable {
-		if sp.id == id {
+		if sp.id == id || scope&sp.scope() == 0 {
 			continue
 		}
-		cur := a.shortcutLabel(sp.id)
-		if cur == "" {
-			cur = sp.def
-		}
-		if cur == combo {
-			return sp.title
+		otherMods, otherKey := parseShortcut(a.shortcutLabel(sp.id))
+		if mods == otherMods && key == otherKey {
+			return "「" + sp.title + "」（" + sp.group + "）"
 		}
 	}
 	return ""
@@ -195,11 +222,12 @@ func (a *App) recordShortcut(mods ui.Modifiers, key ui.Key) {
 	}
 	combo := formatCombo(mods, key)
 	if other := a.shortcutConflict(id, combo); other != "" {
-		a.set.kbWarn = "与「" + other + "」冲突"
+		a.set.kbWarn = "与" + other + "的快捷键冲突"
 		a.set.recID = ""
 		return
 	}
 	a.prefs.Set(prefKeyShortcut(id), combo)
+	a.refreshShortcutBindings()
 	a.set.kbWarn = ""
 	a.set.recID = ""
 	setLog.Info("快捷键已录制", "id", id, "combo", combo)
@@ -251,6 +279,43 @@ func (a *App) shortcutDisplay(id string) string {
 	return strings.Join(append(parts, keyLabel(key)), "+")
 }
 
+type keyBinding struct {
+	mods ui.Modifiers
+	key  ui.Key
+}
+
+func (k keyBinding) matches(e ui.InputEvent) bool {
+	return k.key != 0 && e.Key == k.key && e.Mods == k.mods
+}
+
+func (a *App) refreshShortcutBindings() {
+	mods, key := parseShortcut(a.shortcutLabel("rightPanel"))
+	a.rightPanelBinding = keyBinding{mods: mods, key: key}
+	mods, key = parseShortcut(a.shortcutLabel("termFind"))
+	a.termFindBinding = keyBinding{mods: mods, key: key}
+	mods, key = parseShortcut(a.shortcutLabel("termClear"))
+	a.termClearBinding = keyBinding{mods: mods, key: key}
+
+	a.editorBindings = nil
+	specs := []struct {
+		id      string
+		command editor.Command
+	}{{"find", editor.Find}, {"comment", editor.ToggleComment}, {"selectNext", editor.SelectNext}, {"selectAllMatches", editor.SelectAllMatches}}
+	for _, spec := range specs {
+		mods, key := parseShortcut(a.prefs.Str(prefKeyShortcut(spec.id), ""))
+		if key == 0 {
+			continue
+		}
+		for _, original := range editor.DefaultBindings() {
+			if original.Command == spec.command && (original.Mods != mods || original.Key != key) {
+				original.Command = editor.NoCommand
+				a.editorBindings = append(a.editorBindings, original)
+			}
+		}
+		a.editorBindings = append(a.editorBindings, editor.Binding{Mods: mods, Key: key, Command: spec.command})
+	}
+}
+
 func (a *App) shortcutHit(c *ui.Context, id string, defMods ui.Modifiers, defKey ui.Key) bool {
 	if label := a.shortcutLabel(id); label != "" {
 		return shortcutEvent(c, label)
@@ -292,6 +357,7 @@ func (a *App) resetShortcuts() {
 	for _, sp := range shortcutTable {
 		a.prefs.Reset(prefKeyShortcut(sp.id))
 	}
+	a.refreshShortcutBindings()
 	a.set.kbWarn = ""
 	setLog.Info("已恢复默认快捷键")
 }
@@ -300,8 +366,8 @@ func (a *App) resetShortcuts() {
 func (a *App) shortcutKeycap(c *ui.Context, sp shortcutSpec) {
 	t := a.tk
 	combo := a.shortcutLabel(sp.id)
-	if combo == "" {
-		combo = sp.def
+	if runtime.GOOS != "darwin" {
+		combo = strings.ReplaceAll(a.shortcutDisplay(sp.id), "+", " ")
 	}
 	rec := a.set.recID == sp.id
 	cap := ui.ButtonBase(c).Key("kb-" + sp.id).Height(theme.Px(24)).PaddingX(6).Radius(t.RSm()).Cursor(ui.CursorPointer).Shrink(0)
@@ -317,6 +383,8 @@ func (a *App) shortcutKeycap(c *ui.Context, sp shortcutSpec) {
 	cap.Children(func() {
 		if rec {
 			ui.Text(c, "按下新快捷键…").FontSize(theme.FsCap).TextColor(t.Warn)
+		} else if combo == "" {
+			ui.Text(c, "未设置").FontSize(theme.FsCap).TextColor(t.Tx3)
 		} else {
 			keycap(c, combo)
 		}
@@ -338,7 +406,14 @@ func shortcutGroupsLive() []setGroup {
 		rows := make([]setRow, len(items))
 		for i, sp := range items {
 			sp := sp
-			rows[i] = rCustom(sp.title, "", func(a *App, c *ui.Context) { a.shortcutKeycap(c, sp) })
+			var detail string
+			switch sp.scope() {
+			case shortcutInEditor:
+				detail = "焦点位于编辑区时生效。"
+			case shortcutInTerminal:
+				detail = "焦点位于终端时生效。"
+			}
+			rows[i] = rCustom(sp.title, detail, func(a *App, c *ui.Context) { a.shortcutKeycap(c, sp) })
 		}
 		groups = append(groups, setGroup{title: gname, rows: rows})
 	}

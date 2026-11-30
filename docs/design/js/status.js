@@ -26,6 +26,10 @@
   const general = [
     ['恢复上次的项目与布局', '开启时启动自动打开上次的项目，并在重新打开项目时恢复它自己的会话与布局。关闭时不再自动打开或写入恢复记录；不清除既有记录。副窗口和演示不读写主窗口的记录。预览：#page=general 或 #page=general&amp;restore=0；开发版：GODE_SCREEN=settings GODE_TAB=general。', '已实现 · 未实机测试'],
   ];
+  const shortcuts = [
+    ['快捷键作用域', '编辑区和终端可在各自焦点内使用同一键位，有共同作用范围的命令冲突时显示命令名和类别。预览：#page=shortcuts 或 #page=shortcuts&amp;conflict=1；演示版：GODE_ED=shortcut-scope:conflict。', '已实现 · 未实机测试'],
+    ['查找焦点和组字', '查找输入框组字时回车和 Esc 交给输入法；查找结束后返回原编辑分栏或终端。终端无选区时 Ctrl+C 发给前台进程。', '已实现 · 未实机测试'],
+  ];
   const editorSettings = [
     ['单击打开预览标签', '设置 → 编辑器 → 文件树。默认开启：单击未打开的文件复用预览位，双击保留；关闭时单击直接打开为普通标签。设置立即生效并自动保存，不改变其他入口。预览：#page=editor-settings；关闭态：#page=editor-settings&amp;file-preview=0。开发版：GODE_SCREEN=settings GODE_TAB=editor；演示关闭态：GODE_ED=filepreview:off。', '已实现 · 未实机测试'],
   ];
@@ -88,7 +92,7 @@
     ['Windows 状态栏图标', '表盘、时钟等 Nerd Font 图标按实际可见轮廓优先平移，放不下时保持长宽比等比缩小，不切掉边缘，也不改变状态栏底色或下一格的位置。没有覆盖的字形仍沿用字体回退。开发版：GODE_ED=termstate:grid。', '已实现 · 未实机测试'],
   ];
   window.STATUS_BLOCK = (page) => {
-    const rows = page === 'appearance' ? appearance : page === 'general' ? general : page === 'editor-settings' ? editorSettings : page === 'title-menus' ? titleMenus : page === 'brand' ? brand : page === 'terminal' ? terminal : page === 'right-panel' ? rightPanel : page === 'search' ? search : page === 'diff' ? diff : ['work', 'empty'].includes(page) ? work : [['编辑器能力', '沿用原有编辑器实现；此页只展示界面参考。', '未实机测试'], ...(page === 'scm' ? [sideScroll] : [])];
+    const rows = page === 'appearance' ? appearance : page === 'general' ? general : page === 'editor-settings' ? editorSettings : page === 'shortcuts' ? shortcuts : page === 'title-menus' ? titleMenus : page === 'brand' ? brand : page === 'terminal' ? terminal : page === 'right-panel' ? rightPanel : page === 'search' ? search : page === 'diff' ? diff : ['work', 'empty'].includes(page) ? work : [['编辑器能力', '沿用原有编辑器实现；此页只展示界面参考。', '未实机测试'], ...(page === 'scm' ? [sideScroll] : [])];
     return `<section class="ds"><h2>实现状态</h2><table><thead><tr><th>功能</th><th>行为</th><th>状态</th></tr></thead><tbody>${rows.map(row => `<tr>${row.map(text => `<td>${text}</td>`).join('')}</tr>`).join('')}</tbody></table></section>`;
   };
 })();

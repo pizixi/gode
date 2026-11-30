@@ -120,6 +120,7 @@ type termFind struct {
 	cur       int
 	key       string // 上次计算命中时的「查询|大小写|画面版本」
 	focus     bool   // 下一帧把焦点给搜索框
+	composing bool
 }
 
 // termLink 是一处可点击的链接。
@@ -585,7 +586,10 @@ func (a *App) termFindBar(c *ui.Context, tp *termPanel) {
 			in.Focus()
 			f.focus = false
 		}
-		in.OnSubmit(func() { a.findStep(tp, 1) })
+		f.composing = in.Composing()
+		if !f.composing {
+			in.OnSubmit(func() { a.findStep(tp, 1) })
+		}
 		cnt := "无结果"
 		switch {
 		case f.query == "":
@@ -705,9 +709,10 @@ func (a *App) termMenu(c *ui.Context, body ui.Element, tp *termPanel) {
 	kit.CtxMenu(body, func(m *ui.Menu) {
 		has := tp.selectedText() != ""
 		live := tp.t != nil
-		copyKey, pasteKey, selectKey, findKey, clearKey := "⌘C", "⌘V", "⌘A", "⌘F", "⌘K"
+		copyKey, pasteKey, selectKey := "⌘C", "⌘V", "⌘A"
+		findKey, clearKey := a.shortcutDisplay("termFind"), a.shortcutDisplay("termClear")
 		if runtime.GOOS == "windows" {
-			copyKey, pasteKey, selectKey, findKey, clearKey = "Ctrl+Shift+C", "Ctrl+Shift+V", "", "Ctrl+F", ""
+			copyKey, pasteKey, selectKey = "Ctrl+Shift+C", "Ctrl+Shift+V", ""
 		}
 		if menuItem(m, "复制").Trailing(copyKey).Disabled(!has).Tooltip(map[bool]string{true: "先在终端里选中文字"}[!has]).Chosen() {
 			a.copyText = tp.selectedText()
@@ -766,6 +771,9 @@ func (a *App) termShortcuts(c *ui.Context) bool {
 		return false
 	}
 	bodyFocused := a.termFocus == tp
+	if tp.compose || tp.find.open && tp.find.composing {
+		return false
+	}
 	switch {
 	case tp.find.open && c.Shortcut(0, ui.KeyEscape):
 		a.closeTermFind(tp)

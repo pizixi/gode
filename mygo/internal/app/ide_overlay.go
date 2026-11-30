@@ -59,6 +59,7 @@ func (a *App) codeView(c *ui.Context, tb *ideTab) {
 		return
 	}
 	st := tb.st
+	st.Bindings = a.editorBindings
 	st.Theme = a.editorTheme()
 	a.syncBracketLang(tb) // 括号按深度染字色;适用时把 st.Theme 换成带括号色的那份
 	st.Font = codeUIFont(12)
@@ -99,6 +100,9 @@ func (a *App) codeView(c *ui.Context, tb *ideTab) {
 		a.extmodBanner(c, tb)
 		ui.Row(c).Grow(1).MinHeight(0).Clip().Children(func() { // 裁剪:编辑器画不出自己的矩形(拖动面板时落后一帧也不盖住底部面板)
 			ev := editor.View(c.Key("ed-"+tb.id), st).Grow(1).MinWidth(0).FillHeight()
+			if a.focusEditor == tb {
+				ev.Focus()
+			}
 			if h := ev.Bounds().H; h > 0 {
 				a.ide.edViewH = h
 			}
@@ -435,15 +439,16 @@ func (a *App) peekPanel(c *ui.Context, tb *ideTab, y float32) {
 
 // editorShortcuts 处理当前文件的编辑与导航快捷键。
 func (a *App) editorShortcuts(c *ui.Context) bool {
-	if c.Shortcut(0, ui.KeyF2) && a.filesFocus && a.ide.sel != "" {
+	if a.screen == ScreenWork && a.nav == "files" && a.filesFocus && a.ide.sel != "" && c.Shortcut(0, ui.KeyF2) {
 		a.beginRenameFile(a.ide.sel)
 		return true
 	}
 	tb := a.ide.cur()
-	if tb != nil && tb.st != nil {
+	z := &a.ide.cz
+	if z.focusKnown && z.focus == zoneEditor {
 		a.filesFocus = false
 	}
-	if a.screen != ScreenWork || tb == nil || tb.st == nil {
+	if a.screen != ScreenWork || tb == nil || tb.st == nil || z.focusKnown && z.focus != zoneEditor || a.visibleTerminal(a.termFocusWithin) {
 		if a.ide.ov.kind != "" && c.Shortcut(0, ui.KeyEscape) {
 			a.closeOv()
 			return true

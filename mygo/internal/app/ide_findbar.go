@@ -81,7 +81,10 @@ func (a *App) findBar(c *ui.Context, tb *ideTab, bar ui.Element, f *editor.FindB
 			} else if ab.Clicked() {
 				f.SetReplacing(!f.Replacing())
 			}
-			f.QueryInput(field(f.Query(), "查找", 200))
+			query := field(f.Query(), "查找", 200)
+			if !query.Composing() {
+				f.QueryInput(query)
+			}
 			toggle(f.CaseSensitive(), "Aa", "区分大小写")
 			toggle(f.WholeWord(), "ab", "全词匹配")
 			toggle(f.Regexp(), ".*", "正则表达式")
@@ -113,7 +116,10 @@ func (a *App) findBar(c *ui.Context, tb *ideTab, bar ui.Element, f *editor.FindB
 		if f.Replacing() {
 			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
 				ui.Box(c).Width(22).Shrink(0)
-				f.ReplacementInput(field(f.Replacement(), "替换为", 200))
+				replacement := field(f.Replacement(), "替换为", 200)
+				if !replacement.Composing() {
+					f.ReplacementInput(replacement)
+				}
 				if txtBtn("替换", "替换当前匹配并跳到下一个 (↩)", false).Clicked() {
 					f.Replace()
 				}

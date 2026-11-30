@@ -42,6 +42,9 @@ type searchState struct {
 	rows                  []srow
 	cancel                context.CancelFunc
 	focusNext             bool // 打开面板后把焦点给搜索框
+	composing             bool
+	returnPane            int8
+	returnZone            closeZone
 }
 
 // srow 是拍平后的一行:文件行或匹配行。
@@ -96,6 +99,7 @@ func (s *searchState) live() []search.Match {
 
 // OpenSearch 打开左栏「搜索」(⌘⇧F),有选区就预填。
 func (a *App) OpenSearch() {
+	a.rememberSearchFocus()
 	a.screen = ScreenWork
 	a.nav = "search"
 	a.sideOpen = true
@@ -105,8 +109,47 @@ func (a *App) OpenSearch() {
 // focusSearchOnEnter 切到「搜索」分段时把焦点交给搜索框(与 ⌘⇧F 一致),其余分段不动。
 func (a *App) focusSearchOnEnter(id string) {
 	if id == "search" {
+		a.rememberSearchFocus()
 		a.sr.focusNext = true
 	}
+}
+
+func (a *App) rememberSearchFocus() {
+	if a.ide == nil {
+		return
+	}
+	a.sr.returnPane, a.sr.returnZone = a.ide.paneSel, zoneEditor
+	if tp := a.termFocusWithin; a.visibleTerminal(tp) {
+		a.sr.returnZone = zonePanel
+		if tp.rightID != 0 {
+			a.sr.returnZone = zoneRightPanel
+		}
+	}
+}
+
+func (a *App) returnFromSearch() {
+	if a.useSideDrawer() {
+		a.sideOpen = false
+	}
+	switch a.sr.returnZone {
+	case zoneRightPanel:
+		if tp := a.ide.rightTerm; a.visibleTerminal(tp) {
+			tp.focusIt = true
+			return
+		}
+	case zonePanel:
+		if len(a.ide.tps) > 0 && a.visibleTerminal(a.ide.tpc()) {
+			tp := a.ide.tpc()
+			tp.focusIt = true
+			return
+		}
+	}
+	pane := a.sr.returnPane
+	if a.ide.splitDir == 0 {
+		pane = 0
+	}
+	a.ide.paneSel = pane
+	a.focusEditor = a.ide.curOn(pane)
 }
 
 // SetSearch 直接设置查询(测试 / 截图用)并立即搜索。
@@ -254,6 +297,7 @@ func (a *App) replaceAll() {
 func (a *App) searchView(c *ui.Context) {
 	t := a.tk
 	s := &a.sr
+	s.composing = false
 	if s.folded == nil {
 		s.folded, s.ignored = map[string]bool{}, map[string]bool{}
 	}
@@ -283,7 +327,9 @@ func (a *App) searchView(c *ui.Context) {
 						}
 						kit.Ib(c, "check", kit.IbOpt{Small: true, Tip: tip, Disabled: s.running || s.replaceTask != nil}).OnClick(a.replaceAll)
 					}, false)
-					box.OnSubmit(a.replaceOne)
+					if !box.Composing() {
+						box.OnSubmit(a.replaceOne)
+					}
 				})
 			}
 			ui.Row(c).Gap(6).PaddingStart(16).AlignItems(ui.Center).FontSize(theme.FsCap).TextColor(t.Tx3).Children(func() {
@@ -397,6 +443,11 @@ func (a *App) searchBox(c *ui.Context, key, icon string, v *string, ph string, t
 		in = ui.TextInputBase(c.Key(key), v).Grow(1).MinWidth(0).FontSize(theme.FsBody).Placeholder(ph).PlaceholderColor(t.Tx4).Background(ui.Transparent).BorderWidth(0).Padding(0).FocusRing(false)
 		if focus {
 			in.AutoFocus()
+		}
+		if in.Composing() {
+			a.sr.composing = true
+		} else {
+			in.OnShortcut(0, ui.KeyEscape, a.returnFromSearch)
 		}
 		trail()
 	})

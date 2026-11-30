@@ -34,6 +34,7 @@ type palState struct {
 	ranked       []scored
 	selectedKey  string
 	demoScanning bool
+	composing    bool
 	palAt        time.Time // 列表 stagger 起点
 }
 
@@ -352,7 +353,7 @@ func palRowY(items []palItem, i int) (top, h float32) {
 
 // paletteView 渲染面板(浮层)。
 func (a *App) paletteView(c *ui.Context) {
-	if a.paletteOn && c.Shortcut(0, ui.KeyEscape) {
+	if a.paletteOn && !a.pq.composing && c.Shortcut(0, ui.KeyEscape) {
 		a.closePalette()
 		return
 	}
@@ -440,6 +441,10 @@ func (a *App) paletteView(c *ui.Context) {
 					kit.Ic(c, "search", kit.S16).TextColor(t.Tx3)
 					in := ui.TextInputBase(c.Key("pal-in"), &a.pq.query).Grow(1).FontSize(theme.FsTitle).AutoFocus().
 						Placeholder(map[bool]string{true: "筛选主题…", false: "搜索命令与文件"}[a.pq.sub == "theme"]).PlaceholderColor(t.Tx4)
+					a.pq.composing = in.Composing()
+					if a.pq.composing {
+						return
+					}
 					in.OnSubmit(func() {
 						if a.paletteGotoLine(strings.TrimSpace(a.pq.query)) {
 							a.closePalette()

@@ -168,6 +168,7 @@ func (a *App) diffTab(c *ui.Context, tb *ideTab) {
 	a.scmTick() // 差异标签可见时也要定时重读仓库状态,暂存 / 外部修改后标签才会刷新(refreshDiffTabs)
 	a.syncDiffAnns(tb)
 	dv.Theme = a.editorTheme()
+	dv.Bindings = a.editorBindings
 	dv.Font = codeUIFont(12)
 	dv.Wrap = a.prefs.Bool(pEdWrap, false) // 与编辑器同一个「自动换行」偏好
 	narrow := a.wsNarrow()
@@ -236,7 +237,10 @@ func (a *App) diffTab(c *ui.Context, tb *ideTab) {
 	if len(hunks) == 0 {
 		a.diffEmptyBar(c, tb)
 	}
-	editor.DiffView(c.Key("dv-"+tb.id), dv).Grow(1).MinHeight(0).FillWidth()
+	view := editor.DiffView(c.Key("dv-"+tb.id), dv).Grow(1).MinHeight(0).FillWidth()
+	if a.focusEditor == tb {
+		view.Focus()
+	}
 }
 
 // diffEmptyText 两侧完全相同时的说明(按三种差异写不同的话,并给出下一步)。

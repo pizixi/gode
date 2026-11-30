@@ -76,33 +76,36 @@ type App struct {
 	hlKey                            string
 	hlCache                          map[string][]ui.Span
 
-	proj        string
-	reg         *projects.Store
-	ws          *projects.Workspace
-	repos       []*repoEntry
-	repoAct     int
-	solo        *soloState
-	pd          projDlg
-	projOpen    map[string]bool
-	repo        vcs.Repo
-	branch      string
-	sc          scmState
-	cw          *commitWizard
-	cf          map[string]*confState
-	headC       headCache
-	graphTab    graphTabState
-	gi          map[string]*gitInfo
-	lspH        lspHub
-	lspJobs     map[string]*lspJob
-	lspJobOrder []string
-	wsDiagDemo  string
-	demoExtra   bool
-	sr          searchState
-	fo          fileOp
-	filesFocus  bool
-	treeClip    fileTreeClip
-	extHold     bool
-	extQueue    []string
+	proj                                                 string
+	reg                                                  *projects.Store
+	ws                                                   *projects.Workspace
+	repos                                                []*repoEntry
+	repoAct                                              int
+	solo                                                 *soloState
+	pd                                                   projDlg
+	projOpen                                             map[string]bool
+	repo                                                 vcs.Repo
+	branch                                               string
+	sc                                                   scmState
+	cw                                                   *commitWizard
+	cf                                                   map[string]*confState
+	headC                                                headCache
+	graphTab                                             graphTabState
+	gi                                                   map[string]*gitInfo
+	lspH                                                 lspHub
+	lspJobs                                              map[string]*lspJob
+	lspJobOrder                                          []string
+	wsDiagDemo                                           string
+	demoExtra                                            bool
+	sr                                                   searchState
+	fo                                                   fileOp
+	filesFocus                                           bool
+	focusEditor                                          *ideTab
+	editorBindings                                       []editor.Binding
+	rightPanelBinding, termFindBinding, termClearBinding keyBinding
+	treeClip                                             fileTreeClip
+	extHold                                              bool
+	extQueue                                             []string
 
 	screen                     Screen
 	nav                        string
@@ -286,6 +289,7 @@ func (a *App) View(c *ui.Context) {
 		a.frameSoon()
 	}
 	a.root(c)
+	a.focusEditor = nil
 	a.autoPersist()
 	a.draftTick(c)
 }
@@ -321,6 +325,9 @@ func (a *App) shortcuts(c *ui.Context) {
 		a.termPasteReq = nil
 		a.pasteTerminalClipboard(panel, c.Services())
 	}
+	if a.screen == ScreenSettings && a.set.recID != "" {
+		return
+	}
 	if a.shortcutHit(c, "rightPanel", ui.Cmd|ui.Alt, ui.KeyB) {
 		if !c.ShortcutRepeated() {
 			a.toggleRightPanel()
@@ -334,24 +341,29 @@ func (a *App) shortcuts(c *ui.Context) {
 		a.toggleWrap()
 		return
 	}
-	if a.filesFocus && a.nav == "files" {
+	if a.screen == ScreenWork && a.filesFocus && a.nav == "files" && !a.visibleTerminal(a.termFocusWithin) {
 		selected := a.ide.sel
-		isDir := selected != "" && workspace.IsDir(a.ide.fs, selected)
 		switch {
 		case selected != "" && c.Shortcut(ui.Cmd, ui.KeyBackspace):
-			a.askDelete(selected, isDir)
+			a.askDelete(selected, workspace.IsDir(a.ide.fs, selected))
 			return
-		case selected != "" && !isDir && c.Shortcut(ui.Cmd, ui.KeyEnter):
-			a.openSide(selected, true)
+		case selected != "" && c.Shortcut(ui.Cmd, ui.KeyEnter):
+			if !workspace.IsDir(a.ide.fs, selected) {
+				a.openSide(selected, true)
+			}
 			return
-		case selected != "" && !isDir && c.Shortcut(ui.Cmd, ui.KeyC):
-			a.treeCopyFile(selected, false)
+		case selected != "" && c.Shortcut(ui.Cmd, ui.KeyC):
+			if !workspace.IsDir(a.ide.fs, selected) {
+				a.treeCopyFile(selected, false)
+			}
 			return
-		case selected != "" && !isDir && c.Shortcut(ui.Cmd, ui.KeyX):
-			a.treeCopyFile(selected, true)
+		case selected != "" && c.Shortcut(ui.Cmd, ui.KeyX):
+			if !workspace.IsDir(a.ide.fs, selected) {
+				a.treeCopyFile(selected, true)
+			}
 			return
 		case c.Shortcut(ui.Cmd, ui.KeyV):
-			if selected != "" && !isDir {
+			if selected != "" && !workspace.IsDir(a.ide.fs, selected) {
 				selected = parentDir(selected)
 			}
 			a.treePasteFile(selected)
@@ -369,7 +381,7 @@ func (a *App) shortcuts(c *ui.Context) {
 		a.switchNav("scm")
 	case a.motionCatOpen && c.Shortcut(0, ui.KeyEscape):
 		a.closeMotionCatalog()
-	case a.paletteOn && c.Shortcut(0, ui.KeyEscape):
+	case a.paletteOn && !a.pq.composing && c.Shortcut(0, ui.KeyEscape):
 		a.closePalette()
 	case a.shortcutHit(c, "palette", ui.Cmd, ui.KeyK):
 		if a.paletteOn {
@@ -406,7 +418,7 @@ func (a *App) shortcuts(c *ui.Context) {
 		a.openSettings(a.setTab)
 	case a.screen == ScreenSettings && !a.paletteOn && a.set.query == "" && c.Shortcut(0, ui.KeyEscape):
 		a.closeSettings()
-	case a.sideOpen && a.useSideDrawer() && c.Shortcut(0, ui.KeyEscape):
+	case a.sideOpen && a.useSideDrawer() && !a.sr.composing && c.Shortcut(0, ui.KeyEscape):
 		a.sideOpen = false
 	}
 }

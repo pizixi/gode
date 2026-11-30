@@ -63,6 +63,7 @@ func (a *App) FlowMonoSize() float32 { return theme.FsMono * a.ChatFontScale() }
 
 // applyBehavior 把会立刻影响行为的偏好套到运行时(applyPrefs 末尾调用)。
 func (a *App) applyBehavior() {
+	a.refreshShortcutBindings()
 	on := a.prefs.Bool(pMotion, true) && !kit.SystemReduceMotion()
 	kit.SetMotion(on)
 	kit.SetScrollbarMode(a.prefs.Int(pScrollbar, 1))

@@ -78,6 +78,14 @@ func (a *App) EditorDemo(spec string) {
 				a.pq.demoScanning = true
 			}
 			continue
+		case "shortcut-scope":
+			if a.runDemo {
+				a.openSettings("shortcuts")
+				if arg == "conflict" {
+					a.set.kbWarn = "与「项目内搜索」（工作台）的快捷键冲突"
+				}
+			}
+			continue
 		case "windowclose":
 			if a.runDemo && arg == "confirm" {
 				a.confirmCloseWindow(func() {})

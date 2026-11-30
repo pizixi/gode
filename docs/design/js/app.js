@@ -2,7 +2,7 @@
   const { ic, ib, esc, THEMES, SCHEMES } = U;
   const PAGES = [
     ['工作台', [['work', 'code', '编辑器'], ['empty', 'folder', '编辑器空态'], ['search', 'search', '搜索与替换'], ['scm', 'branch', '源代码管理'], ['diff', 'diff', '差异'], ['merge', 'swap', '合并冲突'], ['terminal', 'terminal', '终端'], ['right-panel', 'panelR', '右侧面板'], ['problems', 'alert', '问题面板']]],
-    ['设置', [['general', 'sliders', '通用 · 项目恢复'], ['appearance', 'palette', '外观 · 壁纸与窗口'], ['editor-settings', 'code', '编辑器 · 文件树']]],
+    ['设置', [['general', 'sliders', '通用 · 项目恢复'], ['appearance', 'palette', '外观 · 壁纸与窗口'], ['editor-settings', 'code', '编辑器 · 文件树'], ['shortcuts', 'kbd', '快捷键']]],
     ['规范', [['title-menus', 'layout', '顶栏菜单与弹层'], ['brand', 'palette', '应用图标']]],
   ];
   const pages = PAGES.flatMap(([, items]) => items);
@@ -64,6 +64,10 @@
   const editorSettings = () => `<div class="ide-proto-settings"><div class="f ai jb g2"><h2>编辑器</h2><button class="btn" ${action('work')}>关闭</button></div><div class="set-grp"><div class="gt">文件树</div><div class="card">
     ${desc(filePreviewLabel, '开启时单击预览、双击保留；关闭时单击直接保留。修改预览文件时会自动保留标签。', `<button type="button" class="tog${state.filePreview ? ' on' : ''}" role="switch" aria-label="${filePreviewLabel}" aria-checked="${state.filePreview}" ${action('toggle-file-preview')}></button>`)}
     </div></div></div>`;
+  const shortcutSettings = () => `<div class="ide-proto-settings"><div class="f ai jb g2"><h2>快捷键</h2><button class="btn" ${action('work')}>关闭</button></div>
+    <div class="set-grp"><div class="gt">编辑器</div><div class="card">${desc('当前文件查找', '焦点位于编辑区时生效。', '<kbd>Ctrl</kbd> <kbd>F</kbd>')}</div></div>
+    <div class="set-grp"><div class="gt">终端</div><div class="card">${desc('终端查找', '焦点位于终端时生效。', '<kbd>Ctrl</kbd> <kbd>F</kbd>')}</div></div>
+    ${params.get('conflict') === '1' ? '<div class="draft-note" role="alert">与「项目内搜索」（工作台）的快捷键冲突。</div>' : ''}</div>`;
   const changed = () => state.path || state.blur || state.opacity !== 100 || state.frost;
   const sample = '示例壁纸';
   const wallpaperErrors = {
@@ -99,7 +103,7 @@
     ${desc('恢复默认', '清除壁纸,关闭模糊,将窗口恢复为完全不透明。', `<button class="btn" ${action('reset')} ${changed() ? '' : 'disabled'}>恢复默认</button>`)}
     <div class="ide-proto-appearance-note t3" role="status">${state.path ? esc(state.path) : '未选择壁纸，使用窗口背景。'}${frostHint() ? `<br>${frostHint()}` : ''}${restartNeeded() ? ` <button class="btn" ${action('reopen')}>模拟重新打开</button>` : ''}${state.saving ? '<br>正在保存外观…' : ''}${state.saveError ? `<br><span class="c-err">外观未保存。请检查设置目录权限后重试。</span> <button class="btn" ${action('retry-save')}>重试保存</button>` : ''}</div>
     </div></div><p class="t3">改动自动保存。壁纸仅记住本机路径，设置备份不包含该路径。取消选择保留原设置，文件失效时可重新选择。高对比度模式不显示壁纸。</p></div>`;
-  const settings = { general, appearance, 'editor-settings': editorSettings };
+  const settings = { general, appearance, 'editor-settings': editorSettings, shortcuts: shortcutSettings };
   const inSettings = () => Object.hasOwn(settings, state.page);
   const brandSpec = () => {
     const samples = (items, theme) => `<div class="spec f ai g4" style="flex-wrap:wrap">${items.map(([label, size, mode]) => `<div class="fc ai g2">${U.brand.app({ s: 'grid', m: mode, t: theme, z: size })}<span class="t3">${label}</span></div>`).join('')}</div>`;

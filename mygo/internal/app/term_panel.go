@@ -498,10 +498,21 @@ func (a *App) termInput(c *ui.Context, tp *termPanel, ev ui.InputEvent) bool {
 		return false
 	}
 	if ev.Kind == ui.InputKeyDown && !tp.compose {
-		mods, key := parseShortcut(a.shortcutLabel("rightPanel"))
-		if key != 0 && ev.Key == key && ev.Mods == mods {
+		switch {
+		case a.rightPanelBinding.matches(ev):
 			if !ev.Repeat {
 				a.toggleRightPanel()
+			}
+			return true
+		case a.termFindBinding.matches(ev):
+			if !ev.Repeat {
+				a.openTerminalFind(tp)
+			}
+			return true
+		case a.termClearBinding.matches(ev) && tp.t != nil:
+			if !ev.Repeat {
+				tp.t.ClearCmdBlocks()
+				tp.t.SendText("\x0c")
 			}
 			return true
 		}
