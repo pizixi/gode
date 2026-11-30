@@ -36,6 +36,7 @@ type palState struct {
 	demoScanning   bool
 	composing      bool
 	mode           string
+	terminal       *termPanel
 	includeIgnored bool
 	palAt          time.Time // 列表 stagger 起点
 }
@@ -74,7 +75,7 @@ func (a *App) openPalette() {
 }
 
 func (a *App) openPaletteMode(mode string) {
-	a.pq = palState{lastSel: -1, mode: mode}
+	a.pq = palState{lastSel: -1, mode: mode, terminal: a.termFocusWithin}
 	a.paletteOn = true
 	a.pq.palAt = kit.Now()
 	log.Debug("打开命令面板")
@@ -209,6 +210,16 @@ func (a *App) palCommands() (cmds []palItem, common map[int]bool) {
 	add("terminal", "显示 / 隐藏底部面板", "⌘J", "终端、问题、输出所在的底部面板。", func() { a.ide.bottomOpen = !a.ide.bottomOpen })
 	addPal("panelR", "切换右侧面板", a.shortcutDisplay("rightPanel"), "显示或隐藏右侧面板，保留已打开的视图。", !a.bottomPanelMaximized(), rightPanelBlocked, a.toggleRightPanel)
 	addPal("terminal", "在右侧打开终端", "", "从当前项目启动右侧终端，或切回已有会话。", !a.bottomPanelMaximized(), rightPanelBlocked, a.openRightTerminal)
+	for _, act := range termCommandActions {
+		tp := a.pq.terminal
+		available := false
+		if a.visibleTerminal(tp) {
+			_, available = tp.nearbyCommand(act.step, act.failed)
+		}
+		addPal("terminal", "终端："+act.title, termCommandKey(act.key), "定位当前终端中由 Shell 集成标记的命令。", available, "当前终端没有可跳转的命令", func() {
+			a.moveToTerminalCommand(tp, act.step, act.failed)
+		})
+	}
 	add("download", "保存当前文件", "⌘S", "把当前编辑器标签写回磁盘。", func() {
 		if !a.extmodSaveIntercept() {
 			_ = a.ide.save()

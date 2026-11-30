@@ -80,8 +80,12 @@ func termGridMatches(dst []termGridMatch, hits []rowHit) {
 
 func (a *App) termPreviewGrid(c *ui.Context, tp *termPanel) {
 	a.measureTermGrid(tp)
-	if tp.preview == "reflow" && tp.reflowDemo == nil {
-		tp.reflowDemo = term.NewPreview(72, 7, demo.TermReflowOutput())
+	if (tp.preview == "reflow" || tp.preview == "commands") && tp.reflowDemo == nil {
+		output := demo.TermReflowOutput()
+		if tp.preview == "commands" {
+			output = termCommandDemoOutput()
+		}
+		tp.reflowDemo = term.NewPreview(72, 7, output)
 	}
 	if tp.reflowDemo == nil && tp.scr == nil {
 		screen := &term.Screen{Cols: 64}
@@ -141,6 +145,9 @@ func (a *App) termPreviewGrid(c *ui.Context, tp *termPanel) {
 			tp.useTermScreen(tp.scr)
 		}
 		body.HandleInput(func(ev ui.InputEvent) bool { return a.termInput(c, tp, ev) })
+		if tp.preview == "commands" {
+			a.termMenu(c, body, tp)
+		}
 		body.Children(func() {
 			tp.over = tp.over[:0]
 			a.termViewport(c, tp, func() {
@@ -249,16 +256,16 @@ func (a *App) termGrid(c *ui.Context, tp *termPanel, screen *term.Screen, focuse
 	cursorStyle := a.prefs.Int("term.cursor", 0)
 	colors := a.tk
 	tints := termHighlightTints(colors)
-	var blocks []term.CmdBlock
-	if tp.t != nil {
-		blocks = tp.t.CommandBlocks()
-	}
 	cache := &a.termGlyphs
 	ui.Box(c).Height(float32(len(screen.Lines)) * height).Shrink(0).Draw(func(painter *ui.Painter, bounds ui.Rect) {
 		visible := painter.Visible()
 		first := max(0, int(math.Floor(float64((visible.Y-bounds.Y)/height))))
 		last := min(len(screen.Lines), int(math.Ceil(float64((visible.Y+visible.H-bounds.Y)/height))))
 		cols := min(screen.Cols, max(0, int(bounds.W/cellWidth)))
+		var blocks []term.CmdBlock
+		if source := tp.commandSource(); source != nil {
+			blocks = source.CommandBlocksIn(screen.LineBase+first, screen.LineBase+last)
+		}
 		var matches []termGridMatch
 		for row := first; row < last; row++ {
 			top, bottom := bounds.Y+float32(row)*height, bounds.Y+float32(row+1)*height

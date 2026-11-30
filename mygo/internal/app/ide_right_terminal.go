@@ -156,7 +156,7 @@ func (a *App) demoRightPanel(mode string) {
 	case "empty":
 	case "no-project":
 		a.ide.rightTermNoProject = true
-	case "loading", "error", "reflow":
+	case "loading", "error", "reflow", "commands":
 		a.addRightTerminal(&termPanel{preview: mode})
 	case "tabs", "menu", "rename":
 		a.addRightTerminal(&termPanel{preview: "grid"})

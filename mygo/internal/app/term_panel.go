@@ -46,6 +46,7 @@ type termPanel struct {
 	rightID    int
 	preview    string
 	reflowDemo *term.Term
+	cmdNav     termCommandNav
 	cellW      float32
 	wantC      int // 面板量出的目标列 / 行(还没改到 pty 上,等尺寸稳定,见 realTerminal)
 	wantR      int
@@ -252,7 +253,7 @@ func (a *App) termPreview(c *ui.Context, tp *termPanel) bool {
 			tp.preview = ""
 			a.redraw()
 		})
-	case "grid", "highlights", "reflow":
+	case "grid", "highlights", "reflow", "commands":
 		a.termPreviewGrid(c, tp)
 	default:
 		return false
@@ -397,6 +398,7 @@ func (tp *termPanel) useTermScreen(screen *term.Screen) {
 	tp.scr = screen
 	gridChanged := previous != nil && (previous.Cols != screen.Cols || previous.Rows != screen.Rows || previous.Alt != screen.Alt)
 	if gridChanged || (previous != nil && previous.LineBase != screen.LineBase) {
+		tp.cmdNav = termCommandNav{}
 		tp.cancelSelection()
 		tp.sel, tp.link, tp.hoverOn = termSel{}, nil, false
 	}
@@ -426,8 +428,8 @@ func (a *App) paintTerminalScreen(c *ui.Context, tp *termPanel, screen *term.Scr
 	first := min(rowCount, max(0, int((offset-padYTerm)/termLineH)-2))
 	last := min(rowCount, first+int(viewHeight/termLineH)+6)
 	var blocks []term.CmdBlock
-	if tp.t != nil {
-		blocks = tp.t.CommandBlocks()
+	if source := tp.commandSource(); source != nil {
+		blocks = source.CommandBlocksIn(screen.LineBase+first, screen.LineBase+last)
 	}
 	if first > 0 {
 		ui.Spacer(c).Height(float32(first) * termLineH).Shrink(0)
@@ -499,6 +501,14 @@ func (a *App) termInput(c *ui.Context, tp *termPanel, ev ui.InputEvent) bool {
 	}
 	if ev.Kind == ui.InputKeyDown && !tp.compose {
 		switch {
+		case ev.Mods == ui.Cmd && ev.Key == ui.KeyUp:
+			if a.moveToTerminalCommand(tp, -1, false) {
+				return true
+			}
+		case ev.Mods == ui.Cmd && ev.Key == ui.KeyDown:
+			if a.moveToTerminalCommand(tp, 1, false) {
+				return true
+			}
 		case a.rightPanelBinding.matches(ev):
 			if !ev.Repeat {
 				a.toggleRightPanel()
@@ -539,7 +549,7 @@ func (a *App) termInput(c *ui.Context, tp *termPanel, ev ui.InputEvent) bool {
 		return true
 	}
 	if tp.t == nil {
-		if tp.preview != "grid" && tp.preview != "highlights" && tp.preview != "reflow" {
+		if tp.preview != "grid" && tp.preview != "highlights" && tp.preview != "reflow" && tp.preview != "commands" {
 			return false
 		}
 	} else if exited, _ := tp.t.Exited(); exited {

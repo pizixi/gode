@@ -674,7 +674,9 @@ func (a *App) termRowDeco(tp *termPanel, row, cols int, blocks []term.CmdBlock) 
 	}
 	if len(blocks) != 0 && tp.scr != nil {
 		abs := tp.scr.LineBase + row
-		for _, b := range blocks {
+		i := sort.Search(len(blocks), func(i int) bool { return blocks[i].StartRow-1 >= abs })
+		for ; i < len(blocks) && blocks[i].StartRow-1 == abs; i++ {
+			b := blocks[i]
 			// 圆点落在命令行(输出第一行的上一行)上;命令还在跑的块先不画
 			if !b.Done || b.StartRow-1 != abs {
 				continue
@@ -730,6 +732,7 @@ func (a *App) termMenu(c *ui.Context, body ui.Element, tp *termPanel) {
 		if menuItem(m, "查找…").Trailing(findKey).Chosen() {
 			a.openTerminalFind(tp)
 		}
+		a.termCommandMenu(m, tp)
 		if menuItem(m, "清屏").Trailing(clearKey).Disabled(!live).Tooltip(map[bool]string{true: "终端还没启动"}[!live]).Chosen() && live {
 			tp.t.ClearCmdBlocks()
 			tp.t.SendText("\x0c") // Ctrl-L

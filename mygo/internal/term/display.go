@@ -32,6 +32,7 @@ type renderedRow struct {
 
 func NewPreview(cols, rows int, output string) *Term {
 	preview := &Term{em: vt.NewSafeEmulator(cols, rows), cols: cols, rows: rows}
+	preview.installShellIntegration("")
 	stream := oscTitleStream{terminal: preview}
 	stream.write([]byte(output))
 	return preview

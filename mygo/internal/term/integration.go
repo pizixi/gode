@@ -3,6 +3,7 @@ package term
 import (
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -19,6 +20,8 @@ type CmdBlock struct {
 	Exit     int  // 退出码
 	Done     bool // 命令已结束(收到 C)
 }
+
+const maxCommandBlocks = 2048
 
 // installShellIntegration 注册 OSC 133 处理并在合适时写入集成脚本路径到环境。
 func (t *Term) installShellIntegration(shell string) {
@@ -50,6 +53,13 @@ func (t *Term) handleOsc133(payload string) {
 		t.cmdRunning.Store(true)
 		row := t.currentRow()
 		t.mu.Lock()
+		for len(t.cmdBlocks) > 0 && t.cmdBlocks[len(t.cmdBlocks)-1].StartRow >= row {
+			t.cmdBlocks = t.cmdBlocks[:len(t.cmdBlocks)-1]
+		}
+		if len(t.cmdBlocks) >= maxCommandBlocks {
+			copy(t.cmdBlocks, t.cmdBlocks[maxCommandBlocks/8:])
+			t.cmdBlocks = t.cmdBlocks[:maxCommandBlocks-maxCommandBlocks/8]
+		}
 		t.cmdBlocks = append(t.cmdBlocks, CmdBlock{StartRow: row, ExitOK: true})
 		t.mu.Unlock()
 	case "C": // 命令结束,可带退出码
@@ -86,7 +96,7 @@ func (t *Term) pruneCmdBlocks() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	history := t.em.Emulator.Scrollback()
-	first := history.Base() + max(0, history.Len()-ViewportHistory)
+	first := history.Base()
 	keep := t.cmdBlocks[:0]
 	for _, b := range t.cmdBlocks {
 		if b.EndRow == 0 || b.EndRow >= first {
@@ -148,6 +158,38 @@ func (t *Term) CommandBlocks() []CmdBlock {
 	out := make([]CmdBlock, len(t.cmdBlocks))
 	copy(out, t.cmdBlocks)
 	return out
+}
+
+func (t *Term) CommandBlocksIn(from, to int) []CmdBlock {
+	if from >= to {
+		return nil
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	first := sort.Search(len(t.cmdBlocks), func(i int) bool { return t.cmdBlocks[i].StartRow-1 >= from })
+	last := sort.Search(len(t.cmdBlocks), func(i int) bool { return t.cmdBlocks[i].StartRow-1 >= to })
+	return append([]CmdBlock(nil), t.cmdBlocks[first:last]...)
+}
+
+// CommandNear 返回当前保留历史内的一个命令块，无需复制整个列表。
+func (t *Term) CommandNear(anchor, low, high, step int, failed bool) (CmdBlock, bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for i := range t.cmdBlocks {
+		if step < 0 || failed {
+			i = len(t.cmdBlocks) - 1 - i
+		}
+		block := t.cmdBlocks[i]
+		row := block.StartRow - 1
+		if !block.Done || row < low || row >= high {
+			continue
+		}
+		switch {
+		case failed && !block.ExitOK, !failed && step < 0 && row < anchor, !failed && step > 0 && row > anchor:
+			return block, true
+		}
+	}
+	return CmdBlock{}, false
 }
 
 // EnsureIntegrationScripts 把 zsh / bash 集成脚本写到 ~/.gode/shell/。
