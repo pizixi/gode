@@ -177,6 +177,9 @@ func (a *App) titleMenuItems(menu *ui.Menu, items []*mygo.MenuItem) {
 		if mods, key, ok := titleMenuShortcut(shortcut); ok {
 			row.Shortcut(mods, key)
 		}
+		if item.Label == "切换右侧面板" {
+			row.Trailing(a.shortcutDisplay("rightPanel"))
+		}
 		if row.Chosen() {
 			a.invokeTitleMenu(item)
 		}

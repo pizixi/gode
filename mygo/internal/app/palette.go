@@ -200,7 +200,7 @@ func (a *App) palCommands() (cmds []palItem, common map[int]bool) {
 		add("win", "新建窗口", "⇧⌘N", "用独立窗口打开编辑器。", func() { a.SpawnNewWindow(a.proj) })
 	}
 	add("terminal", "显示 / 隐藏底部面板", "⌘J", "终端、问题、输出所在的底部面板。", func() { a.ide.bottomOpen = !a.ide.bottomOpen })
-	addPal("panelR", "切换右侧面板", "", "显示或隐藏右侧面板，保留已打开的视图。", !a.bottomPanelMaximized(), rightPanelBlocked, a.toggleRightPanel)
+	addPal("panelR", "切换右侧面板", a.shortcutDisplay("rightPanel"), "显示或隐藏右侧面板，保留已打开的视图。", !a.bottomPanelMaximized(), rightPanelBlocked, a.toggleRightPanel)
 	addPal("terminal", "在右侧打开终端", "", "从当前项目启动右侧终端，或切回已有会话。", !a.bottomPanelMaximized(), rightPanelBlocked, a.openRightTerminal)
 	add("download", "保存当前文件", "⌘S", "把当前编辑器标签写回磁盘。", func() {
 		if !a.extmodSaveIntercept() {

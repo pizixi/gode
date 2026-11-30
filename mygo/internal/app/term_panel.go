@@ -497,6 +497,15 @@ func (a *App) termInput(c *ui.Context, tp *termPanel, ev ui.InputEvent) bool {
 		tp.cancelSelection()
 		return false
 	}
+	if ev.Kind == ui.InputKeyDown && !tp.compose {
+		mods, key := parseShortcut(a.shortcutLabel("rightPanel"))
+		if key != 0 && ev.Key == key && ev.Mods == mods {
+			if !ev.Repeat {
+				a.toggleRightPanel()
+			}
+			return true
+		}
+	}
 	if tp.selFresh && ev.Button == 0 {
 		switch ev.Kind {
 		case ui.InputPointerMove:

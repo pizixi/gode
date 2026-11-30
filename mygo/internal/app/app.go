@@ -321,6 +321,12 @@ func (a *App) shortcuts(c *ui.Context) {
 		a.termPasteReq = nil
 		a.pasteTerminalClipboard(panel, c.Services())
 	}
+	if a.shortcutHit(c, "rightPanel", ui.Cmd|ui.Alt, ui.KeyB) {
+		if !c.ShortcutRepeated() {
+			a.toggleRightPanel()
+		}
+		return
+	}
 	if a.termShortcuts(c) || a.editorShortcuts(c) {
 		return
 	}

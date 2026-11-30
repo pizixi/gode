@@ -77,7 +77,7 @@ func (a *App) titleTools(c *ui.Context, small bool) {
 		}
 		a.ide.bottomOpen = !a.ide.bottomOpen
 	})
-	rightTip := "右侧面板"
+	rightTip := "右侧面板 " + a.shortcutDisplay("rightPanel")
 	blocked := a.bottomPanelMaximized()
 	if blocked {
 		rightTip = rightPanelBlocked

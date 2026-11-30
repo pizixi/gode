@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"runtime"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -23,6 +24,7 @@ var shortcutTable = []shortcutSpec{
 	{id: "goSearch", title: "导航栏 · 搜索", group: "工作台", def: "⌘ 3"},
 	{id: "goScm", title: "导航栏 · 源代码管理", group: "工作台", def: "⌘ 4"},
 	{id: "panel", title: "底部面板", group: "工作台", def: "⌘ J"},
+	{id: "rightPanel", title: "切换右侧面板", group: "工作台", def: "⌘ ⌥ B"},
 	{id: "scm", title: "源代码管理", group: "工作台", def: "⌃ ⇧ G"},
 	{id: "find", title: "当前文件查找", group: "编辑器", def: "⌘ F"},
 	{id: "search", title: "项目内搜索", group: "工作台", def: "⇧ ⌘ F"},
@@ -205,9 +207,12 @@ func (a *App) recordShortcut(mods ui.Modifiers, key ui.Key) {
 
 // shortcutEvent 判断当前按键是否匹配录制的组合。
 func shortcutEvent(c *ui.Context, label string) bool {
+	mods, key := parseShortcut(label)
+	return key != 0 && c.Shortcut(mods, key)
+}
+
+func parseShortcut(label string) (mods ui.Modifiers, key ui.Key) {
 	parts := strings.Fields(label)
-	var mods ui.Modifiers
-	var key ui.Key
 	for _, p := range parts {
 		switch p {
 		case "⌘", "Cmd":
@@ -222,10 +227,28 @@ func shortcutEvent(c *ui.Context, label string) bool {
 			key = keyName(p)
 		}
 	}
+	return mods, key
+}
+
+func (a *App) shortcutDisplay(id string) string {
+	mods, key := parseShortcut(a.shortcutLabel(id))
 	if key == 0 {
-		return false
+		return ""
 	}
-	return c.Shortcut(mods, key)
+	if runtime.GOOS == "darwin" {
+		return strings.ReplaceAll(formatCombo(mods, key), " ", "")
+	}
+	var parts []string
+	if mods&ui.Ctrl != 0 {
+		parts = append(parts, "Ctrl")
+	}
+	if mods&ui.Alt != 0 {
+		parts = append(parts, "Alt")
+	}
+	if mods&ui.Shift != 0 {
+		parts = append(parts, "Shift")
+	}
+	return strings.Join(append(parts, keyLabel(key)), "+")
 }
 
 func (a *App) shortcutHit(c *ui.Context, id string, defMods ui.Modifiers, defKey ui.Key) bool {
