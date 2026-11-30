@@ -85,8 +85,8 @@
   const brandSpec = () => {
     const samples = (items, theme) => `<div class="spec f ai g4" style="flex-wrap:wrap">${items.map(([label, size, mode]) => `<div class="fc ai g2">${U.brand.app({ s: 'grid', m: mode, t: theme, z: size })}<span class="t3">${label}</span></div>`).join('')}</div>`;
     return `<div class="ds"><h1>应用图标 · 棋盘</h1><p class="lede">3×3 方块居中铺开，占 824 单位底板宽度的约 87%。棋盘宽 720，每格 216、间隙 36、圆角 56；底板和外部透明区不变。</p>
-      <section class="sec"><h2>Windows · 棋盘深色</h2><p>资源管理器、快捷方式、安装程序、任务栏、系统托盘、设置和关于共用同一图标。</p>${samples([['16 px', 16, 'dark'], ['32 px', 32, 'dark'], ['48 px', 48, 'dark'], ['128 px', 128, 'dark']], 'paper')}</section>
-      <section class="sec"><h2>macOS · 棋盘外观</h2><p>选用棋盘时，各外观和配色采用相同几何。单色菜单栏模板保留原尺寸，为状态徽标留位。</p>${samples([['浅色', 96, 'light'], ['深色', 96, 'dark'], ['透明', 96, 'clear'], ['着色', 96, 'tint']], state.theme)}</section></div>`;
+      <section class="sec"><h2>Windows · 棋盘深色</h2><p>资源管理器、快捷方式、安装程序、任务栏、设置和关于共用同一图标。设置中仅保留应用图标预览。</p>${samples([['16 px', 16, 'dark'], ['32 px', 32, 'dark'], ['48 px', 48, 'dark'], ['128 px', 128, 'dark']], 'paper')}</section>
+      <section class="sec"><h2>macOS · 棋盘外观</h2><p>选用棋盘时，各外观和配色采用相同几何。应用图标设置继续管理 Dock、切换器和访达的图标。</p>${samples([['浅色', 96, 'light'], ['深色', 96, 'dark'], ['透明', 96, 'clear'], ['着色', 96, 'tint']], state.theme)}</section></div>`;
   };
   function paint() {
     const preview = $('.ide-proto-window');

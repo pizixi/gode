@@ -25,14 +25,16 @@
   function render(params, body, rightOpen) {
     const recent = params.get('recent') === 'empty' ? [['history', '尚无最近项目', '', '', true]] : [['folder', 'router-demo', '', '', false, 'D:\\项目\\router-demo']];
     const overflow = Object.entries(groups).map(([id, [title, icon]]) => [icon, title, '', id]);
+    const close = params.get('close') === 'confirm' ? `<dialog class="close-window-confirm" aria-labelledby="close-window-title"><form class="dlg" method="dialog"><strong id="close-window-title">不保存就关闭窗口?</strong><p class="t2">这个窗口里有未保存的修改，关闭后这些修改会丢失。</p><div class="f ai g2"><span class="grow"></span><button class="btn ghost" autofocus>取消</button><button class="btn danger">不保存并关闭</button></div></form></dialog>` : '';
     return `<section class="title-menu-spec"><div class="f ai jb g2"><div><h2>顶栏菜单与弹层</h2><p class="t3">预览开合、快捷键与禁用样式，不执行编辑命令。</p></div><label><input type="checkbox" data-menu-narrow ${params.get('narrow') === '1' ? 'checked' : ''}> 窄窗口</label></div>
       <div class="ide-proto-stage ${params.get('narrow') === '1' ? 'compact' : ''}"><div class="ide-proto-window title-menu-demo" data-initial-menu="${esc(params.get('menu') || 'file')}"><div class="ide-proto-content">
         <div class="winbar-spec">${ic('panelL', 's14')}${Object.entries(groups).map(([id, [title, , rows]]) => anchor(id, esc(title), menu(rows, recent), 'title-menu-label')).join('')}${anchor('overflow', ic('more', 's14'), menu(overflow, recent), 'title-menu-overflow')}<span class="win-drag t3 ell">router-demo</span>${anchor('layout', ic('layout', 's14'), layout(), 'title-menu-wide')}<button class="ib ${rightOpen ? 'on' : ''}" data-action="right-panel" aria-label="右侧面板" aria-expanded="${rightOpen}" title="右侧面板">${ic('panelR', 's14')}</button>${anchor('notice', ic('bell', 's14'), notice(params.get('notice')), 'title-menu-wide')}<span class="win-caption" aria-hidden="true"><button tabindex="-1">${ic('minus', 's12')}</button><button tabindex="-1">${ic('max', 's12')}</button><button tabindex="-1">${ic('x', 's12')}</button></span></div>${body}
-      </div></div></div><p class="t3">窗口内菜单与布局 / 通知面板跟随主题；系统菜单仍保留系统外观。用鼠标或方向键打开子菜单，按 Esc 返回。</p></section>`;
+      </div></div></div><p class="t3">窗口内菜单与布局 / 通知面板跟随主题；系统菜单仍保留系统外观。用鼠标或方向键打开子菜单，按 Esc 返回。</p>${close}</section>`;
   }
 
   function bind(container) {
     const demo = container.querySelector('.title-menu-demo');
+    container.querySelector('.close-window-confirm')?.showModal();
     const show = (button, open) => {
       button.setAttribute('aria-expanded', open);
       const panel = button.nextElementSibling;

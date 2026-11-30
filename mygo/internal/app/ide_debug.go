@@ -53,6 +53,11 @@ func (a *App) EditorDemo(spec string) {
 		case "rightpanel":
 			a.demoRightPanel(arg)
 			continue
+		case "windowclose":
+			if a.runDemo && arg == "confirm" {
+				a.confirmCloseWindow(func() {})
+			}
+			continue
 		case "filepreview":
 			if !a.runDemo {
 				continue

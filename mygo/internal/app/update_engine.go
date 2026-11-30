@@ -124,7 +124,7 @@ func (a *App) onUpdateProgress(p update.Progress) {
 	}
 }
 
-// checkUpdateAsync 手动检查更新(设置 → 关于、托盘、更新胶囊的「重试」):状态栏显示「检查更新…」。
+// checkUpdateAsync 手动检查更新(设置 → 关于、更新胶囊的「重试」):状态栏显示「检查更新…」。
 func (a *App) checkUpdateAsync() { a.checkUpdate(false) }
 
 // updBusy 为真表示已有更新流程在下载 / 校验 / 解包 / 待重启,不能再被新的检查覆盖。

@@ -248,13 +248,18 @@ func spark(a *App, c *ui.Context, vals []float64) {
 	})
 }
 
+func launchAndWindowRows() []setRow {
+	rows := []setRow{rTog(pRestore, "恢复上次的项目与布局", "恢复打开的文件、活动标签和面板开合", true)}
+	if runtime.GOOS == "darwin" {
+		rows = append(rows, rSeg(pCloseWin, "关闭窗口时", "隐藏时可从 Dock 恢复，保留当前编辑状态", 0, "隐藏", "退出"))
+	}
+	return rows
+}
+
 // settingsTabs 的导航顺序由 setNavGroups 决定。
 var settingsTabs = []setTabDef{
 	{id: "general", title: "通用", icon: "sliders", desc: "启动、窗口、输入与界面语言。", groups: []setGroup{
-		{title: "启动与窗口", rows: []setRow{
-			rTog("general.restore", "恢复上次的项目与布局", "恢复打开的文件、活动标签和面板开合", true),
-			rSeg("general.close", "关闭窗口时", "隐藏窗口时保留当前编辑状态", 0, "隐藏", "退出"),
-		}},
+		{title: "启动与窗口", rows: launchAndWindowRows()},
 		{title: "语言", rows: []setRow{
 			rCustom("界面语言", "目前仅提供简体中文", func(a *App, c *ui.Context) { kit.Chip(c, "简体中文", kit.ChipOpt{Line: true}) }),
 		}},

@@ -131,6 +131,17 @@ func main() {
 	for _, path := range paths {
 		a.OpenExternalFile(path)
 	}
+	savedOnExit := false
+	saveAndClose := func(reason string) {
+		if savedOnExit {
+			return
+		}
+		savedOnExit = true
+		a.SaveLayMemToPrefs()
+		a.SaveRuntimeState()
+		a.CloseTerminals()
+		diag.CleanExit(reason)
+	}
 	mygo.App.WhenReady(func() {
 		mygo.App.SetLanguages("zh-Hans")
 		mygo.App.SetLocale("zh-Hans")
@@ -159,12 +170,7 @@ func main() {
 		if virt != "" {
 			a.ApplyStartupVirt(virt)
 		}
-		win.OnClosed(func() {
-			a.SaveLayMemToPrefs()
-			a.SaveRuntimeState()
-			a.CloseTerminals()
-			diag.CleanExit("关闭窗口")
-		})
+		win.OnClosed(func() { saveAndClose("关闭窗口") })
 		diag.Watchdog(func(done func()) { mygo.RunOnMain(done) }, 400*time.Millisecond, 3*time.Second)
 		if spec := os.Getenv("GODE_ED"); spec != "" {
 			time.AfterFunc(1500*time.Millisecond, func() {
@@ -177,15 +183,13 @@ func main() {
 		}
 	})
 	mygo.App.OnQuitCanceled(func() {
+		savedOnExit = false
 		app.SetQuitting(false)
 		diag.Rearm("取消退出")
 	})
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
 		app.SetQuitting(true)
-		a.SaveLayMemToPrefs()
-		a.SaveRuntimeState()
-		a.CloseTerminals()
-		diag.CleanExit("退出")
+		saveAndClose("退出")
 	})
 	runErr := mygo.App.Run()
 	a.SavePendingWindowAppearance()

@@ -9,27 +9,24 @@ import (
 	"gode/internal/theme"
 )
 
-// 图标偏好键；Dock 和托盘的应用入口见 brand.go。
+// 图标偏好键；Dock 的应用入口见 brand.go。
 const (
-	pAppStyle = "appearance.appIcon"
-	pAppMode  = "appearance.appIconMode"
-	pAppTint  = "appearance.appIconTint"
-	pFileIcon = "appearance.fileIcon"
-	// pTrayStyleLegacy 菜单栏图标曾有独立的样式偏好;现在与应用图标样式合一(pAppStyle),
-	// 这个键只在迁移时清掉,不再读取。
+	pAppStyle        = "appearance.appIcon"
+	pAppMode         = "appearance.appIconMode"
+	pAppTint         = "appearance.appIconTint"
+	pFileIcon        = "appearance.fileIcon"
 	pTrayStyleLegacy = "appearance.trayStyle"
-	pTrayClick       = "appearance.trayClick"
-	// pIconStyleRev 图标样式编号的版本:2 = 已删掉「织纹」(提示符成了 0);3 = 菜单栏图标样式并入应用图标样式。
+	// pIconStyleRev 图标偏好版本:2 = 已删掉「织纹」;3 = 合并样式;4 = 移除托盘偏好。
 	pIconStyleRev = "appearance.iconStyleRev"
 )
 
 // 样式名与顺序以设计稿 brand.js::STYLES 为准(下标 = 偏好值,也是素材文件名里的编号)。
-// 默认(下标 0)是提示符;应用图标与菜单栏图标共用这一份样式:选一次,Dock / ⌘Tab / 访达 / 菜单栏同时换成同一种。
+// 默认(下标 0)是提示符;Dock / ⌘Tab 与可选的访达图标共用这一份样式。
 var appStyles = []string{"提示符", "经纬", "棋盘", "行", "花括号"}
 
 // migrateIconStyles 迁移图标样式偏好(只做一次,以 pIconStyleRev 为记号):
 //   - 版本 < 2(删掉织纹之前):应用图标 旧 织纹 0 / 经纬 1 / 提示符 2 / 棋盘 3 / 行 4 / 花括号 5 → 新 0 / 1 / 0 / 2 / 3 / 4;
-//   - 版本 < 3:菜单栏图标不再有独立样式,清掉旧的 appearance.trayStyle,一律跟随应用图标样式。
+//   - 版本 < 4:移除不再使用的托盘偏好。
 //
 // 从没选过的人(键不存在)本来就跟随默认,现在自然变成提示符。
 func migrateIconStyles(p *prefs.Store) {
@@ -37,7 +34,7 @@ func migrateIconStyles(p *prefs.Store) {
 	if p != nil {
 		rev = p.Int(pIconStyleRev, 0)
 	}
-	if p == nil || rev >= 3 {
+	if p == nil || rev >= 4 {
 		return
 	}
 	conv := func(key string, table []int) {
@@ -59,11 +56,10 @@ func migrateIconStyles(p *prefs.Store) {
 	if rev < 2 {
 		conv(pAppStyle, []int{0, 1, 0, 2, 3, 4})
 	}
-	if p.Has(pTrayStyleLegacy) {
-		setLog.Info("菜单栏图标样式并入应用图标样式,清掉旧的独立偏好", "old", p.Int(pTrayStyleLegacy, 0))
-		p.Reset(pTrayStyleLegacy)
-	}
-	p.Set(pIconStyleRev, 3)
+	p.Reset(pTrayStyleLegacy)
+	p.Reset("appearance.trayClick")
+	p.Reset("general.tray")
+	p.Set(pIconStyleRev, 4)
 }
 
 // brandTintPick 「配色」:第一枚「跟随主题」(图标随当前主题变色),其后六枚固定为某一套主题的配色,
@@ -114,33 +110,24 @@ func (a *App) brandTintPick(c *ui.Context) {
 
 func brandSettingsTab() setTabDef {
 	if runtime.GOOS == "windows" {
-		return setTabDef{id: "brand", title: "应用图标与系统托盘", icon: "grid", desc: "Windows 应用图标预览与系统托盘设置。", groups: []setGroup{
+		return setTabDef{id: "brand", title: "应用图标", icon: "grid", desc: "Windows 应用图标预览。", groups: []setGroup{
 			{title: "应用图标", rows: []setRow{
-				rCustom(windowsAppIconLabel, "可执行文件、安装程序、任务栏和系统托盘使用同一图标。", func(app *App, ctx *ui.Context) {
+				rCustom(windowsAppIconLabel, "可执行文件、安装程序和任务栏使用同一图标。", func(app *App, ctx *ui.Context) {
 					app.brandAppImg(ctx, windowsAppIconAsset, 40)
 				}),
 			}},
-			{title: "系统托盘", rows: []setRow{
-				rTog("general.tray", "在系统托盘显示图标", "关闭后可在本页重新打开,不影响任务栏图标", true),
-				trayClickRow(),
-			}},
 		}}
 	}
-	return setTabDef{id: "brand", title: "应用与菜单栏图标", icon: "grid", desc: "Dock 应用图标与菜单栏托盘图标的样式与行为。", groups: []setGroup{
+	return setTabDef{id: "brand", title: "应用图标", icon: "grid", desc: "应用图标的样式与外观。", groups: []setGroup{
 		{title: "应用图标", body: brandAppBody},
-		{title: "菜单栏图标", body: brandTrayBody},
 	}}
-}
-
-func trayClickRow() setRow {
-	return rSeg(pTrayClick, "单击图标", "「弹出菜单」:单击弹出菜单;「打开窗口」:单击打开主窗口,右键弹出菜单", 0, "弹出菜单", "打开窗口")
 }
 
 func brandAppBody(a *App, c *ui.Context) {
 	ui.Column(c).Padding(10, 12).Gap(6).Children(func() {
 		a.brandPreviewDock(c)
 	})
-	a.settingsRow(c, setRow{key: pAppStyle, def: 0, title: "图标样式", desc: "应用图标与菜单栏图标同时换成同一种,立即生效", kind: kNone, right: func(a *App, c *ui.Context) {
+	a.settingsRow(c, setRow{key: pAppStyle, def: 0, title: "图标样式", desc: "选择应用图标的样式，立即生效", kind: kNone, right: func(a *App, c *ui.Context) {
 		a.brandAppStylePick(c)
 	}}, false)
 	rows := []setRow{
@@ -154,7 +141,7 @@ func brandAppBody(a *App, c *ui.Context) {
 	a.brandStatusRow(c)
 }
 
-// brandStatusRow「当前生效」:把 Dock / 访达 / 菜单栏三处实际套用的结果写出来,外加一键「重新应用」。
+// brandStatusRow「当前生效」:显示 Dock / 访达图标套用结果，外加一键「重新应用」。
 // 设置本身是即时生效的(改完立刻同步);这一行是兜底与排查入口——哪一处没成功、为什么,一眼可见。
 func (a *App) brandStatusRow(c *ui.Context) {
 	a.settingsRow(c, setRow{title: "当前生效", desc: "改完设置会立刻套用,不需要重启;若某一处没变,点右边「重新应用」", kind: kNone, right: func(a *App, c *ui.Context) {
@@ -172,11 +159,6 @@ func (a *App) brandStatusRow(c *ui.Context) {
 			}
 			line("Dock", orDash(a.brand.dockState, "待应用"))
 			line("访达", orDash(a.brand.finderState, finderOff))
-			if a.brand.tray != nil {
-				line("菜单栏", "已显示 · "+appStyles[a.iconStyleIndex()])
-			} else {
-				line("菜单栏", "未显示(见下方「在菜单栏显示图标」)")
-			}
 			kit.Btn(c, "重新应用", kit.BtnOpt{Icon: "refresh"}).Key("brand-reapply").OnClick(a.reapplyBrand)
 		})
 	}}, false)
@@ -187,12 +169,4 @@ func orDash(s, def string) string {
 		return def
 	}
 	return s
-}
-
-func brandTrayBody(a *App, c *ui.Context) {
-	a.settingsRow(c, rTog("general.tray", "在菜单栏显示图标", "关闭后可在本页重新打开", true), true)
-	a.settingsRow(c, setRow{title: "图标样式", desc: "与应用图标是同一个样式(单色模板图,随菜单栏深浅自动变色);要换样式请在上方「应用图标」里选,两处同时变", kind: kNone, right: func(a *App, c *ui.Context) {
-		ui.Text(c, appStyles[a.iconStyleIndex()]+" · 同应用图标").FontWeight(500).TextColor(a.tk.Tx2)
-	}}, false)
-	a.settingsRow(c, trayClickRow(), false)
 }

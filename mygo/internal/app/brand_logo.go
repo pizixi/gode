@@ -56,7 +56,7 @@ func (a *App) brandLogoSource(px float32) ui.ImageSource {
 	if style < 0 || style >= len(appStyles) {
 		style = 0
 	}
-	if src := brandImage(a.appIconName(style), false); src != nil {
+	if src := brandImage(a.appIconName(style)); src != nil {
 		return src
 	}
 	if src, err := ui.DecodeImage(brandLogoPNG); err == nil {

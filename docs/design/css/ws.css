@@ -35,8 +35,8 @@
 .right-term-find .inp { height: 22px; padding-inline: 5px; }
 .right-sash { position: absolute; z-index: 2; inset: 0 auto 0 -3px; width: 7px; cursor: ew-resize; touch-action: none; }
 .right-sash:hover::after, .right-sash.dragging::after { content: ''; position: absolute; inset: 0 2px; background: var(--ac); }
-#right-term-confirm { border: 0; padding: 0; max-width: calc(100% - 24px); border-radius: var(--r-xl); color: var(--tx-1); background: transparent; }
-#right-term-confirm::backdrop { background: rgb(var(--c-shade) / .36); }
+#right-term-confirm, .close-window-confirm { border: 0; padding: 0; max-width: calc(100% - 24px); border-radius: var(--r-xl); color: var(--tx-1); background: transparent; }
+#right-term-confirm::backdrop, .close-window-confirm::backdrop { background: rgb(var(--c-shade) / .36); }
 @container ws (width < 540px) {
   .right-panel { position: absolute; z-index: 8; inset: 0 0 0 auto; width: min(var(--right-width), 100%); }
   .right-panel-body { box-shadow: var(--sh-2); }

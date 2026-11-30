@@ -24,11 +24,6 @@ func TestEmbeddedAppIconsComplete(t *testing.T) {
 			}
 		}
 	}
-	for style := range appStyles {
-		if name := trayFileName(style); !embeddedHas(name) {
-			t.Errorf("缺少托盘素材 %s", name)
-		}
-	}
 }
 
 func TestIconStyleDefaultsAndMigration(t *testing.T) {
@@ -39,10 +34,12 @@ func TestIconStyleDefaultsAndMigration(t *testing.T) {
 		store := prefs.Memory()
 		store.Set(pAppStyle, oldStyle)
 		store.Set(pTrayStyleLegacy, 2)
+		store.Set("general.tray", true)
+		store.Set("appearance.trayClick", 1)
 		for range 2 {
 			migrateIconStyles(store)
-			if got := store.Int(pAppStyle, 0); got != newStyle || store.Has(pTrayStyleLegacy) {
-				t.Errorf("旧样式 %d 应迁移成 %d 并去除单独的托盘样式，得到 %d", oldStyle, newStyle, got)
+			if got := store.Int(pAppStyle, 0); got != newStyle || store.Has(pTrayStyleLegacy) || store.Has("general.tray") || store.Has("appearance.trayClick") {
+				t.Errorf("旧样式 %d 应迁移成 %d 并去除托盘偏好，得到 %d", oldStyle, newStyle, got)
 			}
 		}
 	}

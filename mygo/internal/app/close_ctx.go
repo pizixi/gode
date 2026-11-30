@@ -12,7 +12,7 @@ import (
 //   - 在右侧面板里 → 隐藏右侧面板,shell 继续跑;
 //   - 拆分后空着的那一组 → 关掉这一组;
 //   - 其它地方(导航栏、设置),或者所在的标签组已经空了 → 关闭窗口。
-// 关闭主窗口默认隐藏，保留编辑器和终端；从属窗口真正关闭。
+// macOS 主窗口默认隐藏；其他平台或从属窗口真正关闭。
 
 // closeZone 是「你在哪」:最近一次交互落在的区域。
 type closeZone uint8
@@ -230,17 +230,11 @@ func (a *App) closeCurTab() {
 	}
 }
 
-// closeWindowOnly 关闭窗口但不退出程序:主窗口只隐藏(会话、后台任务、终端照常,Dock / 托盘可回来);
-// 从属窗口(⇧⌘N 起的进程)走正常关闭——它只管自己这一个窗口,别的窗口不受影响。
+// closeWindowOnly 与窗口关闭按钮走相同的关闭处理。
 func (a *App) closeWindowOnly(why string) {
 	if a.win == nil { // 测试 / 截图:没有窗口
 		return
 	}
-	if a.secondary {
-		log.Info("关闭窗口", "action", "关闭从属窗口", "来源", why)
-		a.win.Close()
-		return
-	}
-	log.Info("关闭窗口", "action", "隐藏", "来源", why)
-	a.win.Hide()
+	log.Info("请求关闭窗口", "来源", why)
+	a.win.Close()
 }

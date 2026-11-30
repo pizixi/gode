@@ -254,5 +254,5 @@ func (a *App) focusMain() {
 	if testing.Testing() || a.win == nil {
 		return
 	}
-	a.showMainWindow("托盘 / 通知")
+	a.showMainWindow("打开文件或通知")
 }

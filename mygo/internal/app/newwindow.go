@@ -268,7 +268,7 @@ func (a *App) PrepareAppMenu() func() {
 	}
 }
 
-// InitBrand 供 main 调用:装配 Dock 图标与菜单栏托盘。
+// InitBrand 供 main 调用:应用系统窗口图标与 Dock 图标。
 func (a *App) InitBrand() { a.initBrand() }
 
 // SaveLayMemToPrefs 在关闭窗口时保存面板开合。
