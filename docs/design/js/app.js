@@ -2,7 +2,7 @@
   const { ic, ib, esc, THEMES, SCHEMES } = U;
   const PAGES = [
     ['工作台', [['work', 'code', '编辑器'], ['empty', 'folder', '编辑器空态'], ['search', 'search', '搜索与替换'], ['scm', 'branch', '源代码管理'], ['diff', 'diff', '差异'], ['merge', 'swap', '合并冲突'], ['terminal', 'terminal', '终端'], ['right-panel', 'panelR', '右侧面板'], ['problems', 'alert', '问题面板']]],
-    ['设置', [['appearance', 'palette', '外观 · 壁纸与窗口']]],
+    ['设置', [['appearance', 'palette', '外观 · 壁纸与窗口'], ['editor-settings', 'code', '编辑器 · 文件树']]],
     ['规范', [['title-menus', 'layout', '顶栏菜单与弹层'], ['brand', 'palette', '应用图标']]],
   ];
   const pages = PAGES.flatMap(([, items]) => items);
@@ -16,12 +16,18 @@
   const $ = (selector) => document.querySelector(selector);
   const action = (id) => `data-action="${id}"`;
   const buttons = () => navs.map(([id, icon, title]) => ib(icon, state.nav === id ? 'on' : '', title, action(id))).join('');
-  const toolbar = () => `<div class="ide-proto-toolbar">${ib('panelL', '', '切换侧栏', action('side'))}<strong>gode</strong><span class="t3 ell">router-demo</span><span class="grow"></span>${ib('search', '', '搜索', action('search'))}${ib('terminal', '', '切换底部面板', action('panel'))}${ib('panelR', state.rightOpen && state.page !== 'appearance' ? 'on' : '', '右侧面板', `${action('right-panel')} aria-label="右侧面板" aria-expanded="${state.rightOpen && state.page !== 'appearance'}"`)}${ib('gear', '', '设置', action('appearance'))}</div>`;
+  const toolbar = () => `<div class="ide-proto-toolbar">${ib('panelL', '', '切换侧栏', action('side'))}<strong>gode</strong><span class="t3 ell">router-demo</span><span class="grow"></span>${ib('search', '', '搜索', action('search'))}${ib('terminal', '', '切换底部面板', action('panel'))}${ib('panelR', state.rightOpen && !inSettings() ? 'on' : '', '右侧面板', `${action('right-panel')} aria-label="右侧面板" aria-expanded="${state.rightOpen && !inSettings()}"`)}${ib('gear', '', '设置', action('appearance'))}</div>`;
   const empty = () => `<div class="ide-proto-empty"><strong>开始编辑</strong><p class="t3">打开文件或文件夹,开始在工作区中编辑。</p><button class="btn pri" ${action('work')}>打开文件夹…</button><button class="btn" ${action('work')}>打开文件…</button></div>`;
   const sidebar = () => `<aside class="ide-proto-side${params.get('side-scroll') === '1' ? ' side-scroll-preview' : ''}">${state.scheme !== 'c' ? `<div class="ide-proto-tools">${buttons()}</div>` : ''}<div class="side-title">${navs.find(([id]) => id === state.nav)[2]}</div><div class="side-body">${state.nav === 'scm' ? IDE.scm({ graph: true }) : state.nav === 'search' ? IDE.search({ rep: true }) : IDE.tree()}</div></aside>`;
   const editorPreview = params.get('find-sticky') === '1' ? { ov: 'find', sticky: true, scroll: 17 } : {};
+  editorPreview.previewTab = params.get('preview-tab');
   const work = (page) => `<div class="ide-proto-body">${state.scheme === 'c' ? `<aside class="ide-proto-rail">${buttons()}</aside>` : ''}${state.side ? sidebar() : ''}<section class="ide-proto-main"><div class="ide-proto-editor-row" style="--right-width:${state.rightWidth}px"><div class="ide-proto-editor">${page === 'empty' ? empty() : page === 'merge' ? WS.conflict() : page === 'diff' ? IDE.diffView() : IDE.editor(page === 'work' ? editorPreview : {})}</div>${state.rightOpen ? IDE.rightPanel(state.rightMode) : ''}</div>${state.panel || page === 'problems' ? IDE.bpanel(page === 'problems' ? 'problems' : 'term', { history: page === 'terminal', reflow: page === 'terminal' && params.get('term') === 'reflow' }) : ''}</section></div>`;
   const desc = (title, detail, control) => `<div class="set-row"><div class="grow"><div class="m">${title}</div><div class="d">${detail}</div></div>${control}</div>`;
+  const filePreviewLabel = '单击打开预览标签';
+  state.filePreview = params.get('file-preview') !== '0';
+  const editorSettings = () => `<div class="ide-proto-settings"><div class="f ai jb g2"><h2>编辑器</h2><button class="btn" ${action('work')}>关闭</button></div><div class="set-grp"><div class="gt">文件树</div><div class="card">
+    ${desc(filePreviewLabel, '开启时单击预览、双击保留；关闭时单击直接保留。修改预览文件时会自动保留标签。', `<button type="button" class="tog${state.filePreview ? ' on' : ''}" role="switch" aria-label="${filePreviewLabel}" aria-checked="${state.filePreview}" ${action('toggle-file-preview')}></button>`)}
+    </div></div></div>`;
   const changed = () => state.path || state.blur || state.opacity !== 100 || state.frost;
   const sample = '示例壁纸';
   const wallpaperErrors = {
@@ -57,6 +63,8 @@
     ${desc('恢复默认', '清除壁纸,关闭模糊,将窗口恢复为完全不透明。', `<button class="btn" ${action('reset')} ${changed() ? '' : 'disabled'}>恢复默认</button>`)}
     <div class="ide-proto-appearance-note t3" role="status">${state.path ? esc(state.path) : '未选择壁纸，使用窗口背景。'}${frostHint() ? `<br>${frostHint()}` : ''}${restartNeeded() ? ` <button class="btn" ${action('reopen')}>模拟重新打开</button>` : ''}${state.saving ? '<br>正在保存外观…' : ''}${state.saveError ? `<br><span class="c-err">外观未保存。请检查设置目录权限后重试。</span> <button class="btn" ${action('retry-save')}>重试保存</button>` : ''}</div>
     </div></div><p class="t3">改动自动保存。壁纸仅记住本机路径，设置备份不包含该路径。取消选择保留原设置，文件失效时可重新选择。高对比度模式不显示壁纸。</p></div>`;
+  const settings = { appearance, 'editor-settings': editorSettings };
+  const inSettings = () => Object.hasOwn(settings, state.page);
   const brandSpec = () => {
     const samples = (items, theme) => `<div class="spec f ai g4" style="flex-wrap:wrap">${items.map(([label, size, mode]) => `<div class="fc ai g2">${U.brand.app({ s: 'grid', m: mode, t: theme, z: size })}<span class="t3">${label}</span></div>`).join('')}</div>`;
     return `<div class="ds"><h1>应用图标 · 棋盘</h1><p class="lede">3×3 方块居中铺开，占 824 单位底板宽度的约 87%。棋盘宽 720，每格 216、间隙 36、圆角 56；底板和外部透明区不变。</p>
@@ -84,10 +92,10 @@
     } else if (state.page === 'brand') {
       $('#vmain').innerHTML = brandSpec() + STATUS_BLOCK(state.page);
     } else {
-      $('#vmain').innerHTML = `<div class="ide-proto-stage"><div class="ide-proto-window"><div class="ide-proto-wallpaper"></div><div class="ide-proto-content">${toolbar()}${state.page === 'appearance' ? appearance() : work(state.page)}<div class="ide-proto-status">${ic('branch', 's12')} main <span class="grow"></span>UTF-8 · LF</div></div></div></div>${STATUS_BLOCK(state.page)}`;
+      $('#vmain').innerHTML = `<div class="ide-proto-stage"><div class="ide-proto-window"><div class="ide-proto-wallpaper"></div><div class="ide-proto-content">${toolbar()}${inSettings() ? settings[state.page]() : work(state.page)}<div class="ide-proto-status">${ic('branch', 's12')} main <span class="grow"></span>UTF-8 · LF</div></div></div></div>${STATUS_BLOCK(state.page)}`;
       paint();
     }
-    if (state.rightOpen && state.rightConfirm && state.page !== 'appearance' && state.page !== 'brand') {
+    if (state.rightOpen && state.rightConfirm && !inSettings() && state.page !== 'brand') {
       $('#vmain').insertAdjacentHTML('beforeend', IDE.rightTermConfirm());
       const dialog = $('#right-term-confirm');
       dialog.addEventListener('cancel', () => { state.rightConfirm = false; render(); });
@@ -109,8 +117,14 @@
   document.addEventListener('click', event => {
     const page = event.target.closest('[data-page]')?.dataset.page;
     if (page) return show(page);
-    const id = event.target.closest('[data-action]')?.dataset.action;
+    const control = event.target.closest('[data-action]');
+    const id = control?.dataset.action;
     switch (id) {
+      case 'toggle-file-preview':
+        state.filePreview = !state.filePreview;
+        control.classList.toggle('on', state.filePreview);
+        control.setAttribute('aria-checked', state.filePreview);
+        return;
       case 'choose': $('#wallpaper-file').click(); return;
       case 'sample': clearWallpaper(); state.wallpaper = state.path = sample; break;
       case 'clear': clearWallpaper(); break;
@@ -120,7 +134,7 @@
       case 'side': state.side = !state.side; break;
       case 'panel': state.panel = !state.panel; break;
       case 'right-panel':
-        if (state.page === 'appearance') {
+        if (inSettings()) {
           state.rightOpen = true;
           return show('work');
         }
@@ -129,7 +143,7 @@
       case 'right-open-term':
         state.rightOpen = true;
         if (state.rightMode === 'panel' || state.rightMode === 'empty') state.rightMode = 'grid';
-        if (state.page === 'appearance') return show('work');
+        if (inSettings()) return show('work');
         break;
       case 'right-hide': state.rightOpen = false; break;
       case 'right-start': case 'right-retry': case 'right-folder': case 'right-find-close': state.rightMode = 'grid'; break;

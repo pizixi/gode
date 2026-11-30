@@ -2,6 +2,7 @@
   const sideScroll = ['左侧栏滚动条', '文件、搜索与源代码管理的滚动轨道贴侧栏右缘；行高亮和按钮不伸入轨道，标题与拖拽行为不变。预览：#page=work&amp;side-scroll=1。', '已实现 · 未实机测试'];
   const work = [
     ['编辑器工作台', '文件、搜索、源代码管理、编辑器标签与底部面板共用同一工作台。', '已实现 · 未实机测试'],
+    ['编辑时保留预览标签', '斜体的文件预览首次修改内容后变为普通标签，并显示未保存圆点。再单击其他文件不会替换该标签；保存或撤销也不恢复预览。可编辑差异的未保存修改也不会被预览替换。自动保留不等于「固定标签」菜单的缩窄置左。预览：#page=work&amp;preview-tab=clean 或 edited；演示版：GODE_ED=filepreview:clean 或 filepreview:edited。', '已实现 · 未实机测试'],
     sideScroll,
     ['无打开标签', '显示「开始编辑」和打开文件夹、打开文件入口；已有项目时可继续从文件树打开。', '已实现 · 未实机测试'],
     ['恢复与切换项目', '从本地工作区注册表和最近目录打开；恢复编辑器标签与底部面板。', '已实现 · 未实机测试'],
@@ -9,6 +10,9 @@
     ['源码与更新源', '关于页打开 gode 的 GitHub 仓库；macOS 支持应用内更新，Windows 与 Linux 从发布页手动下载。Linux 在「设置 → 关于」提供「打开发布页」。', '已实现 · 未实机测试'],
     ['迷你地图', '保留 Git、查找与同词高亮；自动滑块仍在停止滚动 3 秒后隐藏，常驻模式不变。', '已实现 · 未实机测试'],
     ['编辑器内查找', '粘性函数标题与右上角查找栏相交时，查找栏绘制在上方并优先接收输入；露出的标题仍能点击跳转。预览：#page=work&amp;find-sticky=1；开发版：GODE_ED=find:self.routes.get,scroll:18。', '已实现 · 未实机测试'],
+  ];
+  const editorSettings = [
+    ['单击打开预览标签', '设置 → 编辑器 → 文件树。默认开启：单击未打开的文件复用预览位，双击保留；关闭时单击直接打开为普通标签。设置立即生效并自动保存，不改变其他入口。预览：#page=editor-settings；关闭态：#page=editor-settings&amp;file-preview=0。开发版：GODE_SCREEN=settings GODE_TAB=editor；演示关闭态：GODE_ED=filepreview:off。', '已实现 · 未实机测试'],
   ];
   const appearance = [
     ['选择 / 清除壁纸', '设置 → 外观 → 壁纸与窗口。本地图片居中覆盖窗口，主题颜色遮罩保持编辑器和控件可读。取消选择不修改；首次默认无壁纸。', '已实现 · 未实机测试'],
@@ -53,7 +57,7 @@
     ['Windows 状态栏图标', '表盘、时钟等 Nerd Font 图标按实际可见轮廓优先平移，放不下时保持长宽比等比缩小，不切掉边缘，也不改变状态栏底色或下一格的位置。没有覆盖的字形仍沿用字体回退。开发版：GODE_ED=termstate:grid。', '已实现 · 未实机测试'],
   ];
   window.STATUS_BLOCK = (page) => {
-    const rows = page === 'appearance' ? appearance : page === 'title-menus' ? titleMenus : page === 'brand' ? brand : page === 'terminal' ? terminal : page === 'right-panel' ? rightPanel : ['work', 'empty'].includes(page) ? work : [['编辑器能力', '沿用原有编辑器实现；此页只展示界面参考。', '未实机测试'], ...(['search', 'scm'].includes(page) ? [sideScroll] : [])];
+    const rows = page === 'appearance' ? appearance : page === 'editor-settings' ? editorSettings : page === 'title-menus' ? titleMenus : page === 'brand' ? brand : page === 'terminal' ? terminal : page === 'right-panel' ? rightPanel : ['work', 'empty'].includes(page) ? work : [['编辑器能力', '沿用原有编辑器实现；此页只展示界面参考。', '未实机测试'], ...(['search', 'scm'].includes(page) ? [sideScroll] : [])];
     return `<section class="ds"><h2>实现状态</h2><table><thead><tr><th>功能</th><th>行为</th><th>状态</th></tr></thead><tbody>${rows.map(row => `<tr>${row.map(text => `<td>${text}</td>`).join('')}</tr>`).join('')}</tbody></table></section>`;
   };
 })();

@@ -362,7 +362,7 @@ func (a *App) treeRow(c *ui.Context, e workspace.Entry, depth, row int) {
 		if e.Dir {
 			d.open[e.Path] = !d.open[e.Path]
 		} else {
-			d.openFile(e.Path, false)
+			d.openFile(e.Path, !a.prefs.Bool(pTreePreview, true))
 		}
 	}
 	if r.DoubleClicked() && !e.Dir {

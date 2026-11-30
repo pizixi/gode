@@ -316,6 +316,7 @@ var settingsTabs = []setTabDef{
 
 	{id: "editor", title: "编辑器", icon: "code", desc: "代码编辑器的字体、显示、格式化与 Git 追溯。", groups: []setGroup{
 		{title: "文件树", rows: []setRow{
+			rTog(pTreePreview, "单击打开预览标签", "开启时单击预览、双击保留；关闭时单击直接保留。修改预览文件时会自动保留标签。", true),
 			rTog("explorer.autoReveal", "自动定位当前文件", "切换编辑器标签时,在左侧文件树展开各级目录并选中该文件(只随标签变化触发一次)", true),
 			rTog("explorer.autoRevealWhenVisible", "仅在文件树可见时自动定位", "左侧导航停在「源代码管理」等其它分段时,先不切树;回到「文件」后再定位", false),
 			rTog("explorer.autoRevealScroll", "定位后滚动到可见", "选中后若该行不在文件树视口内则自动滚动(已可见则不滚)", true),

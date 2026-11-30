@@ -102,6 +102,15 @@ func (t *ideTab) dirty() bool {
 	return t.textDirty() || t.eolNow() != t.eolSaved()
 }
 
+func (tab *ideTab) keepEditedPreview() {
+	if !tab.preview {
+		return
+	}
+	if tab.dirty() || tab.diff && tab.dv != nil && tab.dv.Editable && tab.dv.New.Modified() {
+		tab.preview = false
+	}
+}
+
 // textDirty 文本本身是否与磁盘版本不同(不含行尾)。
 func (t *ideTab) textDirty() bool {
 	// 长度不同必然不同:O(1) 的快路径,输入时每次击键都走这里。
@@ -519,10 +528,11 @@ func (d *ide) addTabTo(pane int8, t *ideTab) {
 		tabs, active = &d.tabs2, &d.active2
 	}
 	if t.preview {
-		for i, o := range *tabs { // 替换已有预览标签,原位
-			if o.preview {
-				d.saveFolds(o)
-				(*tabs)[i] = t
+		for index, previous := range *tabs { // 替换已有预览标签,原位
+			previous.keepEditedPreview()
+			if previous.preview {
+				d.saveFolds(previous)
+				(*tabs)[index] = t
 				*active, d.sel = t.id, t.path
 				return
 			}
@@ -578,6 +588,7 @@ func (d *ide) closeOnPane(id string, tabs *[]*ideTab, active *string) {
 func (d *ide) save() error {
 	t := d.cur()
 	if t != nil && t.diff && t.dv != nil && t.dv.Editable && t.dk != dkStaged { // 差异的工作区一侧:写回文件
+		t.keepEditedPreview()
 		src := t.dv.New.String()
 		if err := d.fs.Write(t.path, src); err != nil {
 			return err
@@ -597,6 +608,7 @@ func (d *ide) save() error {
 	if d.beforeSave != nil {
 		d.beforeSave(t)
 	}
+	t.keepEditedPreview()
 	s := t.buf.String()
 	if err := d.fs.Write(t.path, withEOL(s, t.eolNow())); err != nil {
 		ideLog.Error("保存失败", "path", t.path, "err", err)

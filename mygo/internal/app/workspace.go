@@ -217,6 +217,7 @@ func (a *App) etabFades(c *ui.Context, left, right bool) {
 func (a *App) etab(c *ui.Context, tb *ideTab) { a.etabPane(c, tb, 0) }
 
 func (a *App) etabPane(c *ui.Context, tb *ideTab, pane int8) {
+	tb.keepEditedPreview()
 	t := a.tk
 	d := a.ide
 	on := tb.id == *d.paneActive(pane)

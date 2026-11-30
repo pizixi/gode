@@ -8,6 +8,9 @@
         <div class="cf-pane"><div class="cf-ph"><span class="dot info"></span><b class="t2">传入更改</b><span>feat/auth</span></div><div class="cf-code">${conflictLines('inc', ['    pub fn match_path(&self, path: &str, auth: &Auth) -> Option<&Handler> {', '        let h = self.routes.get(path)?;', '        auth.check(h).then_some(h)', '    }'])}</div></div></div>
       <div class="cf-ph">${ic('merge', 's12')}<b class="t2">结果</b><span class="grow"></span><span class="t4">可编辑 · 接受操作后会自动重算</span></div>
       <div class="cf-res scroll"><textarea class="inp mono" aria-label="合并结果">    // 选一边,或接受双方后手动编辑</textarea></div></div>`;
-  const html = (opts = {}) => `<div class="ws-in"><div class="etabs">${tabs.map(([name, icon], index) => `<div class="etab ${index === 0 ? 'on' : ''}">${ic(icon, 's12')}<span class="nm">${name}</span><span class="x">${ic('x', 's12')}</span></div>`).join('')}<div class="etab-tools">${ib('cols', 'sm', '向右拆分')}${ib('more', 'sm', '更多')}</div></div><div class="ws-body">${IDE.fileView(Object.assign({ file: tabs[0][0] }, opts))}</div>${opts.panel ? IDE.bpanel(opts.panel) : ''}</div>`;
+  const html = (opts = {}) => `<div class="ws-in"><div class="etabs">${tabs.map(([name, icon], index) => {
+    const state = index === 0 ? opts.previewTab : '';
+    return `<div class="etab${index === 0 ? ' on' : ''}${state === 'clean' ? ' pv' : ''}">${ic(icon, 's12')}<span class="nm">${name}</span><span class="x">${state === 'edited' ? '<span class="mod" title="未保存修改"></span>' : ic('x', 's12')}</span></div>`;
+  }).join('')}<div class="etab-tools">${ib('cols', 'sm', '向右拆分')}${ib('more', 'sm', '更多')}</div></div><div class="ws-body">${IDE.fileView(Object.assign({ file: tabs[0][0] }, opts))}</div>${opts.panel ? IDE.bpanel(opts.panel) : ''}</div>`;
   window.WS = { html, conflict };
 })();

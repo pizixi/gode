@@ -53,6 +53,21 @@ func (a *App) EditorDemo(spec string) {
 		case "rightpanel":
 			a.demoRightPanel(arg)
 			continue
+		case "filepreview":
+			if !a.runDemo {
+				continue
+			}
+			if arg == "off" {
+				a.prefs.Set(pTreePreview, false)
+				a.openSettings("editor")
+				continue
+			}
+			const sample = "Cargo.toml"
+			a.ide.openFile(sample, false)
+			if tab := a.ide.tab(sample); arg == "edited" && tab != nil && tab.preview && tab.buf != nil {
+				tab.buf.Edit(editor.Edit{Text: "# 演示：修改预览标签\n"})
+			}
+			continue
 		}
 		if name == "graph" {
 			a.openGraph()
