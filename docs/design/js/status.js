@@ -32,6 +32,7 @@
     ['跨页拖选', '按住左键拖到正文上下缘，视口继续滚动，选区从原起点延伸；拖选中也可用滚轮。松手立即停止，失去捕获则取消本次选择且不写剪贴板。预览：终端页的多屏输出；开发版：GODE_ED=termstate:grid。', 'Windows x64 双向拖选与复制实测；滚轮拖选、取消有自动测试；macOS / Linux 仅编译'],
     ['终端格宽', '以终端内核的字素边界和占格数为准。中英文、组合字符和 emoji 后面的文字不偏列；绘制、查找、链接和复制按同一列范围定位。预览：终端页的中英文混排。', '已实现 · 未实机测试'],
     ['Windows 字符格与高亮', 'ANSI 底色、选区、查找命中按字符格绘制，不越过正文网格。中文、组合字符和 emoji 不会只着色半格。选区用主题强调色，普通命中用暖色，当前命中加底线；仅在这些高亮上校正低对比度文字。开发版：GODE_ED=termstate:highlights。', 'Windows x64 亮暗主题窗口核对通过'],
+    ['Windows 字形和装饰', '同一行的中文、组合字符和回退字形使用统一基线，超宽字形收进所属格。ANSI 下划线和删除线接到格边，隐藏属性不画字符和装饰但保留底色。块状和下划线光标覆盖整个宽字符，竖线及输入法使用内核的光标列。开发版：GODE_ED=termstate:grid。', '已实现 · 未实机测试'],
   ];
   window.STATUS_BLOCK = (page) => {
     const rows = page === 'appearance' ? appearance : page === 'title-menus' ? titleMenus : page === 'brand' ? brand : page === 'terminal' ? terminal : ['work', 'empty'].includes(page) ? work : [['编辑器能力', '沿用原有编辑器实现；此页只展示界面参考。', '未实机测试'], ...(['search', 'scm'].includes(page) ? [sideScroll] : [])];

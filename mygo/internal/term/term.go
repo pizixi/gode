@@ -340,6 +340,7 @@ type Run struct {
 	Underline bool
 	Reverse   bool
 	Strike    bool
+	Conceal   bool
 	columns   int
 	cells     []runCell
 }
@@ -439,7 +440,7 @@ func (t *Term) line(cols int, at func(x int) *uv.Cell) Line {
 	// 去掉尾部只有空格的默认样式段
 	for len(out) > 0 {
 		last := &out[len(out)-1]
-		if last.Bg.Kind != 0 || last.Reverse || last.Underline {
+		if last.Bg.Kind != 0 || last.Reverse || last.Underline || last.Strike {
 			break
 		}
 		start := 0
@@ -460,7 +461,7 @@ func (t *Term) line(cols int, at func(x int) *uv.Cell) Line {
 
 func sameStyle(a, b Run) bool {
 	return a.Fg == b.Fg && a.Bg == b.Bg && a.Bold == b.Bold && a.Dim == b.Dim && a.Italic == b.Italic &&
-		a.Underline == b.Underline && a.Reverse == b.Reverse && a.Strike == b.Strike
+		a.Underline == b.Underline && a.Reverse == b.Reverse && a.Strike == b.Strike && a.Conceal == b.Conceal
 }
 
 func runOf(s uv.Style) Run {
@@ -468,7 +469,7 @@ func runOf(s uv.Style) Run {
 		Fg: colorOf(s.Fg), Bg: colorOf(s.Bg),
 		Bold: s.Attrs&uv.AttrBold != 0, Dim: s.Attrs&uv.AttrFaint != 0, Italic: s.Attrs&uv.AttrItalic != 0,
 		Reverse: s.Attrs&uv.AttrReverse != 0, Strike: s.Attrs&uv.AttrStrikethrough != 0,
-		Underline: s.Underline != uv.UnderlineNone,
+		Conceal: s.Attrs&uv.AttrConceal != 0, Underline: s.Underline != uv.UnderlineNone,
 	}
 }
 

@@ -2,6 +2,7 @@ package app
 
 import (
 	"math"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"gode/internal/demo"
@@ -10,11 +11,21 @@ import (
 	"gode/internal/theme"
 )
 
-type termGridCache map[ui.Span]termGridGlyph
+type termGridCache struct {
+	font    ui.Font
+	metrics ui.FontMetrics
+	cellW   float32
+	glyphs  map[termGridKey]termGridGlyph
+}
+
+type termGridKey struct {
+	text         string
+	bold, italic bool
+}
 
 type termGridGlyph struct {
-	layout        *ui.TextLayout
-	width, height float32
+	glyphs []ui.Glyph
+	width  float32
 }
 
 type termGridCells struct {
@@ -63,10 +74,7 @@ func termGridMatches(dst []termGridMatch, hits []rowHit) {
 }
 
 func (a *App) termPreviewGrid(c *ui.Context, tp *termPanel) {
-	if tp.cellW == 0 {
-		width, _ := c.MeasureText(10000, ui.Span{Text: "MMMMMMMMMM", Font: termFamily, Size: termFont})
-		tp.cellW = max(4, width/10)
-	}
+	a.measureTermGrid(tp)
 	if tp.scr == nil {
 		screen := &term.Screen{Cols: 64}
 		for _, sample := range demo.TermGridLines() {
@@ -76,6 +84,12 @@ func (a *App) termPreviewGrid(c *ui.Context, tp *termPanel) {
 				switch seg.Kind {
 				case 'p':
 					run.Fg = term.Color{Kind: 1, Idx: 2}
+				case 'u':
+					run.Underline = true
+				case 's':
+					run.Strike = true
+				case 'r':
+					run.Reverse = true
 				case 'a':
 					run.Fg = term.Color{Kind: 2, R: 234, G: 243, B: 255}
 					run.Bg = term.Color{Kind: 2, R: 49, G: 89, B: 141}
@@ -118,22 +132,55 @@ func (a *App) termPreviewGrid(c *ui.Context, tp *termPanel) {
 	})
 }
 
-func (cache *termGridCache) layout(span ui.Span) termGridGlyph {
-	span.Color = ui.Color{}
-	if glyph, ok := (*cache)[span]; ok {
+func (a *App) measureTermGrid(tp *termPanel) {
+	font := ui.Font{Family: termFamily, Size: termFont, Weight: termBaseWeight, Features: termFontFeats}
+	a.termGlyphs.configure(font)
+	tp.cellW = a.termGlyphs.cellW
+}
+
+func (cache *termGridCache) configure(font ui.Font) {
+	if cache.font == font && cache.glyphs != nil {
+		return
+	}
+	cache.font, cache.metrics = font, font.Metrics()
+	cache.glyphs = make(map[termGridKey]termGridGlyph)
+	cache.cellW = cache.shape("M", false, false).width
+	if cache.cellW < 4 {
+		cache.cellW = 6.9
+	}
+}
+
+func (cache *termGridCache) shape(text string, bold, italic bool) termGridGlyph {
+	key := termGridKey{text: text, bold: bold && cache.font.Weight != 700, italic: italic}
+	if glyph, ok := cache.glyphs[key]; ok {
 		return glyph
 	}
-	if *cache == nil {
-		*cache = make(termGridCache)
-	} else if len(*cache) >= 3072 {
-		clear(*cache)
+	font := cache.font
+	font.Italic = italic
+	if bold {
+		font.Weight = 700
 	}
-	font := ui.Font{Family: span.Font, Size: span.Size, Weight: span.Weight, Italic: span.Italic, Features: span.Features}
-	layout := ui.ShapeRichText([]ui.Span{span}, font, 0)
-	width, height := layout.Size()
-	glyph := termGridGlyph{layout: layout, width: width, height: height}
-	(*cache)[span] = glyph
+	glyph := termGridGlyph{glyphs: ui.Shape(text, font)}
+	for _, item := range glyph.glyphs {
+		glyph.width = max(glyph.width, item.X+item.Advance)
+	}
+	if len(text) <= 128 {
+		if len(cache.glyphs) >= 2048 {
+			clear(cache.glyphs)
+		}
+		key.text = strings.Clone(text)
+		cache.glyphs[key] = glyph
+	}
 	return glyph
+}
+
+func (cache *termGridCache) baseline(bounds ui.Rect, pixelScale float32) float32 {
+	offset := (bounds.H + cache.metrics.Ascent - cache.metrics.Descent) / 2
+	return termSnap(bounds.Y+min(max(offset, 0), bounds.H), pixelScale)
+}
+
+func termSnap(value, scale float32) float32 {
+	return float32(math.Round(float64(value*scale))) / scale
 }
 
 func (a *App) termGrid(c *ui.Context, tp *termPanel, screen *term.Screen, focused, exited bool) {
@@ -152,16 +199,22 @@ func (a *App) termGrid(c *ui.Context, tp *termPanel, screen *term.Screen, focuse
 	cursorStyle := a.prefs.Int("term.cursor", 0)
 	colors := a.tk
 	tints := termHighlightTints(colors)
+	var blocks []term.CmdBlock
+	if tp.t != nil {
+		blocks = tp.t.CommandBlocks()
+	}
+	cache := &a.termGlyphs
 	ui.Box(c).Height(float32(len(screen.Lines)) * height).Shrink(0).Draw(func(painter *ui.Painter, bounds ui.Rect) {
-		scroll := tp.scrollY()
-		first := int(max(0, scroll/height-1))
-		last := min(len(screen.Lines), int(math.Ceil(float64((scroll+tp.viewH)/height)))+1)
+		visible := painter.Visible()
+		first := max(0, int(math.Floor(float64((visible.Y-bounds.Y)/height))))
+		last := min(len(screen.Lines), int(math.Ceil(float64((visible.Y+visible.H-bounds.Y)/height))))
 		cols := min(screen.Cols, max(0, int(bounds.W/cellWidth)))
 		var matches []termGridMatch
 		for row := first; row < last; row++ {
-			rowBounds := ui.Rect{X: bounds.X, Y: bounds.Y + float32(row)*height, W: bounds.W, H: height}
+			top, bottom := bounds.Y+float32(row)*height, bounds.Y+float32(row+1)*height
+			rowBounds := ui.Rect{X: bounds.X, Y: top, W: bounds.W, H: bottom - top}
 			cells := termGridCells{bounds: rowBounds, cols: cols, width: cellWidth}
-			deco := a.rowDeco(tp, row, screen.Cols)
+			deco := a.termRowDeco(tp, row, screen.Cols, blocks)
 			var rowMatches []termGridMatch
 			if len(deco.hits) > 0 {
 				if matches == nil {
@@ -170,18 +223,21 @@ func (a *App) termGrid(c *ui.Context, tp *termPanel, screen *term.Screen, focuse
 				termGridMatches(matches, deco.hits)
 				rowMatches = matches
 			}
-			paintTermGridRow(painter, &tp.grid, colors, tints, screen.Lines[row], deco, cells, rowMatches)
-			if !showCursor || row != screen.CursorY || screen.CursorX >= cols {
+			line := screen.Lines[row]
+			paintTermGridRow(painter, cache, colors, tints, line, deco, cells, rowMatches)
+			column := screen.CursorX
+			if !showCursor || row != screen.CursorY || column < 0 || column >= cols {
 				continue
 			}
-			caret := cells.rect(screen.CursorX, screen.CursorX+1)
 			if tp.preedit != "" {
-				span := ui.Span{Text: tp.preedit, Font: termFamily, Size: termFont, Underline: true}
-				glyph := tp.grid.layout(span)
-				painter.Fill(ui.Rect{X: caret.X, Y: caret.Y, W: glyph.width, H: height}, colors.Raised, 0)
-				painter.TextLayout(glyph.layout, caret.X, caret.Y+max(0, (height-glyph.height)/2), colors.Tx1)
+				paintTermPreedit(painter, cache, colors, cells.rect(column, cols), tp.preedit)
 				continue
 			}
+			start, end := column, column+1
+			if cursorStyle != 1 {
+				start, end = termGridCursorSpan(line, column)
+			}
+			caret := cells.rect(start, end)
 			switch cursorStyle {
 			case 1:
 				caret.W, caret.H, caret.Y = 2, height-2, caret.Y+1
@@ -193,25 +249,60 @@ func (a *App) termGrid(c *ui.Context, tp *termPanel, screen *term.Screen, focuse
 	})
 }
 
+func termGridCursorSpan(line term.Line, column int) (int, int) {
+	start := 0
+	for _, run := range line {
+		end := start + run.Columns()
+		if column < end {
+			for _, width := range run.Cells() {
+				if column < start+width {
+					return start, start + width
+				}
+				start += width
+			}
+			break
+		}
+		start = end
+	}
+	return column, column + 1
+}
+
+func paintTermPreedit(painter *ui.Painter, cache *termGridCache, colors *theme.Tokens, available ui.Rect, text string) {
+	glyph := cache.shape(text, false, false)
+	if glyph.width <= 0 {
+		return
+	}
+	available.W = min(available.W, glyph.width)
+	painter.Fill(available, colors.Raised, 0)
+	baseline := cache.baseline(available, painter.Scale())
+	painter.Clip(available, 0, func() {
+		painter.Glyphs(glyph.glyphs, available.X, baseline, colors.Tx1)
+	})
+	stroke := 1 / painter.Scale()
+	painter.Fill(ui.Rect{X: available.X, Y: min(baseline+stroke, available.Y+available.H-stroke), W: available.W, H: stroke}, colors.Tx1, 0)
+}
+
 func paintTermGridRow(painter *ui.Painter, cache *termGridCache, colors *theme.Tokens, tints termGridTints, line term.Line, deco rowDeco, cells termGridCells, matches []termGridMatch) {
 	bounds := cells.bounds
 	fillCols := func(first, last int, top, height float32, color ui.Color) {
-		if rect := cells.rect(first, last); rect.W > 0 && height > 0 {
+		if rect := cells.rect(first, last); rect.W > 0 && height > 0 && color.A > 0 {
 			rect.Y, rect.H = rect.Y+top, height
 			painter.Fill(rect, color, 0)
 		}
 	}
-	column := 0
+	column, bgStart := 0, 0
+	var background ui.Color
 	for _, run := range line {
-		end := column + run.Columns()
-		if background, ok := runBackground(colors, run); ok {
-			fillCols(column, end, 0, bounds.H, background)
+		if next, _ := runBackground(colors, run); next != background {
+			fillCols(bgStart, column, 0, bounds.H, background)
+			bgStart, background = column, next
 		}
-		column = end
+		column += run.Columns()
 		if column >= cells.cols {
 			break
 		}
 	}
+	fillCols(bgStart, column, 0, bounds.H, background)
 	fillCols(deco.sel[0], deco.sel[1], 0, bounds.H, tints.selected)
 	for start := 0; start < len(matches); {
 		style := matches[start]
@@ -237,11 +328,17 @@ func paintTermGridRow(painter *ui.Painter, cache *termGridCache, colors *theme.T
 		painter.Fill(ui.Rect{X: bounds.X - 8, Y: bounds.Y + (bounds.H-6)/2, W: 6, H: 6}, color, 3)
 	}
 	column = 0
+	baseline := cache.baseline(bounds, painter.Scale())
+	stroke := 1 / painter.Scale()
 	for _, run := range line {
 		if column >= cells.cols {
 			break
 		}
-		base := runSpan(colors, run, "")
+		if run.Conceal {
+			column += run.Columns()
+			continue
+		}
+		foreground := runForeground(colors, run)
 		var adjusted [6]ui.Color
 		for cluster, width := range run.Cells() {
 			if column >= cells.cols {
@@ -256,8 +353,7 @@ func paintTermGridRow(painter *ui.Painter, cache *termGridCache, colors *theme.T
 				continue
 			}
 			cell := cells.rect(first, column)
-			span := base
-			span.Text = cluster
+			ink := foreground
 			style := termNoMatch
 			if first < len(matches) {
 				style = matches[first]
@@ -273,24 +369,45 @@ func paintTermGridRow(painter *ui.Painter, cache *termGridCache, colors *theme.T
 					if !ok {
 						bg = colors.BG
 					}
-					adjusted[idx] = tints.textColor(colors, span.Color, bg, selected, style)
+					adjusted[idx] = tints.textColor(colors, foreground, bg, selected, style)
 				}
-				span.Color = adjusted[idx]
+				ink = adjusted[idx]
 			}
-			if !span.Underline && !span.Strikethrough && paintTermGridSymbol(painter, cluster, cell, span.Color) {
-				continue
+			if column <= cells.cols && cluster != " " && !paintTermGridSymbol(painter, cluster, cell, ink) {
+				glyph := cache.shape(cluster, run.Bold, run.Italic)
+				paintTermGridGlyph(painter, glyph, cell, baseline, ink, len(cluster) > 1 || run.Italic || column == cells.cols)
 			}
-			glyph := cache.layout(span)
-			x, y := cell.X+max(0, (cell.W-glyph.width)/2), cell.Y+max(0, (cell.H-glyph.height)/2)
-			if column >= cells.cols && glyph.width > cell.W {
-				painter.Clip(cell, 0, func() { painter.TextLayout(glyph.layout, x, y, span.Color) })
-			} else {
-				painter.TextLayout(glyph.layout, x, y, span.Color)
+			if run.Underline {
+				y := min(baseline+stroke, bounds.Y+bounds.H-stroke)
+				painter.Fill(ui.Rect{X: cell.X, Y: y, W: cell.W, H: stroke}, ink, 0)
+			}
+			if run.Strike {
+				y := max(bounds.Y, termSnap(baseline-cache.font.Size/3, painter.Scale()))
+				painter.Fill(ui.Rect{X: cell.X, Y: y, W: cell.W, H: stroke}, ink, 0)
 			}
 		}
 	}
 }
 
+func paintTermGridGlyph(painter *ui.Painter, glyph termGridGlyph, cell ui.Rect, baseline float32, color ui.Color, clip bool) {
+	if cell.W <= 0 || len(glyph.glyphs) == 0 {
+		return
+	}
+	if glyph.width > cell.W+.01 {
+		painter.Clip(cell, 0, func() {
+			painter.Transform(ui.Scaling(cell.W/glyph.width, 1), cell.X, baseline, func() {
+				painter.Glyphs(glyph.glyphs, cell.X, baseline, color)
+			})
+		})
+		return
+	}
+	x := cell.X + max(0, (cell.W-glyph.width)/2)
+	if clip {
+		painter.Clip(cell, 0, func() { painter.Glyphs(glyph.glyphs, x, baseline, color) })
+	} else {
+		painter.Glyphs(glyph.glyphs, x, baseline, color)
+	}
+}
 func (tints termGridTints) background(base ui.Color, selected bool, match termGridMatch) ui.Color {
 	if selected {
 		base = base.Mix(tints.selected, float32(tints.selected.A)/255)

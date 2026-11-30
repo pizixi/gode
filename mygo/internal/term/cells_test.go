@@ -28,3 +28,17 @@ func TestSnapshotKeepsEmulatorCellBoundaries(t *testing.T) {
 		t.Fatalf("独立区域指示符不能合成旗帜，字素和占格为 %q / %v", texts, widths)
 	}
 }
+
+func TestSnapshotKeepsConcealAndDecoratedSpaces(t *testing.T) {
+	terminal := &Term{em: vt.NewSafeEmulator(5, 2), cols: 5, rows: 2}
+	terminal.em.SetCell(0, 0, &uv.Cell{Content: "A", Width: 1, Style: uv.Style{Attrs: uv.AttrConceal}})
+	terminal.em.SetCell(1, 0, &uv.Cell{Content: "B", Width: 1})
+	terminal.em.SetCell(2, 1, &uv.Cell{Content: " ", Width: 1, Style: uv.Style{Attrs: uv.AttrStrikethrough}})
+	screen := terminal.Snapshot(0)
+	if line := screen.Lines[0]; len(line) != 2 || !line[0].Conceal || line[1].Conceal {
+		t.Fatalf("隐藏和普通字符必须分段：%+v", line)
+	}
+	if line := screen.Lines[1]; len(line) != 2 || !line[1].Strike || line[1].Text != " " {
+		t.Fatalf("有删除线的行尾空格不能裁掉：%+v", line)
+	}
+}

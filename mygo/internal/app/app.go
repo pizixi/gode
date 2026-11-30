@@ -122,6 +122,7 @@ type App struct {
 	panelFlashAt               time.Time
 	out                        outState
 	termRen                    termRen
+	termGlyphs                 termGridCache
 	termHasFocus, termPasteReq bool
 	blinkPending               bool
 	diffPref                   int

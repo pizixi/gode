@@ -55,6 +55,7 @@ func TestTermGridBackgroundFitsVisibleCells(t *testing.T) {
 	line := term.Line{{Text: "中", Bg: term.Color{Kind: 2, R: 49, G: 89, B: 141}}}
 	deco := rowDeco{sel: [2]int{2, 10}}
 	var cache termGridCache
+	cache.configure(ui.Font{Family: "monospace", Size: 13})
 	tester := ui.NewTester(func(c *ui.Context) {
 		ui.Box(c).Fill().Background(colors.BG).Draw(func(painter *ui.Painter, bounds ui.Rect) {
 			cells := termGridCells{bounds: bounds, cols: 4, width: cellWidth}
@@ -70,6 +71,56 @@ func TestTermGridBackgroundFitsVisibleCells(t *testing.T) {
 	}
 	if image.RGBAAt(2*cellWidth, 0) == ansi || image.RGBAAt(4*cellWidth-1, 0) == panel || image.RGBAAt(4*cellWidth, 0) != panel {
 		t.Fatal("选区应从第三格延伸到第四格结束，不覆盖右侧留白")
+	}
+}
+
+func TestTermGridCursorSpanCoversWideCells(t *testing.T) {
+	line := term.Line{{Text: "a"}, {Text: "中👩‍💻"}}
+	for column, want := range [][2]int{{0, 1}, {1, 3}, {1, 3}, {3, 5}, {3, 5}, {5, 6}} {
+		start, end := termGridCursorSpan(line, column)
+		if [2]int{start, end} != want {
+			t.Errorf("第 %d 列的光标覆盖 [%d, %d)，想要 %v", column, start, end, want)
+		}
+	}
+}
+
+func TestTermGridDrawsContinuousDecorationsAndConcealsText(t *testing.T) {
+	colors := theme.Resolve(theme.Find("paper"), theme.FindScheme("a"), "")
+	const cellWidth = 8
+	foreground := term.Color{Kind: 2, R: 23, G: 73, B: 123}
+	background := term.Color{Kind: 2, R: 196, G: 202, B: 215}
+	line := term.Line{
+		{Text: "  ", Underline: true, Strike: true, Fg: foreground},
+		{Text: "A", Conceal: true, Underline: true, Fg: foreground, Bg: background},
+	}
+	var cache termGridCache
+	cache.configure(ui.Font{Family: "monospace", Size: 13})
+	tester := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Fill().Background(colors.BG).Draw(func(painter *ui.Painter, bounds ui.Rect) {
+			cells := termGridCells{bounds: bounds, cols: 3, width: cellWidth}
+			paintTermGridRow(painter, &cache, colors, termHighlightTints(colors), line, rowDeco{}, cells, nil)
+		})
+	}, 3*cellWidth, 22)
+	tester.Frame()
+	image := tester.Image()
+	ink := color.RGBA{R: foreground.R, G: foreground.G, B: foreground.B, A: 255}
+	bg := color.RGBA{R: background.R, G: background.G, B: background.B, A: 255}
+	strokes := 0
+	for row := range image.Bounds().Dy() {
+		if image.RGBAAt(cellWidth-1, row) == ink {
+			if image.RGBAAt(cellWidth, row) != ink {
+				t.Fatalf("两格间的装饰线在第 %d 行断开", row)
+			}
+			strokes++
+		}
+		for x := 2 * cellWidth; x < 3*cellWidth; x++ {
+			if image.RGBAAt(x, row) != bg {
+				t.Fatalf("隐藏格应只保留底色：(%d, %d)", x, row)
+			}
+		}
+	}
+	if strokes != 2 {
+		t.Fatalf("应画出连续的下划线和删除线，实际画了 %d 行线条", strokes)
 	}
 }
 

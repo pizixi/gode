@@ -593,6 +593,14 @@ type rowHit struct {
 }
 
 func (a *App) rowDeco(tp *termPanel, row, cols int) rowDeco {
+	var blocks []term.CmdBlock
+	if tp.t != nil {
+		blocks = tp.t.CommandBlocks()
+	}
+	return a.termRowDeco(tp, row, cols, blocks)
+}
+
+func (a *App) termRowDeco(tp *termPanel, row, cols int, blocks []term.CmdBlock) rowDeco {
 	var d rowDeco
 	if c0, c1, ok := tp.sel.span(row, cols); ok {
 		if tp.scr != nil && row >= 0 && row < len(tp.scr.Lines) && (c0 > 0 || c1 < cols) {
@@ -610,9 +618,9 @@ func (a *App) rowDeco(tp *termPanel, row, cols int) rowDeco {
 	if tp.link != nil && tp.hoverOn && tp.hover.row == row {
 		d.link = [2]int{tp.link.c0, tp.link.c1}
 	}
-	if tp.t != nil && tp.scr != nil {
+	if len(blocks) != 0 && tp.scr != nil {
 		abs := tp.scr.LineBase + row
-		for _, b := range tp.t.CommandBlocks() {
+		for _, b := range blocks {
 			// 圆点落在命令行(输出第一行的上一行)上;命令还在跑的块先不画
 			if !b.Done || b.StartRow-1 != abs {
 				continue

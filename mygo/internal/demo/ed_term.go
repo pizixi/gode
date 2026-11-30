@@ -11,13 +11,13 @@ type TermLine struct {
 }
 type TermSeg struct {
 	Text string
-	Kind byte // 0 默认 / p 成功 / e 错误 / d 暗 / b 粗 / a ANSI 底色
+	Kind byte // 0 默认 / p 成功 / e 错误 / d 暗 / b 粗 / a ANSI 底色 / u 下划线 / s 删除线 / r 反色
 }
 
 const TermPreviewError = "终端启动失败: 找不到 Shell，请在终端设置里指定可执行文件（演示）"
 
 func TermGridLines() []TermLine {
-	lines := make([]TermLine, 0, 42)
+	lines := make([]TermLine, 0, 43)
 	for row := 1; row <= 36; row++ {
 		lines = append(lines, TermLine{Segs: []TermSeg{{Text: fmt.Sprintf("%02d  构建输出 · router-demo", row)}}})
 	}
@@ -26,6 +26,7 @@ func TermGridLines() []TermLine {
 		{Segs: []TermSeg{{Text: "┌────────────────┐"}}},
 		{Segs: []TermSeg{{Text: "│ "}, {Text: "中文", Kind: 'a'}, {Text: " 👩‍💻 ABC é  ", Kind: 'p'}, {Text: "│"}}},
 		{Segs: []TermSeg{{Text: "└────────────────┘"}}},
+		{Segs: []TermSeg{{Text: "下划线 中 👩‍💻 ", Kind: 'u'}, {Text: "  "}, {Text: "删除线 ABC", Kind: 's'}, {Text: "  "}, {Text: " 反色状态 ", Kind: 'r'}}},
 		{Segs: []TermSeg{{Text: "进度 ████████░░░░ 67%", Kind: 'p'}}},
 		{Segs: []TermSeg{{Text: `PS C:\项目\demo> `, Kind: 'b'}}},
 	}...)

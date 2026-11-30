@@ -11,6 +11,7 @@ import (
 	"time"
 
 	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/egoist/mygo/ui"
 
 	"gode/internal/kit"
@@ -44,7 +45,6 @@ type termPanel struct {
 	detached  atomic.Bool
 	launch    atomic.Pointer[term.Term]
 	preview   string
-	grid      termGridCache
 	cellW     float32
 	wantC     int // 面板量出的目标列 / 行(还没改到 pty 上,等尺寸稳定,见 realTerminal)
 	wantR     int
@@ -226,7 +226,9 @@ func (a *App) resizeTerminal(tp *termPanel, cols, rows int) {
 func (a *App) realTerminal(c *ui.Context) {
 	tp := a.ide.tpc()
 	t := a.tk
-	if tp.cellW == 0 {
+	if runtime.GOOS == "windows" {
+		a.measureTermGrid(tp)
+	} else if tp.cellW == 0 {
 		w, _ := c.MeasureText(10000, ui.Span{Text: "MMMMMMMMMM", Font: termFamily, Size: termFont})
 		tp.cellW = w / 10
 		if tp.cellW < 4 {
@@ -777,16 +779,24 @@ func runBackground(t *theme.Tokens, r term.Run) (ui.Color, bool) {
 	return termColor(t, r.Bg, ui.Color{}), true
 }
 
-// runSpan 是一段样式对应的富文本片段(只管文字与前景色)。text 可以是这一段的一部分。
-func runSpan(t *theme.Tokens, r term.Run, text string) ui.Span {
+func runForeground(t *theme.Tokens, r term.Run) ui.Color {
 	fg := termColor(t, r.Fg, t.Tx1)
 	if r.Reverse { // 反色:前景取原背景(默认背景用面板底色)
 		fg = termColor(t, r.Bg, t.BG)
 	}
 	if r.Dim {
-		fg.A = uint8(float32(fg.A) * 0.6)
+		fg = fg.Alpha(.6)
 	}
-	sp := ui.Span{Text: text, Font: termFamily, Size: termFont, Color: fg,
+	return fg
+}
+
+// runSpan 是一段样式对应的富文本片段(只管文字与前景色)。text 可以是这一段的一部分。
+func runSpan(t *theme.Tokens, r term.Run, text string) ui.Span {
+	if r.Conceal {
+		text = strings.Repeat(" ", ansi.StringWidth(text))
+		r.Underline, r.Strike = false, false
+	}
+	sp := ui.Span{Text: text, Font: termFamily, Size: termFont, Color: runForeground(t, r),
 		Italic: r.Italic, Underline: r.Underline, Strikethrough: r.Strike, Features: termFontFeats}
 	if r.Bold {
 		sp.Weight = 700
