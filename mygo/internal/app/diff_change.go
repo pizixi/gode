@@ -1,0 +1,268 @@
+package app
+
+import (
+	"errors"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
+	"gode/internal/diag"
+	"gode/internal/kit"
+	"gode/internal/theme"
+	"gode/internal/vcs"
+	"gode/internal/workspace"
+)
+
+type diffSource struct {
+	fs              workspace.FS
+	repo            vcs.Repo
+	kind, path, rel string
+	demo            bool
+}
+
+func (a *App) sourceForDiff(kind, path string) diffSource {
+	repo, rel := a.repoAt(path)
+	return diffSource{fs: a.ide.fs, repo: repo, kind: kind, path: path, rel: rel, demo: a.runDemo}
+}
+
+func (s diffSource) read() (old, work, label string, err error) {
+	head := func() string {
+		if s.repo != nil {
+			text, _ := s.repo.Show("HEAD", s.rel)
+			return text
+		}
+		return ""
+	}
+	index := func() string {
+		if s.repo != nil {
+			if text, ok := s.repo.Index(s.rel); ok {
+				return text
+			}
+		}
+		return head()
+	}
+	if s.kind == dkStaged {
+		old, work, label = head(), index(), "HEAD ↔ 暂存区"
+		if s.demo && old == work {
+			work, _ = s.fs.Read(s.path)
+		}
+		return
+	}
+	work, err = s.fs.Read(s.path)
+	if errors.Is(err, os.ErrNotExist) {
+		err = nil
+	}
+	if err != nil {
+		return
+	}
+	if s.kind == dkWork {
+		return index(), work, "暂存区 ↔ 工作区", nil
+	}
+	return head(), work, "HEAD ↔ 工作区", nil
+}
+
+func (a *App) changeDiffHunk(tab *ideTab, index int, verb string, staged bool) {
+	hunks := tab.dv.Hunks()
+	if index >= 0 && index < len(hunks) {
+		a.changeDiff(tab, verb, "此块", staged, hunks[index:index+1])
+	}
+}
+
+func (a *App) changeDiff(tab *ideTab, verb, target string, staged bool, hunks []editor.DiffHunk) {
+	if tab.diffBusy || a.sc.busy != "" {
+		return
+	}
+	if len(hunks) == 0 {
+		tab.diffIssue = "所选行没有差异"
+		return
+	}
+	if tab.hasEdits() || a.anyDirtyForPath(tab.path) {
+		tab.diffIssue = "请先保存这个文件的修改，再处理差异。"
+		return
+	}
+	src := a.sourceForDiff(tab.dk, tab.path)
+	if staged && src.repo == nil {
+		tab.diffIssue = "文件所在的 Git 仓库已不可用"
+		return
+	}
+	beforeOld, beforeNew := tab.dvOld, tab.dvNew
+	what := verb + target
+	tab.diffBusy, tab.diffIssue, a.sc.busy = true, "", what
+	a.bg("写入选中的差异", func() func() {
+		defer diag.SpanSlow("scm", what, 400*time.Millisecond, "path", src.path)()
+		old, work, _, err := src.read()
+		stale := err == nil && (old != beforeOld || work != beforeNew)
+		var written string
+		if err == nil && !stale {
+			toOld := staged && src.kind == dkWork
+			written = applyDiffHunks(old, work, hunks, toOld)
+			if staged {
+				err = src.repo.StageContent(src.rel, written)
+			} else {
+				err = src.fs.Write(src.path, written)
+			}
+			if err == nil {
+				if toOld {
+					old = written
+				} else {
+					work = written
+				}
+			}
+		}
+		return func() {
+			tab.diffBusy = false
+			if a.ide.fs != src.fs {
+				return
+			}
+			if a.sc.busy == what {
+				a.sc.busy = ""
+			}
+			if err != nil {
+				tab.diffIssue = what + "失败：" + vcs.FriendlyErr(err.Error())
+				log.Warn("写入差异失败", "path", src.path, "err", err)
+				return
+			}
+			a.applyDiffSource(tab, old, work)
+			if stale {
+				tab.diffIssue = "暂存区或工作区已变化。差异已刷新，请重新选择。"
+				if a.diffSelTab == tab {
+					a.diffSelTab = nil
+				}
+			} else {
+				a.toast = "已" + what
+				log.Info(what, "path", src.path)
+				if !staged {
+					a.ide.invalidate()
+					a.ide.syncSavedFile(src.path, written)
+				}
+			}
+			a.sc.last = time.Time{}
+			a.sc.loading = false
+			a.sc.gen++
+		}
+	})
+}
+
+func (a *App) applyDiffSource(tab *ideTab, old, work string) {
+	tab.dvOld, tab.dvNew = old, work
+	if old = normEOL(old); tab.dv.Old.String() != old {
+		tab.dv.Old.Reset(old)
+	}
+	if !tab.dv.New.Modified() {
+		work = normEOL(work)
+		if a.diffIgnoreWS() {
+			work = alignWSForDiff(old, work)
+		}
+		if tab.dv.New.String() != work {
+			tab.dv.New.Reset(work)
+		}
+	}
+	a.syncDiffAnns(tab)
+}
+
+func (a *App) diffOperationBar(c *ui.Context, tab *ideTab) {
+	if !tab.diffBusy && tab.diffIssue == "" {
+		return
+	}
+	ui.Row(c).Gap(8).Padding(4, 8).Background(a.tk.WarnSoft).AlignItems(ui.Center).Shrink(0).Children(func() {
+		label := tab.diffIssue
+		if tab.diffBusy {
+			label = "正在核对版本并写入…"
+		}
+		ui.Text(c, label).FontSize(theme.FsCap).TextColor(a.tk.Tx2).Grow(1).MinWidth(0)
+		if !tab.diffBusy {
+			kit.Btn(c, "刷新差异", kit.BtnOpt{Small: true, Variant: kit.BtnGhost}).OnClick(func() { a.reloadDiffSource(tab) })
+		}
+	})
+}
+
+func (a *App) reloadDiffSource(tab *ideTab) {
+	if tab.diffBusy {
+		return
+	}
+	src := a.sourceForDiff(tab.dk, tab.path)
+	tab.diffBusy = true
+	a.bg("刷新差异", func() func() {
+		defer diag.SpanSlow("scm", "刷新差异", 250*time.Millisecond)()
+		old, work, _, err := src.read()
+		return func() {
+			tab.diffBusy = false
+			if a.ide.fs == src.fs {
+				if err != nil {
+					tab.diffIssue = "刷新失败：" + friendlyReadErr(err)
+				} else {
+					tab.diffIssue = ""
+					a.applyDiffSource(tab, old, work)
+				}
+			}
+		}
+	})
+}
+
+func (a *App) demoDiffOperation(mode string) {
+	if !a.runDemo {
+		return
+	}
+	a.openDiffKind(dkWork, "src/router.rs", true)
+	if tab := a.ide.cur(); tab != nil && tab.diff {
+		switch mode {
+		case "busy":
+			tab.diffBusy = true
+		case "stale":
+			tab.diffIssue = "暂存区或工作区已变化。差异已刷新，请重新选择。"
+		case "error":
+			tab.diffIssue = "写入失败。请检查文件权限后重试。"
+		}
+	}
+}
+
+func selectedDiffHunks(hunks []editor.DiffHunk, sel editor.DiffLineRange) []editor.DiffHunk {
+	var picked []editor.DiffHunk
+	for _, h := range hunks {
+		from, to, otherFrom, otherTo := h.NewStart, h.NewEnd, h.OldStart, h.OldEnd
+		if sel.Side == editor.DiffOld {
+			from, to, otherFrom, otherTo = otherFrom, otherTo, from, to
+		}
+		start, end := max(from, sel.Start), min(to, sel.End+1)
+		if start >= end {
+			continue
+		}
+		x, y := min(otherTo, otherFrom+start-from), min(otherTo, otherFrom+end-from)
+		if end == to {
+			y = otherTo
+		}
+		if sel.Side == editor.DiffOld {
+			picked = append(picked, editor.DiffHunk{OldStart: start, OldEnd: end, NewStart: x, NewEnd: y})
+		} else {
+			picked = append(picked, editor.DiffHunk{OldStart: x, OldEnd: y, NewStart: start, NewEnd: end})
+		}
+	}
+	return picked
+}
+
+func applyDiffHunks(old, work string, hunks []editor.DiffHunk, toOld bool) string {
+	base, source := work, old
+	if toOld {
+		base, source = old, work
+	}
+	baseLines, srcLines := strings.Split(normEOL(base), "\n"), strings.Split(normEOL(source), "\n")
+	out := make([]string, 0, len(baseLines))
+	at := 0
+	for _, h := range hunks {
+		b0, b1, s0, s1 := h.NewStart, h.NewEnd, h.OldStart, h.OldEnd
+		if toOld {
+			b0, b1, s0, s1 = s0, s1, b0, b1
+		}
+		b0, b1, s0, s1 = min(b0, len(baseLines)), min(b1, len(baseLines)), min(s0, len(srcLines)), min(s1, len(srcLines))
+		if b0 < at || b1 < b0 || s0 < 0 || s1 < s0 {
+			return base
+		}
+		out = append(out, baseLines[at:b0]...)
+		out = append(out, srcLines[s0:s1]...)
+		at = b1
+	}
+	out = append(out, baseLines[at:]...)
+	return withEOL(strings.Join(out, "\n"), detectEOL(base))
+}

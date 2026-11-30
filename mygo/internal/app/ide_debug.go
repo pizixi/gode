@@ -66,6 +66,9 @@ func (a *App) EditorDemo(spec string) {
 		case "search-replace":
 			a.demoSearchReplace(arg)
 			continue
+		case "diff-operation":
+			a.demoDiffOperation(arg)
+			continue
 		case "windowclose":
 			if a.runDemo && arg == "confirm" {
 				a.confirmCloseWindow(func() {})

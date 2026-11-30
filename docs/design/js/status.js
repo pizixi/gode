@@ -28,6 +28,9 @@
   const editorSettings = [
     ['单击打开预览标签', '设置 → 编辑器 → 文件树。默认开启：单击未打开的文件复用预览位，双击保留；关闭时单击直接打开为普通标签。设置立即生效并自动保存，不改变其他入口。预览：#page=editor-settings；关闭态：#page=editor-settings&amp;file-preview=0。开发版：GODE_SCREEN=settings GODE_TAB=editor；演示关闭态：GODE_ED=filepreview:off。', '已实现 · 未实机测试'],
   ];
+  const diff = [
+    ['按块与按行操作', '在后台校验暂存区和工作区，再写入选中的差异。显示进行中、版本过期或写入失败，失败时保留选区。预览：#page=diff&amp;operation=busy、stale 或 error；演示版：GODE_ED=diff-operation:对应状态。', '已实现 · 未实机测试'],
+  ];
   const appearance = [
     ['选择 / 清除壁纸', '设置 → 外观 → 壁纸与窗口。本地图片居中覆盖窗口，主题颜色遮罩保持编辑器和控件可读。取消选择不修改；首次默认无壁纸。', '已实现 · 未实机测试'],
     ['高分辨率壁纸', '支持常见 8K 壁纸，后台缩放至长边不超过 1,920 像素，不改写原图。文件与分辨率分别校验：192 MiB、6,400 万像素、单边 32,768 像素；高色深图片另受解码内存预算约束。', '已实现 · 未实机测试'],
@@ -82,7 +85,7 @@
     ['Windows 状态栏图标', '表盘、时钟等 Nerd Font 图标按实际可见轮廓优先平移，放不下时保持长宽比等比缩小，不切掉边缘，也不改变状态栏底色或下一格的位置。没有覆盖的字形仍沿用字体回退。开发版：GODE_ED=termstate:grid。', '已实现 · 未实机测试'],
   ];
   window.STATUS_BLOCK = (page) => {
-    const rows = page === 'appearance' ? appearance : page === 'general' ? general : page === 'editor-settings' ? editorSettings : page === 'title-menus' ? titleMenus : page === 'brand' ? brand : page === 'terminal' ? terminal : page === 'right-panel' ? rightPanel : page === 'search' ? search : ['work', 'empty'].includes(page) ? work : [['编辑器能力', '沿用原有编辑器实现；此页只展示界面参考。', '未实机测试'], ...(page === 'scm' ? [sideScroll] : [])];
+    const rows = page === 'appearance' ? appearance : page === 'general' ? general : page === 'editor-settings' ? editorSettings : page === 'title-menus' ? titleMenus : page === 'brand' ? brand : page === 'terminal' ? terminal : page === 'right-panel' ? rightPanel : page === 'search' ? search : page === 'diff' ? diff : ['work', 'empty'].includes(page) ? work : [['编辑器能力', '沿用原有编辑器实现；此页只展示界面参考。', '未实机测试'], ...(page === 'scm' ? [sideScroll] : [])];
     return `<section class="ds"><h2>实现状态</h2><table><thead><tr><th>功能</th><th>行为</th><th>状态</th></tr></thead><tbody>${rows.map(row => `<tr>${row.map(text => `<td>${text}</td>`).join('')}</tr>`).join('')}</tbody></table></section>`;
   };
 })();

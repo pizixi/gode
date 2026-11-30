@@ -19,8 +19,7 @@ import (
 //	work   暂存区 ↔ 工作区    SCM「更改」里的文件;块头:暂存此块 / 还原此块 / 复制补丁
 //	staged HEAD ↔ 暂存区      SCM「暂存的更改」里的文件;块头:取消暂存此块 / 复制补丁
 //
-// 暂存 / 取消暂存最终都落到 vcs.Repo.StageContent(把完整内容写成暂存区里的版本),
-// 所以「只暂存这一块」与 git add -p 等价。工作区一侧是可编辑的:改了按 ⌘S 写回文件。
+// 暂存、取消暂存和还原在后台复核两侧内容后写入。工作区一侧可编辑。
 
 const (
 	dkHead     = "head"
@@ -118,7 +117,7 @@ func (a *App) refreshDiffTabs() {
 		return
 	}
 	for _, t := range append(append([]*ideTab{}, d.tabs...), d.tabs2...) {
-		if !t.diff || t.dv == nil {
+		if !t.diff || t.dv == nil || t.diffBusy {
 			continue
 		}
 		kind := ""
@@ -142,7 +141,7 @@ func (a *App) refreshDiffTabs() {
 			t.dv.Old.Reset(old)
 			changed = true
 		}
-		edited := kind != dkStaged && t.dv.New.String() != t.dvNew // 用户在工作区一侧有未写回的修改
+		edited := kind != dkStaged && (t.dv.New.Modified() || !a.diffIgnoreWS() && t.dv.New.String() != normEOL(t.dvNew))
 		if !edited && t.dv.New.String() != nw {
 			t.dv.New.Reset(nw)
 			changed = true
@@ -170,7 +169,7 @@ func (a *App) hunkBar(c *ui.Context, bar ui.Element, act *editor.DiffHunkActions
 	tk := a.tk
 	bar.Row().Gap(4)
 	btn := func(key, icon, text string, danger bool, run func()) {
-		b := ui.ButtonBase(c).Key("hk-"+key).Height(theme.Px(20)).PaddingX(7).Gap(4).Radius(tk.RSm()).AlignItems(ui.Center).Background(tk.Raised).Border(1, tk.Bd2).
+		b := ui.ButtonBase(c).Key("hk-"+key).Disabled(t.diffBusy && key != "patch").Height(theme.Px(20)).PaddingX(7).Gap(4).Radius(tk.RSm()).AlignItems(ui.Center).Background(tk.Raised).Border(1, tk.Bd2).
 			Cursor(ui.CursorPointer).FontSize(theme.FsMicro).TextColor(tk.Tx2)
 		if b.Hovered() {
 			b.Background(tk.Fill1)
@@ -197,43 +196,16 @@ func (a *App) hunkBar(c *ui.Context, bar ui.Element, act *editor.DiffHunkActions
 	btn("patch", "copy", "复制补丁", false, func() { c.WriteClipboard(a.hunkPatch(t, act.Hunk)) })
 }
 
-// stageHunk 只暂存这一块:Keep 之后 Old 就是「暂存区 + 这一块」,整份写成暂存区的版本。
 func (a *App) stageHunk(t *ideTab, i int) {
-	t.dv.Accept(i)
-	content, p := t.dv.Old.String(), a.focusRepoOf(t.path)
-	a.scmAct("暂存此块", func(r vcs.Repo) error { return r.StageContent(p, content) }, func() { a.toast = "已暂存这一块" })
+	a.changeDiffHunk(t, i, "暂存", true)
 }
 
-// unstageHunk 取消暂存这一块:把这块在暂存区一侧还原,整份写回暂存区。
 func (a *App) unstageHunk(t *ideTab, i int) {
-	t.dv.Revert(i)
-	content, p := t.dv.New.String(), a.focusRepoOf(t.path)
-	a.scmAct("取消暂存此块", func(r vcs.Repo) error { return r.StageContent(p, content) }, func() { a.toast = "已取消暂存这一块" })
+	a.changeDiffHunk(t, i, "取消暂存", true)
 }
 
-// revertDiffHunk 还原这一块:把旧行放回工作区一侧并写回文件。
 func (a *App) revertDiffHunk(t *ideTab, i int) {
-	t.dv.Revert(i)
-	a.writeWork(t)
-	a.toast = "已还原这一块"
-}
-
-// writeWork 把差异标签里工作区一侧的内容写回文件,并让已打开的同一文件同步。
-func (a *App) writeWork(t *ideTab) {
-	d := a.ide
-	src := t.dv.New.String()
-	if err := d.fs.Write(t.path, src); err != nil {
-		a.toast = "写入 " + t.path + " 失败:" + err.Error()
-		return
-	}
-	d.invalidate()
-	t.dvNew = src
-	if ft := d.tab(t.path); ft != nil && ft.buf != nil && !ft.dirty() {
-		ft.buf.Reset(src)
-		ft.saved = normEOL(src)
-		ft.mm = nil
-	}
-	a.sc.last = a.sc.last.Add(-scmRefreshEvery) // 让 SCM 尽快重读
+	a.changeDiffHunk(t, i, "还原", false)
 }
 
 // hunkPatch 把一块写成统一格式的补丁文本。
@@ -338,6 +310,7 @@ func (a *App) diffTab(c *ui.Context, tb *ideTab) {
 		}
 		kit.MenuBtn(kit.Ib(c, "more", kit.IbOpt{Small: true, Tip: "更多操作"}), func(m *ui.Menu) { a.diffMoreMenu(m, tb) })
 	})
+	a.diffOperationBar(c, tb)
 	a.diffLineBar(c, tb)
 	if len(hunks) == 0 {
 		a.diffEmptyBar(c, tb)

@@ -8,7 +8,6 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"gode/internal/kit"
 	"gode/internal/theme"
-	"gode/internal/vcs"
 )
 
 const pDiffIgnWS = "scm.ignoreWs"
@@ -87,34 +86,21 @@ func (a *App) diffLineBar(c *ui.Context, tb *ideTab) {
 	ui.Row(c).Height(theme.Px(26)).PaddingX(12).Gap(6).AlignItems(ui.Center).Background(t.AcSoft).Children(func() {
 		ui.Text(c, "已选第 "+itoa(r.Start+1)+"–"+itoa(r.End+1)+" 行").FontSize(theme.FsCap).TextColor(t.AcTx).Grow(1)
 		if tb.dk == dkWork {
-			kit.Btn(c, "暂存选中行", kit.BtnOpt{Small: true, Icon: "plus"}).OnClick(func() { a.stageLineRange(tb, r) })
+			kit.Btn(c, "暂存选中行", kit.BtnOpt{Small: true, Icon: "plus", Disabled: tb.diffBusy}).OnClick(func() { a.stageLineRange(tb, r) })
 		}
 		if tb.dk != dkStaged {
-			kit.Btn(c, "还原选中行", kit.BtnOpt{Variant: kit.BtnGhost, Small: true, Icon: "rewind"}).OnClick(func() { a.revertLineRange(tb, r) })
+			kit.Btn(c, "还原选中行", kit.BtnOpt{Variant: kit.BtnGhost, Small: true, Icon: "rewind", Disabled: tb.diffBusy}).OnClick(func() { a.revertLineRange(tb, r) })
 		}
 		kit.Btn(c, "清除选择", kit.BtnOpt{Variant: kit.BtnGhost, Small: true}).OnClick(func() { a.diffSelTab = nil })
 	})
 }
 
 func (a *App) stageLineRange(tb *ideTab, r editor.DiffLineRange) {
-	repo, rel := a.repoAt(tb.path)
-	if repo == nil {
-		return
-	}
-	index, _ := repo.Index(rel)
-	src := tb.dv.New.String()
-	if r.Side == editor.DiffOld {
-		src = tb.dv.Old.String()
-	}
-	content := vcs.MergeLineRange(index, src, r.Start, r.End)
-	a.scmAct("暂存选中行", func(r vcs.Repo) error { return r.StageContent(rel, content) }, func() { a.toast = "已暂存选中行" })
+	a.changeDiff(tb, "暂存", "所选行", true, selectedDiffHunks(tb.dv.Hunks(), r))
 }
 
 func (a *App) revertLineRange(tb *ideTab, r editor.DiffLineRange) {
-	nw := vcs.MergeLineRange(tb.dv.New.String(), tb.dv.Old.String(), r.Start, r.End)
-	tb.dv.New.Reset(nw)
-	a.writeWork(tb)
-	a.toast = "已还原选中行"
+	a.changeDiff(tb, "还原", "所选行", false, selectedDiffHunks(tb.dv.Hunks(), r))
 }
 
 func lineNormWS(s string) string {

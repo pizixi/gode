@@ -23,6 +23,8 @@ type ideTab struct {
 	diff       bool
 	dvOld      string // 差异标签上次载入的旧侧 / 新侧(refreshDiffTabs 用来判断工作区一侧有没有被用户改过)
 	dvNew      string
+	diffBusy   bool
+	diffIssue  string
 	label      string // 对比标签的说明,如「HEAD ↔ 工作区」「a3f9c21 的改动」
 	preview    bool   // 预览标签(斜体,下一次单击会被替换)
 	pinned     bool   // 固定标签:缩成图标宽、排在最左、「关闭其他」不关
@@ -653,6 +655,9 @@ func (d *ide) closeOnPane(id string, tabs *[]*ideTab, active *string) {
 func (d *ide) save() error {
 	t := d.cur()
 	if t != nil && t.diff && t.dv != nil && t.dv.Editable && t.dk != dkStaged { // 差异的工作区一侧:写回文件
+		if t.diffBusy {
+			return errors.New("差异正在写入，请稍后保存")
+		}
 		t.keepEditedPreview()
 		src := t.dv.New.String()
 		if err := d.fs.Write(t.path, src); err != nil {
