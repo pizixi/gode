@@ -4,14 +4,14 @@
     gode: ['gode', 'mark', [['info', '关于 gode'], ['gear', '设置…'], null, ['x', '退出']]],
     file: ['文件', 'folder', [['file', '打开文件…', 'Ctrl+O'], ['folderOpen', '打开文件夹…'], ['plus', '新建窗口', 'Ctrl+Shift+N'], null, ['history', '打开最近的项目', '', 'recent'], null, ['x', '关闭', 'Ctrl+W']]],
     edit: ['编辑', 'edit', [['undo', '撤销', 'Ctrl+Z', '', true], ['refresh', '重做', 'Ctrl+Y', '', true], null, ['clip', '剪切', 'Ctrl+X', '', true], ['copy', '复制', 'Ctrl+C', '', true], ['fileText', '粘贴', 'Ctrl+V'], ['trash', '删除', '', '', true], null, ['check', '全选', 'Ctrl+A']]],
-    view: ['视图', 'eye', [['cmd', '命令面板…'], ['folder', '文件'], ['search', '搜索'], ['branch', '源代码管理'], null, ['max', '切换全屏', 'F11']]],
+    view: ['视图', 'eye', [['cmd', '命令面板…'], ['folder', '文件'], ['search', '搜索'], ['branch', '源代码管理'], ['panelR', '切换右侧面板', '', '', false, '', 'right-panel'], null, ['max', '切换全屏', 'F11']]],
     window: ['窗口', 'layout', [['minus', '最小化', 'Ctrl+M'], ['x', '关闭窗口']]],
     help: ['帮助', 'info', [['kbd', '快捷键'], ['refresh', '检查更新'], ['shield', '隐私与诊断']]],
   };
   const label = (text, detail) => `<span class="grow ell">${esc(text)}${detail ? `<small class="ell">${esc(detail)}</small>` : ''}</span>`;
-  const row = ([icon, text, shortcut, sub, disabled, detail], recent) => {
+  const row = ([icon, text, shortcut, sub, disabled, detail, action], recent) => {
     const rows = sub === 'recent' ? recent : groups[sub]?.[2];
-    return `<div class="title-menu-entry"><button class="title-menu-command" role="menuitem" ${disabled ? 'disabled' : ''} ${rows ? 'aria-haspopup="menu" aria-expanded="false"' : ''}>${ic(icon, 's12')}${label(text, detail)}${shortcut ? `<span class="shortcut">${shortcut}</span>` : ''}${rows ? ic('chevR', 's12') : ''}</button>${rows ? menu(rows, recent) : ''}</div>`;
+    return `<div class="title-menu-entry"><button class="title-menu-command" role="menuitem" ${disabled ? 'disabled' : ''} ${action ? `data-action="${action}"` : ''} ${rows ? 'aria-haspopup="menu" aria-expanded="false"' : ''}>${ic(icon, 's12')}${label(text, detail)}${shortcut ? `<span class="shortcut">${shortcut}</span>` : ''}${rows ? ic('chevR', 's12') : ''}</button>${rows ? menu(rows, recent) : ''}</div>`;
   };
   const menu = (rows, recent) => `<div class="title-menu-card" role="menu" hidden>${rows.map(item => item ? row(item, recent) : '<div class="title-menu-rule" role="separator"></div>').join('')}</div>`;
   const anchor = (id, face, panel, classes = '') => `<div class="title-menu-anchor ${classes}"><button data-title-menu="${id}" aria-label="${groups[id]?.[0] || { overflow: '应用菜单', layout: '布局', notice: '通知' }[id]}" aria-haspopup="${id === 'layout' || id === 'notice' ? 'dialog' : 'menu'}" aria-expanded="false">${face}</button>${panel}</div>`;
@@ -22,12 +22,12 @@
     return `<div class="title-menu-card" role="dialog" aria-label="通知" hidden><div class="title-menu-heading">${ic('bell', 's12')}<strong class="grow">通知</strong><button class="btn sm ghost" data-clear-notice ${state === 'empty' ? 'disabled' : ''}>全部清除</button></div><div data-notice-body>${state === 'empty' ? emptyNotice() : message}</div></div>`;
   };
 
-  function render(params, body) {
+  function render(params, body, rightOpen) {
     const recent = params.get('recent') === 'empty' ? [['history', '尚无最近项目', '', '', true]] : [['folder', 'router-demo', '', '', false, 'D:\\项目\\router-demo']];
     const overflow = Object.entries(groups).map(([id, [title, icon]]) => [icon, title, '', id]);
     return `<section class="title-menu-spec"><div class="f ai jb g2"><div><h2>顶栏菜单与弹层</h2><p class="t3">预览开合、快捷键与禁用样式，不执行编辑命令。</p></div><label><input type="checkbox" data-menu-narrow ${params.get('narrow') === '1' ? 'checked' : ''}> 窄窗口</label></div>
       <div class="ide-proto-stage ${params.get('narrow') === '1' ? 'compact' : ''}"><div class="ide-proto-window title-menu-demo" data-initial-menu="${esc(params.get('menu') || 'file')}"><div class="ide-proto-content">
-        <div class="winbar-spec">${ic('panelL', 's14')}${Object.entries(groups).map(([id, [title, , rows]]) => anchor(id, esc(title), menu(rows, recent), 'title-menu-label')).join('')}${anchor('overflow', ic('more', 's14'), menu(overflow, recent), 'title-menu-overflow')}<span class="win-drag t3 ell">router-demo</span>${anchor('layout', ic('layout', 's14'), layout(), 'title-menu-wide')}${anchor('notice', ic('bell', 's14'), notice(params.get('notice')), 'title-menu-wide')}<span class="win-caption" aria-hidden="true"><button tabindex="-1">${ic('minus', 's12')}</button><button tabindex="-1">${ic('max', 's12')}</button><button tabindex="-1">${ic('x', 's12')}</button></span></div>${body}
+        <div class="winbar-spec">${ic('panelL', 's14')}${Object.entries(groups).map(([id, [title, , rows]]) => anchor(id, esc(title), menu(rows, recent), 'title-menu-label')).join('')}${anchor('overflow', ic('more', 's14'), menu(overflow, recent), 'title-menu-overflow')}<span class="win-drag t3 ell">router-demo</span>${anchor('layout', ic('layout', 's14'), layout(), 'title-menu-wide')}<button class="ib ${rightOpen ? 'on' : ''}" data-action="right-panel" aria-label="右侧面板" aria-expanded="${rightOpen}" title="右侧面板">${ic('panelR', 's14')}</button>${anchor('notice', ic('bell', 's14'), notice(params.get('notice')), 'title-menu-wide')}<span class="win-caption" aria-hidden="true"><button tabindex="-1">${ic('minus', 's12')}</button><button tabindex="-1">${ic('max', 's12')}</button><button tabindex="-1">${ic('x', 's12')}</button></span></div>${body}
       </div></div></div><p class="t3">窗口内菜单与布局 / 通知面板跟随主题；系统菜单仍保留系统外观。用鼠标或方向键打开子菜单，按 Esc 返回。</p></section>`;
   }
 

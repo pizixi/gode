@@ -30,7 +30,7 @@ func (a *App) termPointerInput(tp *termPanel, ev ui.InputEvent) bool {
 			return true
 		}
 		if ev.Button == 1 && tp.t != nil && a.termRightClickPastes() {
-			a.termPasteReq = true
+			a.termPasteReq = tp
 			tp.focusIt = true
 			return true
 		}

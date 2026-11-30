@@ -493,10 +493,10 @@ func (a *App) findStep(tp *termPanel, dir int) {
 }
 
 func (a *App) openTermFind() {
-	tp := a.ide.tpc()
-	if tp == nil {
-		return
-	}
+	a.openTerminalFind(a.ide.tpc())
+}
+
+func (a *App) openTerminalFind(tp *termPanel) {
 	tp.find.open, tp.find.focus, tp.find.openedAt = true, true, a.now()
 	tp.find.closingAt = time.Time{}
 	if tp.sel.on { // 选中了文字:作为初始查询(同 VS Code)
@@ -507,8 +507,7 @@ func (a *App) openTermFind() {
 	tp.find.key = ""
 }
 
-func (a *App) closeTermFind() {
-	tp := a.ide.tpc()
+func (a *App) closeTermFind(tp *termPanel) {
 	if tp.find.open && tp.find.closingAt.IsZero() {
 		tp.find.closingAt = a.now()
 		a.frameSoon()
@@ -539,6 +538,14 @@ func (a *App) termFindBar(c *ui.Context, tp *termPanel) {
 	}
 	bar := ui.Row(c).Key("tfind").Absolute().Top(6).Right(16).Height(theme.Px(30)).Padding(0, 4, 0, 8).Gap(4).AlignItems(ui.Center).
 		Background(t.Raised).Radius(t.RMd()).Border(1, t.Bd2)
+	right := tp == a.ide.rightTerm
+	compact := right && tp.bodyR.W < 328
+	if right {
+		bar.Left(8).Right(8)
+	}
+	if compact {
+		bar.Wrap().Height(theme.Px(56)).Padding(3, 4, 3, 8)
+	}
 	if !f.closingAt.IsZero() {
 		bar = kit.PopOut(bar, f.closingAt)
 		a.frameSoon()
@@ -546,8 +553,13 @@ func (a *App) termFindBar(c *ui.Context, tp *termPanel) {
 		bar = kit.PopIn(bar, f.openedAt)
 	}
 	defer func() { tp.addOverlay(bar.Bounds()) }()
-	bar.Children(func() {
-		in := ui.TextInputBase(c.Key("tfind-in"), &f.query).Width(150).FontSize(theme.FsBody).Placeholder("在终端中查找").PlaceholderColor(t.Tx4)
+	query := func() {
+		in := ui.TextInputBase(c.Key("tfind-in"), &f.query).FontSize(theme.FsBody).Placeholder("在终端中查找").PlaceholderColor(t.Tx4)
+		if right {
+			in.Grow(1).MinWidth(0)
+		} else {
+			in.Width(150)
+		}
 		if f.focus {
 			in.Focus()
 			f.focus = false
@@ -561,6 +573,8 @@ func (a *App) termFindBar(c *ui.Context, tp *termPanel) {
 			cnt = itoa(f.cur+1) + "/" + itoa(len(f.hits))
 		}
 		ui.Text(c, cnt).FontSize(theme.FsCap).TextColor(map[bool]ui.Color{true: t.Err, false: t.Tx3}[cnt == "无结果"]).FontFeatures("tnum").MinWidth(40)
+	}
+	tools := func() {
 		a.toggleBtn(c, "Aa", &f.cs, "区分大小写")
 		a.toggleBtn(c, "ab", &f.word, "全词")
 		a.toggleBtn(c, ".*", &f.re, "正则")
@@ -571,8 +585,23 @@ func (a *App) termFindBar(c *ui.Context, tp *termPanel) {
 			a.findStep(tp, -1)
 		}
 		if kit.Ib(c, "x", kit.IbOpt{Small: true, Tip: "关闭 Esc"}).Clicked() {
-			a.closeTermFind()
+			a.closeTermFind(tp)
 		}
+	}
+	bar.Children(func() {
+		if !right {
+			query()
+			tools()
+			return
+		}
+		search := ui.Row(c.Key("right-find-query")).Grow(1).MinWidth(0).Gap(4).AlignItems(ui.Center)
+		actions := ui.Row(c.Key("right-find-tools")).Shrink(0).Gap(4).AlignItems(ui.Center)
+		if compact {
+			search.WidthPercent(100).Shrink(0)
+			actions.WidthPercent(100).Justify(ui.End)
+		}
+		search.Children(query)
+		actions.Children(tools)
 	})
 }
 
@@ -665,7 +694,7 @@ func (a *App) termMenu(c *ui.Context, body ui.Element, tp *termPanel) {
 			a.redraw()
 		}
 		if menuItem(m, "粘贴").Trailing(pasteKey).Disabled(!live).Tooltip(map[bool]string{true: "终端还没启动"}[!live]).Chosen() && live {
-			a.termPasteReq = true
+			a.termPasteReq = tp
 			a.redraw()
 		}
 		if menuItem(m, "全选").Trailing(selectKey).Chosen() {
@@ -673,18 +702,20 @@ func (a *App) termMenu(c *ui.Context, body ui.Element, tp *termPanel) {
 		}
 		m.Separator()
 		if menuItem(m, "查找…").Trailing(findKey).Chosen() {
-			a.openTermFind()
+			a.openTerminalFind(tp)
 		}
 		if menuItem(m, "清屏").Trailing(clearKey).Disabled(!live).Tooltip(map[bool]string{true: "终端还没启动"}[!live]).Chosen() && live {
 			tp.t.ClearCmdBlocks()
 			tp.t.SendText("\x0c") // Ctrl-L
 		}
-		m.Separator()
-		if menuItem(m, "新建终端").Disabled(a.proj == "").Tooltip(map[bool]string{true: "演示模式没有真实终端"}[a.proj == ""]).Chosen() {
-			a.newTerm()
-		}
-		if menuItem(m, "关闭终端").Disabled(len(a.ide.tps) < 2).Tooltip(map[bool]string{true: "至少保留一个终端"}[len(a.ide.tps) < 2]).Chosen() {
-			a.askCloseTermTab(a.ide.tpSel)
+		if tp != a.ide.rightTerm {
+			m.Separator()
+			if menuItem(m, "新建终端").Disabled(a.proj == "").Tooltip(map[bool]string{true: "演示模式没有真实终端"}[a.proj == ""]).Chosen() {
+				a.newTerm()
+			}
+			if menuItem(m, "关闭终端").Disabled(len(a.ide.tps) < 2).Tooltip(map[bool]string{true: "至少保留一个终端"}[len(a.ide.tps) < 2]).Chosen() {
+				a.askCloseTermTab(a.ide.tpSel)
+			}
 		}
 		m.Separator()
 		dir := tp.cwd
@@ -706,25 +737,26 @@ func (a *App) termMenu(c *ui.Context, body ui.Element, tp *termPanel) {
 
 // termShortcuts 终端相关的快捷键:⌘F 查找、Esc 关查找、⇧Enter 上一个、⌘+ / ⌘- / ⌘0 缩放字号。
 func (a *App) termShortcuts(c *ui.Context) bool {
-	if !a.ide.bottomOpen || a.screen != ScreenWork || len(a.ide.tps) == 0 && a.proj == "" {
-		return false
-	}
-	tp := a.ide.tpc()
+	tp := a.termFocusWithin
 	if tp == nil {
+		tp = a.termFocus
+	}
+	if !a.visibleTerminal(tp) {
 		return false
 	}
+	bodyFocused := a.termFocus == tp
 	switch {
 	case tp.find.open && c.Shortcut(0, ui.KeyEscape):
-		a.closeTermFind()
+		a.closeTermFind(tp)
 	case tp.find.open && c.Shortcut(ui.Shift, ui.KeyEnter):
 		a.findStep(tp, -1)
-	case (a.termHasFocus || tp.find.open) && a.shortcutHit(c, "termFind", ui.Cmd, ui.KeyF):
-		a.openTermFind()
-	case a.termHasFocus && c.Shortcut(ui.Cmd, ui.KeyEqual), a.termHasFocus && c.Shortcut(ui.Cmd|ui.Shift, ui.KeyEqual):
+	case (bodyFocused || tp.find.open) && a.shortcutHit(c, "termFind", ui.Cmd, ui.KeyF):
+		a.openTerminalFind(tp)
+	case bodyFocused && c.Shortcut(ui.Cmd, ui.KeyEqual), bodyFocused && c.Shortcut(ui.Cmd|ui.Shift, ui.KeyEqual):
 		a.setTermFont(a.prefs.Int(pTermFont, termFontDefault) + 1)
-	case a.termHasFocus && c.Shortcut(ui.Cmd, ui.KeyMinus):
+	case bodyFocused && c.Shortcut(ui.Cmd, ui.KeyMinus):
 		a.setTermFont(a.prefs.Int(pTermFont, termFontDefault) - 1)
-	case a.termHasFocus && c.Shortcut(ui.Cmd, ui.Key0):
+	case bodyFocused && c.Shortcut(ui.Cmd, ui.Key0):
 		a.setTermFont(termFontDefault)
 	default:
 		return false

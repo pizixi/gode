@@ -59,6 +59,7 @@ func (a *App) root(c *ui.Context) {
 				Absolute().Top(0).Right(0).Bottom(0).Left(0).Opacity(.34).PassThrough()
 		}
 		a.guard(c, "标题栏", "titlebar", guardChip, func() { a.titlebar(c) })
+		a.termFocus, a.termFocusWithin = nil, nil
 		if a.screen == ScreenSettings {
 			a.guard(c, "设置", "settings", guardCard, func() { a.settingsPage(c) }) // 设置是整窗页面:没有导航栏与舞台
 		} else {
@@ -99,10 +100,12 @@ func (a *App) body(c *ui.Context) {
 }
 
 // pane 是舞台里的一块面板:底色 BG;方案 A / C 左侧一条细线,方案 B 是带阴影的圆角岛。
-func (a *App) pane(c *ui.Context) ui.Element {
+func (a *App) pane(c *ui.Context, opaque bool) ui.Element {
 	t := a.tk
 	p := ui.Column(c).MinWidth(0).Clip()
-	if a.customWindowBackground() {
+	if opaque {
+		p.Background(t.BG)
+	} else if a.customWindowBackground() {
 		p.Background(t.BG.Alpha(.28))
 	} else if t.Glass() {
 		p.Material(kit.GlassPane(kit.ClarityContent, t.Tone().ChatTint)) // 流光:玻璃面板,取 macOS 的标准材质(对话 / 整页)+ 一点暖色,不是纯白;导航与工作区另用 ClaritySidebar

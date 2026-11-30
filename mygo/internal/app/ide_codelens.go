@@ -39,8 +39,8 @@ func (a *App) codeLens(c *ui.Context, tb *ideTab) {
 		}
 		// 声明行太长会和胶囊相撞:按字符数估算,放不下就不画(宁缺勿叠)。
 		avail := float32(420)
-		if a.wsW > 0 {
-			avail = a.wsW - edGutter*edScale - a.codeLensRight() - 150
+		if width := a.editorWidth(); width > 0 {
+			avail = width - edGutter*edScale - a.codeLensRight() - 150
 		}
 		if float32(len([]rune(tb.buf.Line(s.Line))))*edChar*edScale > avail {
 			continue

@@ -9,6 +9,7 @@ import (
 // 「关闭」(⌘W / 文件 → 关闭)看你在哪:
 //   - 在编辑器标签组里 → 只关当前标签;
 //   - 在底部面板的终端里 → 关当前终端标签(只剩一个时收起面板,shell 继续跑);
+//   - 在右侧面板里 → 隐藏右侧面板,shell 继续跑;
 //   - 拆分后空着的那一组 → 关掉这一组;
 //   - 其它地方(导航栏、设置),或者所在的标签组已经空了 → 关闭窗口。
 // 关闭主窗口默认隐藏，保留编辑器和终端；从属窗口真正关闭。
@@ -20,6 +21,7 @@ const (
 	zoneOther  closeZone = iota // 导航栏 / 设置没有多标签
 	zoneEditor                  // 工作区的编辑器标签组
 	zonePanel                   // 底部面板(终端标签)
+	zoneRightPanel
 )
 
 // zoneTrack 记录「你在哪」。三个来源,后发生的覆盖先发生的:
@@ -30,9 +32,9 @@ type zoneTrack struct {
 	zone    closeZone
 	inputAt time.Time // 最近一次用户输入
 
-	edFocus, panelFocus bool      // 本帧:键盘焦点在工作区 / 底部面板里(构建时量,见 zoneMark*)
-	focus               closeZone // 上一帧键盘焦点所在区域
-	focusKnown          bool      // 上一帧窗口里有键盘焦点
+	edFocus, panelFocus, rightFocus bool
+	focus                           closeZone // 上一帧键盘焦点所在区域
+	focusKnown                      bool      // 上一帧窗口里有键盘焦点
 
 	seen bool   // 已经看过一帧(第一帧只记录,不算「刚点开」)
 	tab  string // 上一帧焦点组的当前标签
@@ -72,9 +74,16 @@ func (a *App) zoneMarkPanel(el ui.Element) {
 	}
 }
 
+func (a *App) zoneMarkRightPanel(el ui.Element) {
+	el.ObserveInput(a.zoneObserve(zoneRightPanel))
+	if el.FocusWithin() {
+		a.ide.cz.rightFocus = true
+	}
+}
+
 // zoneBegin 每帧构建前清掉本帧的焦点标记。
 func (a *App) zoneBegin() {
-	a.ide.cz.edFocus, a.ide.cz.panelFocus = false, false
+	a.ide.cz.edFocus, a.ide.cz.panelFocus, a.ide.cz.rightFocus = false, false, false
 }
 
 // zoneSync 每帧构建完调用:焦点换了区域、或者刚点开一个标签时,让位置跟过去。
@@ -85,6 +94,8 @@ func (a *App) zoneSync(rootFocus bool) {
 	switch {
 	case z.panelFocus: // 底部面板在工作区里面,先判它
 		fz, known = zonePanel, true
+	case z.rightFocus:
+		fz, known = zoneRightPanel, true
 	case z.edFocus:
 		fz, known = zoneEditor, true
 	}
@@ -112,11 +123,12 @@ func (a *App) wsShown() bool {
 type closeKind string
 
 const (
-	closeTab    closeKind = "标签"
-	closeGroup  closeKind = "编辑器组"
-	closeTermT  closeKind = "终端标签"
-	closePanel  closeKind = "收起底部面板"
-	closeWindow closeKind = "窗口"
+	closeTab        closeKind = "标签"
+	closeGroup      closeKind = "编辑器组"
+	closeTermT      closeKind = "终端标签"
+	closePanel      closeKind = "收起底部面板"
+	closeRightPanel closeKind = "隐藏右侧面板"
+	closeWindow     closeKind = "窗口"
 )
 
 // closeTarget 按「你在哪」决定这次关闭关什么(纯判断,不改状态)。
@@ -124,6 +136,9 @@ func (a *App) closeTarget() closeKind {
 	d := a.ide
 	if !a.wsShown() || d.cz.zone == zoneOther {
 		return closeWindow
+	}
+	if d.cz.zone == zoneRightPanel && a.rightPanelShown() {
+		return closeRightPanel
 	}
 	if d.cz.zone == zonePanel && d.bottomOpen && d.bottomTab == "term" {
 		if len(d.tps) >= 2 {
@@ -174,6 +189,8 @@ func (a *App) closeHere() closeKind {
 		log.Info("关闭", "对象", k)
 		d.bottomOpen = false
 		d.cz.zone = zoneEditor // 面板没了,人回到编辑器标签组
+	case closeRightPanel:
+		a.hideRightPanel()
 	case closeWindow:
 		a.closeWindowOnly("⌘W")
 	}

@@ -16,6 +16,7 @@ import (
 const (
 	lySide         = "side"
 	lyPanel        = "panel"
+	lyRightPanel   = "rightPanel"
 	lyTermList     = "termList"
 	lySideOutline  = "sideOutline"
 	lySideTimeline = "sideTimeline"
@@ -31,22 +32,22 @@ const (
 
 // layoutSizes 是用户拖出来的尺寸(0 = 用默认值)。
 type layoutSizes struct {
-	side, panel           float32
-	termList              float32   // 竖向终端列表宽(term.listWidth)
-	sideOutline           float32   // 左栏「大纲」展开高度
-	sideTimeline          float32   // 左栏「时间线」展开高度
-	scmGraph              float32   // 源代码管理「图形」分区高度(0 = 默认)
-	resizing              string    // 正在拖的把手(拖动期间面板的宽度过渡关闭,否则会跟不上鼠标)
-	lastDrag              time.Time // 最近一次拖动(松手后几帧内仍不开过渡)
-	panelMax              bool      // 底部面板最大化(占满工作区)
-	lastW                 float32   // 上一帧窗口宽度
-	winResizeAt, structAt time.Time // 窗口宽度最近一次变化 / 栏开合结构最近一次变化
-	sig                   layoutSig
+	side, panel, rightPanel float32
+	termList                float32   // 竖向终端列表宽(term.listWidth)
+	sideOutline             float32   // 左栏「大纲」展开高度
+	sideTimeline            float32   // 左栏「时间线」展开高度
+	scmGraph                float32   // 源代码管理「图形」分区高度(0 = 默认)
+	resizing                string    // 正在拖的把手(拖动期间面板的宽度过渡关闭,否则会跟不上鼠标)
+	lastDrag                time.Time // 最近一次拖动(松手后几帧内仍不开过渡)
+	panelMax                bool      // 底部面板最大化(占满工作区)
+	lastW                   float32   // 上一帧窗口宽度
+	winResizeAt, structAt   time.Time // 窗口宽度最近一次变化 / 栏开合结构最近一次变化
+	sig                     layoutSig
 }
 
 func (a *App) loadLayout() {
 	get := func(k string) float32 { return float32(a.prefs.Int("layout."+k, 0)) }
-	a.ly.side, a.ly.panel = get(lySide), get(lyPanel)
+	a.ly.side, a.ly.panel, a.ly.rightPanel = get(lySide), get(lyPanel), get(lyRightPanel)
 	w := float32(a.prefs.Int(pTermListW, int(termListDefW)))
 	a.ly.termList = clampF(w, termListMinW, termListMaxW)
 	a.ly.sideOutline = clampF(get(lySideOutline), sideSecMin, sideSecMax)
@@ -95,6 +96,10 @@ func (a *App) instantLayout() bool {
 
 // trackLayout 每帧调用:记录窗口宽度是否在变,以及栏的开合结构是否变了(变了才值得做收起 / 展开动画)。
 func (a *App) trackLayout() {
+	if a.ly.resizing == lyRightPanel && !a.rightPanelShown() {
+		a.ly.resizing = ""
+		a.saveLayout(lyRightPanel)
+	}
 	if a.winW != a.ly.lastW {
 		if a.ly.lastW != 0 {
 			a.ly.winResizeAt = kit.Now()
@@ -177,7 +182,7 @@ func (a *App) handleCornerInset(key string) float32 {
 		return 0
 	}
 	switch key {
-	case lySide:
+	case lySide, lyRightPanel:
 		return a.tk.RLg()
 	}
 	return 0
@@ -195,6 +200,8 @@ func (a *App) saveLayout(key string) {
 		v = a.ly.side
 	case lyPanel:
 		v = a.ly.panel
+	case lyRightPanel:
+		v = a.ly.rightPanel
 	case lyTermList:
 		v = a.ly.termList
 		a.prefs.Set(pTermListW, int(v))

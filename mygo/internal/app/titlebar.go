@@ -77,6 +77,12 @@ func (a *App) titleTools(c *ui.Context, small bool) {
 		}
 		a.ide.bottomOpen = !a.ide.bottomOpen
 	})
+	rightTip := "右侧面板"
+	blocked := a.bottomPanelMaximized()
+	if blocked {
+		rightTip = rightPanelBlocked
+	}
+	kit.Ib(c.Key("title-right-pane"), "panelR", kit.IbOpt{Tip: rightTip, On: a.rightPanelShown(), Toggle: true, Small: small, Disabled: blocked}).OnClick(a.toggleRightPanel)
 	bell := a.noticeBell(c, small)
 	a.noticePanel(c, bell)
 	kit.Ib(c, "gear", kit.IbOpt{Tip: "设置", Small: small, On: a.screen == ScreenSettings}).OnClick(func() {

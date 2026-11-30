@@ -1,7 +1,7 @@
 (() => {
   const { ic, ib, esc, THEMES, SCHEMES } = U;
   const PAGES = [
-    ['工作台', [['work', 'code', '编辑器'], ['empty', 'folder', '编辑器空态'], ['search', 'search', '搜索与替换'], ['scm', 'branch', '源代码管理'], ['diff', 'diff', '差异'], ['merge', 'swap', '合并冲突'], ['terminal', 'terminal', '终端'], ['problems', 'alert', '问题面板']]],
+    ['工作台', [['work', 'code', '编辑器'], ['empty', 'folder', '编辑器空态'], ['search', 'search', '搜索与替换'], ['scm', 'branch', '源代码管理'], ['diff', 'diff', '差异'], ['merge', 'swap', '合并冲突'], ['terminal', 'terminal', '终端'], ['right-panel', 'panelR', '右侧面板'], ['problems', 'alert', '问题面板']]],
     ['设置', [['appearance', 'palette', '外观 · 壁纸与窗口']]],
     ['规范', [['title-menus', 'layout', '顶栏菜单与弹层'], ['brand', 'palette', '应用图标']]],
   ];
@@ -9,16 +9,18 @@
   const params = new URLSearchParams(location.hash.slice(1));
   const previewPlatforms = [['mac', 'macOS'], ['win', 'Windows 11 22H2+'], ['legacy', '旧版 Windows'], ['linux', 'Linux · GTK 3'], ['opaque', '系统降低透明度']];
   const state = { page: params.get('page') || 'work', nav: 'files', panel: true, side: true, theme: params.get('theme') || 'paper', scheme: params.get('scheme') || 'a', wallpaper: '', path: '', blur: 0, opacity: 100, frost: false, platform: params.get('platform') || 'mac', frostAtLaunch: false };
+  const rightPreview = params.get('right');
+  Object.assign(state, { rightOpen: false, rightMode: ['empty', 'no-project', 'loading', 'error', 'find'].includes(rightPreview) ? rightPreview : 'grid', rightWidth: 360, rightConfirm: rightPreview === 'confirm' });
   document.body.classList.toggle('bare', params.get('bare') === '1');
   const navs = [['files', 'folder', '文件'], ['search', 'search', '搜索'], ['scm', 'branch', '源代码管理']];
   const $ = (selector) => document.querySelector(selector);
   const action = (id) => `data-action="${id}"`;
   const buttons = () => navs.map(([id, icon, title]) => ib(icon, state.nav === id ? 'on' : '', title, action(id))).join('');
-  const toolbar = () => `<div class="ide-proto-toolbar">${ib('panelL', '', '切换侧栏', action('side'))}<strong>gode</strong><span class="t3 ell">router-demo</span><span class="grow"></span>${ib('search', '', '搜索', action('search'))}${ib('terminal', '', '切换底部面板', action('panel'))}${ib('gear', '', '设置', action('appearance'))}</div>`;
+  const toolbar = () => `<div class="ide-proto-toolbar">${ib('panelL', '', '切换侧栏', action('side'))}<strong>gode</strong><span class="t3 ell">router-demo</span><span class="grow"></span>${ib('search', '', '搜索', action('search'))}${ib('terminal', '', '切换底部面板', action('panel'))}${ib('panelR', state.rightOpen && state.page !== 'appearance' ? 'on' : '', '右侧面板', `${action('right-panel')} aria-label="右侧面板" aria-expanded="${state.rightOpen && state.page !== 'appearance'}"`)}${ib('gear', '', '设置', action('appearance'))}</div>`;
   const empty = () => `<div class="ide-proto-empty"><strong>开始编辑</strong><p class="t3">打开文件或文件夹,开始在工作区中编辑。</p><button class="btn pri" ${action('work')}>打开文件夹…</button><button class="btn" ${action('work')}>打开文件…</button></div>`;
   const sidebar = () => `<aside class="ide-proto-side${params.get('side-scroll') === '1' ? ' side-scroll-preview' : ''}">${state.scheme !== 'c' ? `<div class="ide-proto-tools">${buttons()}</div>` : ''}<div class="side-title">${navs.find(([id]) => id === state.nav)[2]}</div><div class="side-body">${state.nav === 'scm' ? IDE.scm({ graph: true }) : state.nav === 'search' ? IDE.search({ rep: true }) : IDE.tree()}</div></aside>`;
   const editorPreview = params.get('find-sticky') === '1' ? { ov: 'find', sticky: true, scroll: 17 } : {};
-  const work = (page) => `<div class="ide-proto-body">${state.scheme === 'c' ? `<aside class="ide-proto-rail">${buttons()}</aside>` : ''}${state.side ? sidebar() : ''}<section class="ide-proto-main">${page === 'empty' ? empty() : page === 'merge' ? WS.conflict() : page === 'diff' ? IDE.diffView() : IDE.editor(page === 'work' ? editorPreview : {})}${state.panel || page === 'problems' ? IDE.bpanel(page === 'problems' ? 'problems' : 'term', { history: page === 'terminal' }) : ''}</section></div>`;
+  const work = (page) => `<div class="ide-proto-body">${state.scheme === 'c' ? `<aside class="ide-proto-rail">${buttons()}</aside>` : ''}${state.side ? sidebar() : ''}<section class="ide-proto-main"><div class="ide-proto-editor-row" style="--right-width:${state.rightWidth}px"><div class="ide-proto-editor">${page === 'empty' ? empty() : page === 'merge' ? WS.conflict() : page === 'diff' ? IDE.diffView() : IDE.editor(page === 'work' ? editorPreview : {})}</div>${state.rightOpen ? IDE.rightPanel(state.rightMode) : ''}</div>${state.panel || page === 'problems' ? IDE.bpanel(page === 'problems' ? 'problems' : 'term', { history: page === 'terminal' }) : ''}</section></div>`;
   const desc = (title, detail, control) => `<div class="set-row"><div class="grow"><div class="m">${title}</div><div class="d">${detail}</div></div>${control}</div>`;
   const changed = () => state.path || state.blur || state.opacity !== 100 || state.frost;
   const sample = '示例壁纸';
@@ -77,7 +79,7 @@
     $('#vbar').innerHTML = `<strong class="ttl">gode · 编辑器设计稿</strong><span class="grow"></span>${state.page === 'appearance' ? `<label>窗口预览 <select data-pick="platform">${previewPlatforms.map(([id, label]) => `<option value="${id}" ${id === state.platform ? 'selected' : ''}>${label}</option>`).join('')}</select></label>` : ''}<label>布局 <select data-pick="scheme">${SCHEMES.map(s => `<option value="${s.id}" ${s.id === state.scheme ? 'selected' : ''}>${s.name}</option>`).join('')}</select></label><label>主题 <select data-pick="theme">${THEMES.map(t => `<option value="${t.id}" ${t.id === state.theme ? 'selected' : ''}>${t.name}</option>`).join('')}</select></label>`;
     $('#vlist').innerHTML = PAGES.map(([group, items]) => `<div class="grp-h">${group}</div>${items.map(([id, icon, title]) => `<button class="row ${id === state.page ? 'on' : ''}" data-page="${id}">${ic(icon, 's12')}<span>${title}</span></button>`).join('')}`).join('');
     if (state.page === 'title-menus') {
-      $('#vmain').innerHTML = TITLE_MENUS.render(params, work('work')) + STATUS_BLOCK(state.page);
+      $('#vmain').innerHTML = TITLE_MENUS.render(params, work('work'), state.rightOpen) + STATUS_BLOCK(state.page);
       TITLE_MENUS.bind($('#vmain'));
     } else if (state.page === 'brand') {
       $('#vmain').innerHTML = brandSpec() + STATUS_BLOCK(state.page);
@@ -85,11 +87,18 @@
       $('#vmain').innerHTML = `<div class="ide-proto-stage"><div class="ide-proto-window"><div class="ide-proto-wallpaper"></div><div class="ide-proto-content">${toolbar()}${state.page === 'appearance' ? appearance() : work(state.page)}<div class="ide-proto-status">${ic('branch', 's12')} main <span class="grow"></span>UTF-8 · LF</div></div></div></div>${STATUS_BLOCK(state.page)}`;
       paint();
     }
+    if (state.rightOpen && state.rightConfirm && state.page !== 'appearance' && state.page !== 'brand') {
+      $('#vmain').insertAdjacentHTML('beforeend', IDE.rightTermConfirm());
+      const dialog = $('#right-term-confirm');
+      dialog.addEventListener('cancel', () => { state.rightConfirm = false; render(); });
+      dialog.showModal();
+    }
     filterPages();
   }
   function show(page) {
     state.page = pages.some(([id]) => id === page) ? page : 'work';
     if (navs.some(([id]) => id === page)) state.nav = page;
+    if (state.page === 'right-panel') state.rightOpen = true;
     render();
   }
   function clearWallpaper() {
@@ -110,12 +119,46 @@
       case 'retry-save': state.saveError = false; break;
       case 'side': state.side = !state.side; break;
       case 'panel': state.panel = !state.panel; break;
+      case 'right-panel':
+        if (state.page === 'appearance') {
+          state.rightOpen = true;
+          return show('work');
+        }
+        state.rightOpen = !state.rightOpen;
+        if (state.rightOpen && state.rightMode === 'empty') state.rightMode = 'grid';
+        break;
+      case 'right-hide': state.rightOpen = false; break;
+      case 'right-start': case 'right-retry': case 'right-folder': case 'right-find-close': state.rightMode = 'grid'; break;
+      case 'right-cancel': case 'right-preview-exit': state.rightMode = 'empty'; break;
+      case 'right-end': state.rightConfirm = true; break;
+      case 'right-end-cancel': state.rightConfirm = false; break;
+      case 'right-end-confirm': state.rightConfirm = false; state.rightMode = 'empty'; break;
       case 'files': state.nav = id; return show('work');
       case 'search': case 'scm': state.side = true; return show(id);
       case 'appearance': case 'work': return show(id);
       default: return;
     }
     render();
+  });
+  document.addEventListener('dblclick', event => {
+    const handle = event.target.closest('.right-sash');
+    if (handle) handle.closest('.ide-proto-editor-row').style.setProperty('--right-width', `${state.rightWidth = 360}px`);
+  });
+  document.addEventListener('pointerdown', event => {
+    const handle = event.target.closest('.right-sash');
+    if (!handle || event.button !== 0) return;
+    const layout = handle.closest('.ide-proto-editor-row');
+    const available = layout.clientWidth;
+    const limit = available < 540 ? available : Math.min(600, available - 300);
+    const startWidth = handle.parentElement.getBoundingClientRect().width;
+    const startX = event.clientX;
+    handle.setPointerCapture(event.pointerId);
+    handle.classList.add('dragging');
+    handle.onpointermove = move => {
+      state.rightWidth = Math.max(Math.min(240, limit), Math.min(limit, startWidth + startX - move.clientX));
+      layout.style.setProperty('--right-width', `${state.rightWidth}px`);
+    };
+    handle.onlostpointercapture = () => { handle.onpointermove = null; handle.classList.remove('dragging'); };
   });
   document.addEventListener('input', event => {
     const key = event.target.dataset.pref;

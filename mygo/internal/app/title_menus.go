@@ -65,8 +65,8 @@ func (a *App) windowsTitleMenus(c *ui.Context, compact, small bool) {
 		menus.editable = c.FocusTakesText()
 		menus.text = menus.editable || a.ide.cz.focusKnown && a.ide.cz.focus == zoneEditor
 		menus.terminal = nil
-		if a.wsShown() && a.ide.bottomOpen && a.ide.bottomTab == "term" && a.termHasFocus {
-			menus.terminal = a.ide.tpc()
+		if a.visibleTerminal(a.termFocus) {
+			menus.terminal = a.termFocus
 		}
 	}
 	if menus.open != "" && (menus.open == titleOverflow) != compact {
@@ -245,7 +245,7 @@ func (a *App) titleEditDisabled(role mygo.MenuRole) bool {
 }
 
 func (a *App) runTitleTerminalEdit(terminal *termPanel, role mygo.MenuRole) {
-	if !a.wsShown() || !a.ide.bottomOpen || a.ide.bottomTab != "term" || a.ide.tpc() != terminal {
+	if !a.visibleTerminal(terminal) {
 		return
 	}
 	switch role {
@@ -329,6 +329,7 @@ var titleMenuIcons = map[string]string{
 	"关于 " + product.Name: "info", "设置…": "gear", "打开文件…": "file", "打开文件夹…": "folderOpen", "新建窗口": "plus",
 	"打开最近的项目": "history", "尚无最近项目": "history", "关闭": "x", "关闭窗口": "x", "命令面板…": "cmd",
 	"搜索": "search", "源代码管理": "branch", "快捷键": "kbd", "检查更新": "refresh", "隐私与诊断": "shield",
+	"切换右侧面板": "panelR",
 }
 
 func (a *App) demoWindowTitleMenu(label string) {

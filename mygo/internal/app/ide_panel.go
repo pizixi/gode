@@ -107,7 +107,7 @@ func (a *App) bottomPanelBody(c *ui.Context, h float32) {
 		if r := a.ide.refs; r != nil {
 			items = append(items, kit.TabItem{ID: "refs", Text: "引用", Count: len(r.items)})
 		}
-		if a.wsNarrow() { // 窄档:底部面板只留终端 / 问题(当前所在的分段仍保留,免得看不到自己在哪)
+		if a.wsW > 0 && a.wsW < 520 { // 窄档:底部面板只留终端 / 问题(当前所在的分段仍保留,免得看不到自己在哪)
 			keep := items[:0:0]
 			for _, it := range items {
 				if it.ID == "term" || it.ID == "problems" || it.ID == a.ide.bottomTab {
@@ -172,33 +172,22 @@ func (a *App) bottomPanelBody(c *ui.Context, h float32) {
 }
 
 func (a *App) terminal(c *ui.Context) {
-	a.termHasFocus = false
-	if len(a.ide.tps) > 0 {
-		tp := a.ide.tpc()
-		reset := func() { tp.preview = ""; a.redraw() }
-		switch tp.preview {
-		case "error":
-			a.termLaunchState(c, demo.TermPreviewError, "重试", func() { tp.preview = "grid"; a.redraw() })
-			return
-		case "loading":
-			a.termLaunchState(c, "正在启动终端…", "取消", reset)
-			return
-		case "grid", "highlights":
-			a.termPreviewGrid(c, tp)
-			return
-		}
+	if len(a.ide.tps) > 0 && a.termPreview(c, a.ide.tpc()) {
+		return
 	}
 	if a.proj != "" {
+		tp := a.ide.tpc()
+		key := "termbody-" + itoa(a.ide.tpSel)
 		if a.termTabsVertical(a.ide.panelW) {
 			// Stretch:竖向列表要贴着面板顶部撑满高度(默认的居中对齐会让它漂在中间)
 			ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
 				ui.Column(c).Grow(1).MinWidth(0).MinHeight(0).Children(func() {
-					a.realTerminal(c)
+					a.realTerminal(c, tp, key)
 				})
 				a.termVerticalList(c)
 			})
 		} else {
-			a.realTerminal(c)
+			a.realTerminal(c, tp, key)
 		}
 		return
 	}

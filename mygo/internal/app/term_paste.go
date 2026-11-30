@@ -10,6 +10,9 @@ func (a *App) termPaste(tp *termPanel, s string) {
 	s = strings.TrimSuffix(s, "\n")
 	if a.termPasteNeedsConfirm(s) {
 		a.confirmDlg("粘贴多行文字?", "剪贴板里有多行内容,将一次性送入 shell。", "粘贴", false, func() {
+			if !a.visibleTerminal(tp) {
+				return
+			}
 			tp.t.Paste(s)
 			tp.focusIt = true
 		})

@@ -123,7 +123,8 @@ type App struct {
 	out                        outState
 	termRen                    termRen
 	termGlyphs                 termGridCache
-	termHasFocus, termPasteReq bool
+	termFocus, termFocusWithin *termPanel
+	termPasteReq               *termPanel
 	blinkPending               bool
 	diffPref                   int
 	pq                         palState
@@ -309,9 +310,9 @@ func (a *App) shortcuts(c *ui.Context) {
 		c.WriteClipboard(a.copyText)
 		a.copyText = ""
 	}
-	if a.termPasteReq {
-		a.termPasteReq = false
-		if panel := a.ide.tpc(); panel != nil && panel.t != nil {
+	if panel := a.termPasteReq; panel != nil {
+		a.termPasteReq = nil
+		if a.visibleTerminal(panel) && panel.t != nil {
 			if text := c.ReadClipboard(); text != "" {
 				a.termPaste(panel, text)
 			}

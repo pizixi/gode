@@ -121,7 +121,10 @@ func (a *App) codeView(c *ui.Context, tb *ideTab) {
 }
 
 // wsNarrowMM 工作区中档(520–599)起隐藏迷你地图。
-func (a *App) wsNarrowMM() bool { return a.wsW > 0 && a.wsW < 600 }
+func (a *App) wsNarrowMM() bool {
+	width := a.editorWidth()
+	return width > 0 && width < 600
+}
 
 // decorate 应用同词高亮、范围背景和演示诊断。
 func (a *App) decorate(tb *ideTab) {

@@ -50,6 +50,9 @@ func (a *App) EditorDemo(spec string) {
 		case "panelmax":
 			a.togglePanelMax()
 			continue
+		case "rightpanel":
+			a.demoRightPanel(arg)
+			continue
 		}
 		if name == "graph" {
 			a.openGraph()

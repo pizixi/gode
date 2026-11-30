@@ -14,6 +14,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/egoist/mygo/ui"
 
+	"gode/internal/demo"
 	"gode/internal/kit"
 	"gode/internal/term"
 	"gode/internal/theme"
@@ -32,7 +33,7 @@ var (
 	termFamily         = "monospace" // 终端字体(设置 → 终端 → 字体;空 = 系统等宽)
 )
 
-// termPanel 是 IDE 底部终端的状态。
+// termPanel 是一个终端会话的状态。
 type termPanel struct {
 	t         *term.Term
 	label     string // 用户重命名的标签名(空 = 走标题优先级)
@@ -84,12 +85,13 @@ func (a *App) redraw() {
 	}
 }
 
-// closeTerm 结束当前终端进程(切项目、重启、退出时)。
+// closeTerm 结束当前工作区的终端进程(切项目、重启、退出时)。
 func (a *App) closeTerm() {
-	for _, tp := range a.ide.tps {
+	for tp := range a.ide.terminals {
 		a.detachTerm(tp)
 	}
-	a.ide.tps, a.ide.tpSel = nil, 0
+	a.ide.tps, a.ide.tpSel, a.ide.rightTerm = nil, 0, nil
+	a.termFocus, a.termFocusWithin, a.termPasteReq = nil, nil, nil
 }
 
 // newTerm 新建一个终端标签并切过去(新 shell 在面板下一次渲染量出大小后启动)。
@@ -200,7 +202,10 @@ func (a *App) startTerminal(tp *termPanel, cols, rows int) {
 				log.Warn("启动终端失败", "err", err)
 				return
 			}
-			tp.t, tp.focusIt, tp.initCmd = tm, true, ""
+			tp.t, tp.initCmd = tm, ""
+			if tp != a.ide.rightTerm && !a.rightPanelShown() {
+				tp.focusIt = true
+			}
 		}
 	})
 }
@@ -217,9 +222,62 @@ func (a *App) resizeTerminal(tp *termPanel, cols, rows int) {
 	})
 }
 
+func (a *App) termPreview(c *ui.Context, tp *termPanel) bool {
+	switch tp.preview {
+	case "no-project":
+		a.termLaunchState(c, "打开项目文件夹后可启动终端", "打开文件夹…", a.openAddProject)
+	case "error":
+		a.termLaunchState(c, demo.TermPreviewError, "重试", func() {
+			tp.preview, tp.focusIt = "grid", true
+			a.redraw()
+		})
+	case "loading":
+		a.termLaunchState(c, "正在启动终端…", "取消", func() {
+			if tp == a.ide.rightTerm {
+				a.endRightTerminal(tp)
+				return
+			}
+			tp.preview = ""
+			a.redraw()
+		})
+	case "grid", "highlights":
+		a.termPreviewGrid(c, tp)
+	default:
+		return false
+	}
+	return true
+}
+
+func (a *App) visibleTerminal(tp *termPanel) bool {
+	if tp == nil || tp.detached.Load() || !a.wsShown() {
+		return false
+	}
+	if tp == a.ide.rightTerm {
+		return a.rightPanelShown()
+	}
+	return a.ide.bottomOpen && a.ide.bottomTab == "term" && len(a.ide.tps) > 0 && a.ide.tpc() == tp
+}
+
+func (a *App) trackTerminalFocus(tp *termPanel, body ui.Element) bool {
+	if !a.visibleTerminal(tp) {
+		return false
+	}
+	if tp.focusIt {
+		body.Focus()
+		tp.focusIt = false
+	}
+	if body.FocusWithin() {
+		a.termFocusWithin = tp
+	}
+	focused := body.Focused()
+	if focused {
+		a.termFocus = tp
+	}
+	return focused
+}
+
 // realTerminal 画真实终端(项目目录下的登录 shell)。
-func (a *App) realTerminal(c *ui.Context) {
-	tp := a.ide.tpc()
+func (a *App) realTerminal(c *ui.Context, tp *termPanel, key string) {
 	t := a.tk
 	if runtime.GOOS == "windows" {
 		a.measureTermGrid(tp)
@@ -231,7 +289,7 @@ func (a *App) realTerminal(c *ui.Context) {
 		}
 	}
 	const padX, padY = padXTerm, padYTerm
-	body := ui.Column(c).Key("termbody-" + itoa(a.ide.tpSel)).Grow(1).MinHeight(0).Focusable()
+	body := ui.Column(c).Key(key).Grow(1).MinHeight(0).Focusable()
 	b := body.Bounds()
 	cols := int((b.W - 2*padX) / tp.cellW)
 	rows := int((b.H - 2*padY) / termLineH)
@@ -259,11 +317,7 @@ func (a *App) realTerminal(c *ui.Context) {
 			}
 		}
 	}
-	if tp.focusIt {
-		body.Focus()
-		tp.focusIt = false
-	}
-	focused := body.Focused()
+	focused := a.trackTerminalFocus(tp, body)
 
 	var scr *term.Screen
 	if tp.t != nil {
@@ -280,7 +334,6 @@ func (a *App) realTerminal(c *ui.Context) {
 		})
 	}
 	body.HandleInput(func(ev ui.InputEvent) bool { return a.termInput(c, tp, ev) })
-	a.termHasFocus = focused
 	if tp.link != nil && a.termLinkModHeld(tp.hoverMods) {
 		body.Cursor(ui.CursorPointer)
 	} else {
@@ -298,10 +351,14 @@ func (a *App) realTerminal(c *ui.Context) {
 		}
 		switch {
 		case tp.err != "":
-			a.termLaunchState(c, tp.err, "重试", a.restartTerm)
+			a.termLaunchState(c, tp.err, "重试", func() { a.replaceTerminal(tp, "") })
 			return
 		case tp.starting:
 			a.termLaunchState(c, "正在启动终端…", "取消", func() {
+				if tp == a.ide.rightTerm {
+					a.endRightTerminal(tp)
+					return
+				}
 				a.replaceTerminal(tp, "启动已取消")
 			})
 			return
@@ -345,14 +402,18 @@ func (a *App) realTerminal(c *ui.Context) {
 }
 
 func (a *App) termViewport(c *ui.Context, tp *termPanel, draw func()) {
-	view := ui.Scroll(c).Key("term").Grow(1).MinHeight(0)
+	key := "term"
+	if tp == a.ide.rightTerm {
+		key = "right-term"
+	}
+	view := ui.Scroll(c).Key(key).Grow(1).MinHeight(0)
 	bounds := view.Bounds()
 	tp.viewH, tp.viewTop = bounds.H, bounds.Y-tp.bodyR.Y
 	a.scrollTermSelection(c, tp)
 	if tp.st.Y >= tp.st.MaxY {
 		tp.st.Y = math.MaxFloat32
 	}
-	kit.ApplyNativeScroll(view.TrackScroll(&tp.st), "term", &tp.st, false, true).Children(func() {
+	kit.ApplyNativeScroll(view.TrackScroll(&tp.st), key, &tp.st, false, true).Children(func() {
 		ui.Column(c).Padding(padYTerm, padXTerm).Children(draw)
 	})
 }
@@ -372,23 +433,23 @@ func (a *App) termLaunchState(c *ui.Context, message, action string, onClick fun
 	})
 }
 
-// restartTerm 在同一目录重开一个 shell。
-func (a *App) restartTerm() {
-	a.replaceTerminal(a.ide.tpc(), "")
-}
-
 func (a *App) replaceTerminal(tp *termPanel, message string) {
-	if tp != a.ide.tpc() {
+	if !a.visibleTerminal(tp) {
 		return
 	}
 	a.detachTerm(tp)
-	a.ide.tps[a.ide.tpSel] = &termPanel{cwd: tp.cwd, cellW: tp.cellW, label: tp.label, err: message}
+	next := &termPanel{cwd: tp.cwd, cellW: tp.cellW, label: tp.label, err: message, focusIt: message == ""}
+	if tp == a.ide.rightTerm {
+		a.ide.rightTerm = next
+	} else {
+		a.ide.tps[a.ide.tpSel] = next
+	}
 	a.redraw()
 }
 
 // termInput 把窗口输入交给终端:按键走仿真器编码(应用光标键、修饰键),文字与粘贴直接送入。
 func (a *App) termInput(c *ui.Context, tp *termPanel, ev ui.InputEvent) bool {
-	if tp.detached.Load() || len(a.ide.tps) == 0 || a.ide.tpc() != tp {
+	if !a.visibleTerminal(tp) {
 		tp.cancelSelection()
 		return false
 	}
@@ -419,7 +480,7 @@ func (a *App) termInput(c *ui.Context, tp *termPanel, ev ui.InputEvent) bool {
 		}
 	} else if exited, _ := tp.t.Exited(); exited {
 		if ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyEnter {
-			a.restartTerm()
+			a.replaceTerminal(tp, "")
 			return true
 		}
 		return false
@@ -500,7 +561,7 @@ func (a *App) termInput(c *ui.Context, tp *termPanel, ev ui.InputEvent) bool {
 		if runtime.GOOS != "windows" && ev.Mods&(ui.Ctrl|ui.Alt) == 0 {
 			if _, ok := typedChar(ev.Key, false); ok {
 				tp.pend, tp.pendSh = ev.Key, ev.Mods&ui.Shift != 0
-				a.flushPendLater()
+				a.flushPendLater(tp)
 			}
 		}
 	case ui.InputKeyUp:
@@ -529,8 +590,7 @@ func (a *App) termClip(c *ui.Context, s string) {
 
 // flushPendLater 安排一次超时补发:系统正常会在按键之后立刻给文字事件(清掉 pend);
 // 40 ms 后还没来(合成按键、没有文字事件的输入源),就按美式键盘补发这个字符。
-func (a *App) flushPendLater() {
-	tp := a.ide.tpc()
+func (a *App) flushPendLater(tp *termPanel) {
 	tp.pendSeq++
 	if a.win == nil {
 		return // 测试里没有窗口:靠 KeyUp 补发
@@ -538,8 +598,7 @@ func (a *App) flushPendLater() {
 	seq := tp.pendSeq
 	time.AfterFunc(40*time.Millisecond, func() {
 		a.win.Update(func() {
-			tp := a.ide.tpc()
-			if tp.t == nil || tp.pend == ui.KeyUnknown || tp.pendSeq != seq || tp.compose {
+			if !a.visibleTerminal(tp) || tp.t == nil || tp.pend == ui.KeyUnknown || tp.pendSeq != seq || tp.compose {
 				return
 			}
 			k := tp.pend

@@ -237,6 +237,7 @@ func (a *App) appMenuItems(projects []string) []*mygo.MenuItem {
 			{Label: "文件", Click: func(*mygo.MenuItem, *mygo.Window) { a.switchNav("files") }},
 			{Label: "搜索", Click: func(*mygo.MenuItem, *mygo.Window) { a.OpenSearch() }},
 			{Label: "源代码管理", Click: func(*mygo.MenuItem, *mygo.Window) { a.OpenSCM() }},
+			{Label: "切换右侧面板", Click: func(*mygo.MenuItem, *mygo.Window) { a.toggleRightPanel() }},
 			{Type: mygo.MenuItemSeparator},
 			{Role: mygo.RoleToggleFullScreen},
 		}},

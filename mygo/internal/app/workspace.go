@@ -10,7 +10,7 @@ import (
 )
 
 func (a *App) editorPane(c *ui.Context) {
-	pane := a.pane(c).Key("ws").Grow(1).Basis(0).MinHeight(0)
+	pane := a.pane(c, false).Key("ws").Grow(1).Basis(0).MinHeight(0)
 	if a.tk.Glass() && !a.customWindowBackground() {
 		pane.Material(kit.GlassPane(kit.ClaritySidebar, a.tk.Tone().WsTint))
 	}
@@ -24,7 +24,19 @@ func (a *App) editorPane(c *ui.Context) {
 	})
 }
 
-func (a *App) wsNarrow() bool { return a.wsW > 0 && a.wsW < 520 }
+func (a *App) editorWidth() float32 {
+	if a.rightPanelShown() && a.wsW > 0 {
+		if width, _, overlay := a.rightPanelSize(a.wsW); !overlay {
+			return a.wsW - width
+		}
+	}
+	return a.wsW
+}
+
+func (a *App) wsNarrow() bool {
+	width := a.editorWidth()
+	return width > 0 && width < 520
+}
 
 // flashOverlay 是「开标签唤起工作区」时边框闪一下的描边层(约 0.9 秒:快速亮起、缓慢淡出)。
 func (a *App) flashOverlay(c *ui.Context) {
@@ -49,10 +61,23 @@ func (a *App) flashOverlay(c *ui.Context) {
 
 // workspace 是工作区内容:标签条 + 当前标签的内容 + 底部面板。
 func (a *App) workspace(c *ui.Context) {
-	if a.ly.panelMax && a.ide.bottomOpen { // 底部面板最大化:标签条与编辑器让位
+	if a.bottomPanelMaximized() { // 底部面板最大化:标签条与编辑器让位
 		a.bottomPanel(c)
 		return
 	}
+	ui.Row(c.Key("workspace-upper")).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
+		ui.Column(c.Key("workspace-editor")).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Clip().Children(func() {
+			a.workspaceEditor(c)
+		})
+		if a.rightPanelShown() {
+			a.rightPanel(c)
+		}
+	})
+	// 底部面板始终在树里:收起时高度 260ms ease-io 归零(内容保留到动画结束),展开时从 0 长出来
+	a.guard(c, "底部面板", "bottom", guardCard, func() { a.bottomPanel(c) })
+}
+
+func (a *App) workspaceEditor(c *ui.Context) {
 	if a.ide.splitDir == 0 {
 		a.etabs(c)
 	} else {
@@ -64,8 +89,6 @@ func (a *App) workspace(c *ui.Context) {
 		key = "tab:" + cur.id
 	}
 	a.guard(c, "编辑区", key, guardCard, func() { a.workspaceBody(c, cur) })
-	// 底部面板始终在树里:收起时高度 260ms ease-io 归零(内容保留到动画结束),展开时从 0 长出来
-	a.guard(c, "底部面板", "bottom", guardCard, func() { a.bottomPanel(c) })
 }
 
 // workspaceBody 是工作区里标签条以下、底部面板以上的内容。

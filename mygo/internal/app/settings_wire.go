@@ -98,7 +98,7 @@ func (a *App) syncTermColors() {
 		return
 	}
 	fg, bg, _ := a.termThemeColors()
-	for _, panel := range a.ide.tps {
+	for panel := range a.ide.terminals {
 		if panel != nil && panel.t != nil {
 			panel.t.SetColors(fg, bg)
 		}

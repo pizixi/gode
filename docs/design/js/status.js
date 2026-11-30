@@ -28,6 +28,11 @@
     ['Windows 应用图标', '固定深色棋盘放大到约 87% 底板宽度。安装包、任务栏、托盘、设置及关于共用素材。', '已实现 · 未实机测试'],
     ['macOS 棋盘样式', '应用图标的四种外观与各主题配色同步放大；其它样式与单色菜单栏模板不变。', '已实现 · 未实机测试'],
   ];
+  const rightPanel = [
+    ['右侧面板', '默认隐藏，可从标题栏右侧图标、视图菜单或命令面板切换。与编辑区并排，拖左边缘改宽度，双击恢复 360 px；窄窗改为只覆盖编辑区的贴右浮层。底部面板的宽度、位置、样式和标签不变；底部最大化时右侧暂不显示。', '已实现 · 未实机测试'],
+    ['独立终端', '首次打开时从当前项目启动独立 Shell。右侧共用底部终端的字体、配色、输入、查找与滚动；隐藏保留会话，结束按钮按终端设置确认，切换项目或退出时清理。开发版：真实模式 GODE_ED=rightpanel:live，演示模式 GODE_ED=rightpanel:grid；查找：rightpanel:find。', '已实现 · 未实机测试'],
+    ['空态、启动和错误', '无项目时可打开文件夹；结束会话后可重新启动。启动中可取消，失败可重试。预览：#page=right-panel&amp;right=no-project、empty、loading、error 或 confirm；开发版：GODE_ED=rightpanel:no-project、empty、loading、error 或 confirm。', '已实现 · 未实机测试'],
+  ];
   const terminal = [
     ['滚轮回看', '向上滚动查看较早的输出，向下回到最新输出。滚轮一次只移动设定的行数，触控板按实际位移滚动。终端程序的鼠标上报不变。', 'Windows x64 滚轮实测；触控板仅自动测试；macOS / Linux 仅编译'],
     ['跨页拖选', '按住左键拖到正文上下缘，视口继续滚动，选区从原起点延伸；拖选中也可用滚轮。松手立即停止，失去捕获则取消本次选择且不写剪贴板。预览：终端页的多屏输出；开发版：GODE_ED=termstate:grid。', 'Windows x64 双向拖选与复制实测；滚轮拖选、取消有自动测试；macOS / Linux 仅编译'],
@@ -44,7 +49,7 @@
     ['Windows 状态栏图标', '表盘、时钟等 Nerd Font 图标按实际可见轮廓优先平移，放不下时保持长宽比等比缩小，不切掉边缘，也不改变状态栏底色或下一格的位置。没有覆盖的字形仍沿用字体回退。开发版：GODE_ED=termstate:grid。', '已实现 · 未实机测试'],
   ];
   window.STATUS_BLOCK = (page) => {
-    const rows = page === 'appearance' ? appearance : page === 'title-menus' ? titleMenus : page === 'brand' ? brand : page === 'terminal' ? terminal : ['work', 'empty'].includes(page) ? work : [['编辑器能力', '沿用原有编辑器实现；此页只展示界面参考。', '未实机测试'], ...(['search', 'scm'].includes(page) ? [sideScroll] : [])];
+    const rows = page === 'appearance' ? appearance : page === 'title-menus' ? titleMenus : page === 'brand' ? brand : page === 'terminal' ? terminal : page === 'right-panel' ? rightPanel : ['work', 'empty'].includes(page) ? work : [['编辑器能力', '沿用原有编辑器实现；此页只展示界面参考。', '未实机测试'], ...(['search', 'scm'].includes(page) ? [sideScroll] : [])];
     return `<section class="ds"><h2>实现状态</h2><table><thead><tr><th>功能</th><th>行为</th><th>状态</th></tr></thead><tbody>${rows.map(row => `<tr>${row.map(text => `<td>${text}</td>`).join('')}</tr>`).join('')}</tbody></table></section>`;
   };
 })();

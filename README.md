@@ -38,7 +38,7 @@
 | **工作区** | 直接打开文件或目录，或将多个根目录保存为 `.mcworkspace` 工作区。 |
 | **代码编辑** | 支持语法高亮、折叠、分栏、项目搜索替换和 Markdown 预览；连接语言服务器后可使用补全、跳转定义和诊断。 |
 | **Git** | 在工作台查看提交图谱与差异，暂存、提交和处理合并冲突。 |
-| **集成终端** | 多标签终端支持跨页拖选与右键复制。TUI 开启鼠标上报时，按住 `Shift` 或 `Alt` 仍可选中文本。 |
+| **集成终端** | 底部支持多标签，右侧可独立打开一个终端。两处支持跨页拖选与右键复制；TUI 开启鼠标上报时，按住 `Shift` 或 `Alt` 仍可选中文本。 |
 | **外观与布局** | 调整主题、布局、壁纸与磨砂效果，也可自定义字号、快捷键和应用图标。 |
 
 ## 下载与安装
@@ -59,6 +59,8 @@ macOS 支持应用内检查更新；Windows 和 Linux 请从发布页手动下�
 在「设置 → 外观 → 壁纸与窗口」选择图片或试用示例，调整壁纸模糊（0–24 px）和窗口不透明度（60–100%）。只调整壁纸模糊不会模糊代码文字；整窗半透明会影响整个窗口。支持 PNG、JPEG、WebP、GIF（首帧）、BMP、TIFF；包括常见 8K 壁纸，应用不会改写原图。
 
 macOS 的原生磨砂即时切换；Windows 11 22H2 或更新版本支持原生磨砂，但不能与整窗半透明同时使用，切换后须退出并重新打开。Linux 支持壁纸模糊，整窗半透明取决于桌面合成器，不提供原生磨砂。已设置壁纸时壁纸优先；系统要求降低透明度时会暂停整窗半透明和磨砂，高对比度模式下壁纸也会隐藏。
+
+用标题栏的右侧面板图标或「视图 → 切换右侧面板」打开独立终端。拖动面板左缘可调整宽度，双击恢复默认；窄窗口下只覆盖编辑区，不挤占底部面板。右侧的 `×` 只隐藏面板，Shell 继续运行；垃圾桶按钮才会结束会话。
 
 ## 从源码构建
 
@@ -97,6 +99,7 @@ Windows 开发和打包脚本从 NuGet 自动获取已上架的最新[微软 Con
 
 - `GODE_PROJECT` 选择工作区，`GODE_HOME` 隔离数据目录，`GODE_THEME` / `GODE_SCHEME` 选择外观，`GODE_WIN_W` / `GODE_WIN_H` 设置窗口尺寸。
 - `GODE_SCREEN=settings` 配合 `GODE_TAB=appearance` 直达外观设置。`GODE_ED` 或 `cmd/shot -ed` 可定位到编辑器状态，例如 `closeall`、`refs:demo`、`scope:hover`、`lightbox`。
+- `rightpanel:live` 打开真实项目的右侧终端；演示模式可用 `rightpanel:grid`、`rightpanel:find`、`rightpanel:empty`、`rightpanel:no-project`、`rightpanel:loading`、`rightpanel:error` 或 `rightpanel:confirm`。
 - `winmenu:文件` 预览 Windows 顶栏菜单；`pop:layout`、`pop:notice`、`pop:notice-empty` 预览布局和通知浮层。
 - `wallpaper:sample`、`wallpaper:work`、`wallpaper:empty`、`wallpaper:loading`、`wallpaper:error`、`wallpaper:file-limit`、`wallpaper:pixel-limit`、`wallpaper:reduced`、`wallpaper:save-loading`、`wallpaper:save-error` 直达外观状态。`cmd/shot` 是无窗口截图工具，不能验证系统级窗口合成效果。
 

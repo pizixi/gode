@@ -73,7 +73,7 @@ func (a *App) applyBehavior() {
 	f := float32(a.prefs.Int(pTermFont, termFontDefault)) // 设置里的字号就是实际字号(与编辑器一致,默认 13)
 	if f != termFont || fam != termFamily || f*lh != termLineH {
 		termFont, termLineH, termFamily = f, f*lh, fam
-		for _, tp := range a.ide.tps {
+		for tp := range a.ide.terminals {
 			tp.cellW = 0
 		}
 	}

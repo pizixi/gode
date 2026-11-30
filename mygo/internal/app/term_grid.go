@@ -124,11 +124,7 @@ func (a *App) termPreviewGrid(c *ui.Context, tp *termPanel) {
 	ui.Column(c).Grow(1).MinHeight(0).Clip().Children(func() {
 		body := ui.Column(c).Key("termgrid-preview").Grow(1).MinHeight(0).Focusable().Cursor(ui.CursorText)
 		tp.bodyR = body.Bounds()
-		if tp.focusIt {
-			body.Focus()
-			tp.focusIt = false
-		}
-		a.termHasFocus = body.Focused()
+		a.trackTerminalFocus(tp, body)
 		body.HandleInput(func(ev ui.InputEvent) bool { return a.termInput(c, tp, ev) })
 		body.Children(func() {
 			tp.over = tp.over[:0]
@@ -138,6 +134,10 @@ func (a *App) termPreviewGrid(c *ui.Context, tp *termPanel) {
 			}
 		})
 		kit.Btn(c, "退出预览", kit.BtnOpt{Small: true, Variant: kit.BtnGhost}).OnClick(func() {
+			if tp == a.ide.rightTerm {
+				a.endRightTerminal(tp)
+				return
+			}
 			tp.cancelSelection()
 			tp.preview, tp.scr, tp.sel = "", nil, termSel{}
 			tp.find = termFind{}

@@ -172,6 +172,8 @@ type ide struct {
 	sel  string          // 文件树里选中的路径
 
 	bottomOpen bool
+	rightOpen  bool
+	rightTerm  *termPanel
 	onSaved    func(path string) // 保存成功后(语言服务 didSave)
 	beforeSave func(*ideTab)     // 保存前(设置:保存时格式化 / 去行尾空白)
 	onDiskSnap func(*ideTab)     // 打开 / 保存后记录磁盘快照(外部修改检测)
@@ -659,6 +661,17 @@ func (d *ide) tpc() *termPanel {
 		d.tpSel = len(d.tps) - 1
 	}
 	return d.tps[d.tpSel]
+}
+
+func (d *ide) terminals(yield func(*termPanel) bool) {
+	for _, tp := range d.tps {
+		if !yield(tp) {
+			return
+		}
+	}
+	if d.rightTerm != nil {
+		yield(d.rightTerm)
+	}
 }
 
 // fileTextBG 供后台线程读文件内容(只读磁盘,不碰缓存与缓冲区)。

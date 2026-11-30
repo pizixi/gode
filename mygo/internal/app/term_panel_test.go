@@ -133,7 +133,7 @@ func TestRealTerminalSelectFind(t *testing.T) {
 	}
 
 	// ⌘F:焦点在终端时打开查找,输入后命中 ≥1
-	a.termHasFocus = true
+	a.termFocus = tp
 	tt.Key(ui.Cmd, ui.KeyF)
 	tt.Frame()
 	if !a.ide.tpc().find.open {
@@ -153,7 +153,7 @@ func TestRealTerminalSelectFind(t *testing.T) {
 	}
 
 	before := a.prefs.Int(pTermFont, 12)
-	a.termHasFocus = true
+	a.termFocus = tp
 	tt.Key(ui.Cmd, ui.KeyEqual)
 	tt.Frame()
 	if a.prefs.Int(pTermFont, 12) != before+1 {
@@ -407,7 +407,7 @@ func TestTermRightClickCopiesSelection(t *testing.T) {
 		y := tp.bodyR.Y + tp.viewTop + tp.viewH/2
 		tester.PressButton(1, x, y)
 		tester.ReleaseButton(1, x, y)
-		if tester.Clipboard() != want || tp.sel.on || a.termPasteReq {
+		if tester.Clipboard() != want || tp.sel.on || a.termPasteReq != nil {
 			t.Fatalf("右键设置 %d：应复制完整选区、取消高亮而不粘贴，得到 %q", setting, tester.Clipboard())
 		}
 	}
