@@ -1,6 +1,10 @@
 package app
 
-import "github.com/egoist/mygo/ui/editor"
+import (
+	"strings"
+
+	"github.com/egoist/mygo/ui/editor"
+)
 
 type searchJump struct {
 	id, version uint64
@@ -32,7 +36,12 @@ func (a *App) openSearchMatch(m searchMatch, side bool) {
 	if isMarkdownFile(m.Path) {
 		tb.mdMode = mdSource
 	}
-	a.sr.selMatch = mkey(m)
+	key := mkey(m)
+	if m.Line == 0 && strings.HasPrefix(m.Text, "\ufeff") {
+		m.Text = strings.TrimPrefix(m.Text, "\ufeff")
+		m.Col, m.End = max(0, m.Col-1), max(0, m.End-1)
+	}
+	a.sr.selMatch = key
 	a.sr.markSeq++
 	tb.searchMark = a.sr.markSeq
 	a.sr.mark = searchJump{id: tb.searchMark, match: m}

@@ -415,6 +415,7 @@ func (a *App) shortcuts(c *ui.Context) {
 	case a.shortcutHit(c, "save", ui.Cmd, ui.KeyS):
 		if !a.extmodSaveIntercept() {
 			if err := a.ide.save(); err != nil {
+				a.toast = "保存失败：" + err.Error()
 				log.Warn("保存失败", "err", err)
 			}
 		}

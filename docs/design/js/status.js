@@ -2,6 +2,7 @@
   const sideScroll = ['左侧栏滚动条', '文件、搜索与源代码管理的滚动轨道贴侧栏右缘；行高亮和按钮不伸入轨道，标题与拖拽行为不变。预览：#page=work&amp;side-scroll=1。', '已实现 · 未实机测试'];
   const saveBefore = ['保存后关闭或切换', '关闭标签、编辑器组、窗口或切换项目时，列出即将关闭的未保存文件，可取消、丢弃或保存后继续。后台逐个保存，保存失败停在原处，显示路径和原因。预览：#page=work&amp;project-session=confirm、confirm-tab、confirm-group、confirm-saving 或 confirm-error。演示版：GODE_ED=projectsession:对应状态。', '已实现 · 未实机测试'];
   const work = [
+    ['按编码重新打开', '识别 UTF-8 和 UTF-16 的字节顺序标记。编码无效时提供重开菜单，支持 UTF-8、UTF-16 LE/BE 和 GB18030。切换前确认未保存的修改，正常保存保留所选文件编码。预览：#page=work&amp;encoding=invalid 或 loading；演示版：GODE_ED=file-encoding:invalid、loading 或 gb18030。', '已实现 · 未实机测试'],
     ['大文本只读查看', '普通编辑上限 8 MiB。可后台分页读 UTF-8 日志和文本，每页最多 256 KiB 或 512 行。支持复制、按行跳转和跨页查找。预览：#page=work&amp;large-text=entry、loading、ready 或 error；演示版：GODE_ED=large-text:对应状态。', '已实现 · 未实机测试'],
     ['快速打开和执行命令', '复用命令面板，Ctrl/⌘+P 只找文件，Ctrl/⌘+Shift+P 只列命令。同名文件显示根目录与相对路径；可在本次文件查找中包含忽略文件。预览：#page=work&amp;palette=files 或 commands；演示版：GODE_ED=palette-mode:对应状态。', '已实现 · 未实机测试'],
     ['命令面板后台查找', '命令立即可用。最多缓存 5,000 个文件路径，预览只读取开头 32 KiB，结果更新时保留选中项。预览：#page=work&amp;palette=loading；演示版：GODE_ED=palette-loading。', '已实现 · 未实机测试'],

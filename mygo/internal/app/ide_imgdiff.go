@@ -5,6 +5,7 @@ import (
 	"path"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 	"gode/internal/diag"
@@ -47,7 +48,7 @@ func diffMediaState(p, oldSrc, newSrc string) *imgDiffState {
 	switch {
 	case isImageExt(ext):
 		return &imgDiffState{kind: "image", rawOld: oldSrc, rawNew: newSrc, textOK: strings.EqualFold(ext, ".svg")}
-	case looksBinary(oldSrc) || looksBinary(newSrc):
+	case looksBinary(oldSrc) || looksBinary(newSrc) || !utf8.ValidString(oldSrc) || !utf8.ValidString(newSrc):
 		return &imgDiffState{kind: "binary", rawOld: oldSrc, rawNew: newSrc}
 	}
 	return nil

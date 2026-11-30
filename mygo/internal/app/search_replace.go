@@ -88,12 +88,14 @@ func (a *App) prepareSearchReplace(picks []search.Match, preview bool) {
 func (a *App) writeSearchReplacement(r search.Replacer, files []search.FileResult) {
 	s, d := &a.sr, a.ide
 	fs := d.fs
-	dirty, opened := make(map[string]bool), make(map[string]bool)
+	blocked, opened := make(map[string]string), make(map[string]bool)
 	for _, tab := range a.allFileTabs() {
 		if isFileTab(tab) {
 			opened[tab.path] = true
 			if tab.hasEdits() {
-				dirty[tab.path] = true
+				blocked[tab.path] = "有未保存的修改"
+			} else if tab.encoding.legacy() {
+				blocked[tab.path] = "文件使用其他编码，请在编辑器中修改"
 			}
 		}
 	}
@@ -117,8 +119,8 @@ func (a *App) writeSearchReplacement(r search.Replacer, files []search.FileResul
 				remaining = len(files) - i
 				break
 			}
-			if dirty[f.Path] {
-				skip(f.Path, "有未保存的修改")
+			if why := blocked[f.Path]; why != "" {
+				skip(f.Path, why)
 				continue
 			}
 			out, n, err := r.WriteFile(fs, f)

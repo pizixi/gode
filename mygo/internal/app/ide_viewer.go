@@ -240,6 +240,9 @@ func (a *App) errView(c *ui.Context, tb *ideTab) { a.viewerFail(c, tb, tb.err) }
 
 func (a *App) viewerFail(c *ui.Context, tb *ideTab, msg string) {
 	t := a.tk
+	if tb.encodingBusy {
+		msg = "正在按所选编码读取…"
+	}
 	demo := a.runDemo
 	tip := ""
 	if demo {
@@ -251,6 +254,11 @@ func (a *App) viewerFail(c *ui.Context, tb *ideTab, msg string) {
 		ui.Row(c).Gap(8).Children(func() {
 			if tb.tooLarge {
 				kit.Btn(c, "只读查看", kit.BtnOpt{Small: true, Variant: kit.BtnPri}).OnClick(func() { a.openLargeText(tb, 1) })
+			}
+			if tb.encodingIssue {
+				kit.MenuBtn(kit.Btn(c, "以其他编码重新打开", kit.BtnOpt{Small: true, Variant: kit.BtnPri, Disabled: tb.encodingBusy}), func(m *ui.Menu) {
+					a.encodingMenuFor(m, tb)
+				})
 			}
 			kit.Btn(c, desktopLabel("在访达中显示"), kit.BtnOpt{Small: true, Icon: "folder", Disabled: demo, Tip: tip}).OnClick(func() { a.revealInFinder(a.absPath(tb.path)) })
 			kit.Btn(c, "用默认应用打开", kit.BtnOpt{Small: true, Icon: "ext", Disabled: demo, Tip: tip}).OnClick(func() { a.openDefault(tb.path) })

@@ -76,10 +76,12 @@ type ideTab struct {
 	blameShown bool
 	inlayVer   uint64 // 内联提示已应用到哪一版缓冲区
 
-	viewer   string       // 非文本查看器的种类:image / table(空 = 文本标签),见 ide_viewer.go
-	vw       *viewerState // 查看器状态(载入结果、缩放、当前工作表)
-	large    *largeText
-	tooLarge bool
+	viewer                      string       // 非文本查看器的种类:image / table(空 = 文本标签),见 ide_viewer.go
+	vw                          *viewerState // 查看器状态(载入结果、缩放、当前工作表)
+	large                       *largeText
+	tooLarge                    bool
+	encoding                    fileEncoding
+	encodingIssue, encodingBusy bool
 
 	md     *mdState // Markdown 所见即所得的状态(edit_md.go)
 	mdMode int8     // Markdown 视图:0 跟随偏好,mdWysiwyg / mdSource = 在标签上手动选的
@@ -465,46 +467,41 @@ func (d *ide) loadText(t *ideTab) {
 	p := t.path
 	src, err := d.fs.Read(p)
 	t.tooLarge = errors.Is(err, workspace.ErrTooLarge)
-	switch {
-	case err != nil:
+	if err != nil {
 		t.err = "无法打开:" + friendlyReadErr(err)
 		ideLog.Warn("读取文件失败", "path", p, "err", err)
-	case strings.IndexByte(src, 0) >= 0:
-		t.err = binaryHint(p)
-	default:
-		t.err = ""
-		t.buf = editor.NewBuffer(src)
-		if t.langPick != "" {
-			t.buf.SetLanguage(editor.LanguageFor(t.langPick))
-		} else {
-			t.buf.SetLanguage(langForFile(p, src))
-		}
-		t.saved = t.buf.String() // 缓冲区已把 \r\n 归一;用原文比较会让 CRLF 文件一打开就显示未保存
-		t.eol = detectEOL(src)
-		t.eolDisk = t.eol
-		ro := workspace.IsExternalPath(p) && t.diskRO
-		t.st = &editor.State{Buffer: t.buf, ReadOnly: ro, WrapGuides: nil}
-		if d.headOf != nil && !ro {
-			if head, ok := d.headOf(p); ok {
-				t.st.DiffBase = editor.NewBuffer(head) // 行号栏的改动色条
-			}
-		}
-		d.restoreFolds(t)
+		return
 	}
+	text, format, err := decodeFileText(src, t.encoding.name)
+	if err != nil {
+		t.encodingIssue = true
+		t.err = "文件不是有效的 UTF-8 文本，请选择编码重新打开。"
+		if strings.IndexByte(src, 0) >= 0 {
+			t.err = binaryHint(p)
+		}
+		return
+	}
+	d.initFileText(t, text, format)
+	if d.headOf != nil && !t.st.ReadOnly && !format.legacy() {
+		if head, ok := d.headOf(p); ok {
+			t.st.DiffBase = editor.NewBuffer(head)
+		}
+	}
+	d.restoreFolds(t)
 }
 
-// reloadOpen 把已打开且没有未保存修改的文件标签读回磁盘内容(批量替换之后用)。
-func (d *ide) reloadOpen() {
-	for _, t := range d.tabs {
-		if t.diff || t.buf == nil || t.dirty() {
-			continue
-		}
-		if src, err := d.fs.Read(t.path); err == nil && normEOL(src) != t.saved {
-			t.buf.Reset(src)
-			t.saved = t.buf.String()
-			t.eol, t.eolDisk = detectEOL(src), detectEOL(src)
-		}
+func (d *ide) initFileText(t *ideTab, text string, format fileEncoding) {
+	t.err, t.encodingIssue, t.encoding = "", false, format
+	t.buf = editor.NewBuffer(text)
+	if t.langPick != "" {
+		t.buf.SetLanguage(editor.LanguageFor(t.langPick))
+	} else {
+		t.buf.SetLanguage(langForFile(t.path, text))
 	}
+	t.saved = normEOL(text)
+	t.eol = detectEOL(text)
+	t.eolDisk = t.eol
+	t.st = &editor.State{Buffer: t.buf, ReadOnly: workspace.IsExternalPath(t.path) && t.diskRO}
 }
 
 // syncSavedFile 复用刚写入的内容更新同一文件中干净的标签，不重复读盘。
@@ -518,13 +515,19 @@ func (d *ide) syncSavedFile(p, src string) {
 	if len(clean) == 0 {
 		return
 	}
-	text, eol := normEOL(src), detectEOL(src)
+	text, format, err := decodeFileText(src, clean[0].encoding.name)
+	if err != nil {
+		return
+	}
+	eol := detectEOL(text)
+	text = normEOL(text)
 	for i, t := range clean {
-		if i == 0 || t.buf != clean[0].buf {
+		if (i == 0 || t.buf != clean[0].buf) && t.saved != text {
 			setKeepCursor(t, text)
 			t.buf.MarkSaved()
 		}
 		t.saved, t.eol, t.eolDisk = text, eol, eol
+		t.encoding = format
 	}
 }
 
@@ -704,6 +707,9 @@ func (d *ide) save() error {
 	if t == nil || t.diff || t.buf == nil {
 		return nil
 	}
+	if t.encodingBusy {
+		return errors.New("正在按编码打开，请稍后保存")
+	}
 	if workspace.IsExternalPath(t.path) && t.diskRO {
 		return errors.New("只读文件不能保存")
 	}
@@ -714,7 +720,11 @@ func (d *ide) save() error {
 	}
 	t.keepEditedPreview()
 	s := t.buf.String()
-	if err := d.fs.Write(t.path, withEOL(s, t.eolNow())); err != nil {
+	written, err := t.encoding.encode(withEOL(s, t.eolNow()))
+	if err != nil {
+		return err
+	}
+	if err := d.fs.Write(t.path, written); err != nil {
 		ideLog.Error("保存失败", "path", t.path, "err", err)
 		return err
 	}

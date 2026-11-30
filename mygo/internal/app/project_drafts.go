@@ -29,6 +29,7 @@ type draftText struct {
 	Base     [sha256.Size]byte `json:"base"`
 	EOL      string            `json:"eol"`
 	DiskEOL  string            `json:"diskEol"`
+	Encoding string            `json:"encoding,omitempty"`
 	baseText string
 }
 
@@ -116,7 +117,7 @@ func (a *App) captureDrafts() draftDisk {
 			size += tab.buf.Len()
 			st.Files = append(st.Files, draftText{
 				Path: tab.path, Text: tab.buf.String(), baseText: tab.saved,
-				EOL: tab.eolNow(), DiskEOL: tab.eolSaved(),
+				EOL: tab.eolNow(), DiskEOL: tab.eolSaved(), Encoding: tab.encoding.name,
 			})
 		}
 	}
@@ -167,7 +168,7 @@ func (a *App) loadDrafts() {
 			budget := int64(draftMaxBytes)
 			for _, file := range st.Files {
 				if !opened[file.Path] {
-					tab := &ideTab{id: file.Path, path: file.Path}
+					tab := &ideTab{id: file.Path, path: file.Path, encoding: fileEncoding{name: file.Encoding}}
 					if info, statErr := os.Stat(fs.Abs(file.Path)); statErr == nil && info.Size() <= budget {
 						loader.loadText(tab)
 						budget -= info.Size()

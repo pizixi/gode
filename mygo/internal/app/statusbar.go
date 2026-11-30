@@ -118,7 +118,7 @@ func (a *App) statusbar(c *ui.Context) {
 					a.sbItem(c, "ro", func() { ui.Text(c, "只读") }).Tooltip("点击解除只读,开始编辑").OnClick(func() { a.unlockReadOnly(tab) })
 				}
 				if tier < 1 {
-					kit.MenuBtn(a.sbItem(c, "enc", func() { ui.Text(c, "UTF-8") }).Tooltip("文件编码(目前只支持 UTF-8)"), a.encMenu)
+					kit.MenuBtn(a.sbItem(c, "enc", func() { ui.Text(c, tab.encoding.label()) }).Tooltip("文件编码 · 以其他编码重新打开"), a.encMenu)
 					kit.MenuBtn(a.sbItem(c, "eol", func() { ui.Text(c, eolLabel(tab.eolNow())) }).Tooltip("行尾序列(点击切换)"), a.eolMenu)
 				}
 				if tier < 2 {

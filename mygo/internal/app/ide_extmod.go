@@ -206,12 +206,24 @@ func (a *App) applyExtmod(tb *ideTab, snap diskSnap, dirty bool) {
 			extmodLog.Warn("外部修改后重载失败", "path", tb.path, "err", err)
 			return
 		}
+		text, format, err := decodeFileText(src, tb.encoding.name)
+		if err != nil {
+			a.setExtBanner(tb.path, true)
+			a.ide.extSetFlags(tb.path, extPathFlags{keep: true})
+			for _, t := range a.tabsForPath(tb.path) {
+				t.extKeep = true
+			}
+			a.markExtmodAlerted(tb.path, snap)
+			a.toast = "磁盘内容编码已变化，请以其他编码重新打开"
+			return
+		}
 		for _, t := range a.tabsForPath(tb.path) {
 			if t.buf != nil {
-				setKeepCursor(t, src)
-				t.saved = normEOL(src)
+				setKeepCursor(t, text)
+				t.saved = normEOL(text)
+				t.encoding = format
 				t.draftRecovered = false
-				t.eol, t.eolDisk = detectEOL(src), detectEOL(src)
+				t.eol, t.eolDisk = detectEOL(text), detectEOL(text)
 				t.buf.MarkSaved()
 				t.extBanner = false
 				delete(a.ide.extmodFlags, tb.path)
@@ -247,13 +259,19 @@ func (a *App) reloadTabFromDisk(tb *ideTab, user bool) {
 		a.toast = "重新载入失败:" + err.Error()
 		return
 	}
+	text, format, err := decodeFileText(src, tb.encoding.name)
+	if err != nil {
+		a.toast = "重新载入失败，请选择正确的编码"
+		return
+	}
 	for _, t := range a.tabsForPath(tb.path) {
 		if t.buf == nil {
 			continue
 		}
-		setKeepCursor(t, src)
-		t.saved = normEOL(src)
-		t.eol, t.eolDisk = detectEOL(src), detectEOL(src)
+		setKeepCursor(t, text)
+		t.saved = normEOL(text)
+		t.eol, t.eolDisk = detectEOL(text), detectEOL(text)
+		t.encoding, t.draftRecovered = format, false
 		t.buf.MarkSaved()
 		t.extBanner = false
 		delete(a.ide.extmodFlags, tb.path)
@@ -302,6 +320,8 @@ func (a *App) openExtmodDiff(tb *ideTab) {
 	disk, err := a.ide.fs.Read(tb.path)
 	if err != nil {
 		disk = ""
+	} else if decoded, _, decodeErr := decodeFileText(disk, tb.encoding.name); decodeErr == nil {
+		disk = decoded
 	}
 	buf := tb.buf.String()
 	id := "diff:extmod:" + tb.path

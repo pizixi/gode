@@ -18,6 +18,7 @@ type savedTab struct {
 	ReadOnly bool   `json:"readOnly,omitempty"`
 	Cursor   [2]int `json:"cursor,omitzero"`
 	Markdown int8   `json:"markdown,omitempty"`
+	Encoding string `json:"encoding,omitempty"`
 }
 
 type savedEditor struct {
@@ -83,6 +84,9 @@ func captureEditor(tabs []*ideTab, active string) savedEditor {
 			continue
 		}
 		saved := savedTab{Path: tab.path, Pinned: tab.pinned, ReadOnly: tab.diskRO, Markdown: tab.mdMode}
+		if tab.encoding.legacy() {
+			saved.Encoding = tab.encoding.name
+		}
 		if tab.reveal != nil {
 			saved.Cursor = [2]int{tab.reveal[0], tab.reveal[1]}
 		} else if tab.st != nil && tab.buf != nil {
@@ -158,7 +162,7 @@ func (a *App) restoreEditor(group savedEditor) ([]*ideTab, string) {
 			continue
 		}
 		seen[p] = true
-		tab := &ideTab{id: p, path: p, pinned: saved.Pinned, diskRO: saved.ReadOnly, mdMode: saved.Markdown}
+		tab := &ideTab{id: p, path: p, pinned: saved.Pinned, diskRO: saved.ReadOnly, mdMode: saved.Markdown, encoding: fileEncoding{name: saved.Encoding}}
 		if k := viewerKind(p); k != "" {
 			tab.viewer, tab.vw = k, &viewerState{}
 		} else {
@@ -194,10 +198,14 @@ func (a *App) loadRestoringTabs() {
 		d.restoreCancel()
 		d.restoreCancel = nil
 	}
-	requests := map[string]bool{}
+	type request struct {
+		readOnly bool
+		encoding fileEncoding
+	}
+	requests := map[string]request{}
 	for _, tab := range a.allFileTabs() {
 		if tab.restoring {
-			requests[tab.path] = tab.diskRO
+			requests[tab.path] = request{readOnly: tab.diskRO, encoding: tab.encoding}
 		}
 	}
 	if len(requests) == 0 {
@@ -211,11 +219,11 @@ func (a *App) loadRestoringTabs() {
 		loader := ide{fs: fs}
 		loaded := make(map[string]*ideTab, len(requests))
 		snaps := make(map[string]diskSnap, len(requests))
-		for path, readOnly := range requests {
+		for path, req := range requests {
 			if ctx.Err() != nil {
 				return nil
 			}
-			tab := &ideTab{path: path, diskRO: readOnly}
+			tab := &ideTab{path: path, diskRO: req.readOnly, encoding: req.encoding}
 			loader.loadText(tab)
 			loaded[path] = tab
 			if tab.buf != nil && diskBacked(fs) {
@@ -236,6 +244,7 @@ func (a *App) loadRestoringTabs() {
 					continue
 				}
 				tab.restoring, tab.err = false, file.err
+				tab.encoding, tab.encodingIssue, tab.tooLarge = file.encoding, file.encodingIssue, file.tooLarge
 				tab.buf, tab.saved, tab.eol, tab.eolDisk = file.buf, file.saved, file.eol, file.eolDisk
 				if tab.buf != nil {
 					tab.st = &editor.State{Buffer: tab.buf, ReadOnly: tab.diskRO}

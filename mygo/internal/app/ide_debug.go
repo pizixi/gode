@@ -82,6 +82,9 @@ func (a *App) EditorDemo(spec string) {
 		case "large-text":
 			a.demoLargeText(arg)
 			continue
+		case "file-encoding":
+			a.demoFileEncoding(arg)
+			continue
 		case "palette-loading":
 			if a.runDemo {
 				a.OpenPalette("router")

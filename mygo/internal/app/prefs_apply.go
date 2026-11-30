@@ -165,7 +165,7 @@ func (a *App) autosave() {
 	mode := a.prefs.Int(pEdAutosave, 1)
 	cur := d.cur()
 	if mode == 2 && d.lastActive != "" && (cur == nil || cur.id != d.lastActive) {
-		if prev := d.tab(d.lastActive); prev != nil && prev.dirty() && !prev.diff && prev.virt == "" && !prev.extKeep && !prev.extOrphan && !prev.diskRO && !prev.draftRecovered {
+		if prev := d.tab(d.lastActive); prev != nil && prev.dirty() && !prev.diff && prev.virt == "" && !prev.extKeep && !prev.extOrphan && !prev.diskRO && !prev.draftRecovered && !prev.encodingBusy {
 			a.saveTab(prev)
 		}
 	}
@@ -174,7 +174,7 @@ func (a *App) autosave() {
 	} else {
 		d.lastActive = ""
 	}
-	if mode != 1 || cur == nil || cur.diff || cur.virt != "" || cur.buf == nil || cur.extKeep || cur.extOrphan || cur.diskRO || cur.draftRecovered {
+	if mode != 1 || cur == nil || cur.diff || cur.virt != "" || cur.buf == nil || cur.extKeep || cur.extOrphan || cur.diskRO || cur.draftRecovered || cur.encodingBusy {
 		return
 	}
 	v := cur.buf.Version()

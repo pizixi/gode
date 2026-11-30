@@ -78,11 +78,8 @@ func (a *App) eolMenu(m *ui.Menu) {
 	}
 }
 
-// encMenu 是状态栏「UTF-8」点开的菜单。读写只支持 UTF-8,其余编码如实置灰并写明原因,
-// 不假装能转换(打开非 UTF-8 文件会看到乱码,此时应在外部转码)。
 func (a *App) encMenu(m *ui.Menu) {
-	menuItem(m, "UTF-8").Radio(true)
-	for _, n := range []string{"GBK", "UTF-16", "ISO-8859-1"} {
-		menuItem(m, n).Disabled(true).Tooltip("暂不支持这种编码的读写,请先在外部转成 UTF-8")
+	if tab := a.ide.cur(); tab != nil {
+		a.encodingMenuFor(m, tab)
 	}
 }

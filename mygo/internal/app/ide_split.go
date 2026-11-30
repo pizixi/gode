@@ -50,7 +50,7 @@ func (a *App) openSharedInPane(pane int8, src *ideTab) {
 			return
 		}
 	}
-	t := &ideTab{id: src.path, path: src.path, buf: src.buf, saved: src.saved, eol: src.eol, eolDisk: src.eolDisk, diskRO: src.diskRO}
+	t := &ideTab{id: src.path, path: src.path, buf: src.buf, saved: src.saved, eol: src.eol, eolDisk: src.eolDisk, diskRO: src.diskRO, encoding: src.encoding, draftRecovered: src.draftRecovered}
 	t.st = &editor.State{Buffer: src.buf, ReadOnly: src.diskRO}
 	if d.headOf != nil && !src.diskRO {
 		if head, ok := d.headOf(src.path); ok {

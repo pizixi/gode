@@ -115,7 +115,8 @@ func (a *App) saveNextBeforeLeaving(save *leaveSave) {
 	}
 	p, text, version := tab.path, buf.String(), buf.Version()
 	base, diskEOL, eol := tab.saved, tab.eolSaved(), tab.eolNow()
-	if tab.diff {
+	format, diff := tab.encoding, tab.diff
+	if diff {
 		base = tab.dvNew
 		diskEOL = detectEOL(base)
 		eol = diskEOL
@@ -126,10 +127,20 @@ func (a *App) saveNextBeforeLeaving(save *leaveSave) {
 		end := diag.SpanSlow("ide", "离开前保存", sessionCheck, "path", p)
 		defer end()
 		disk, err := fs.Read(p)
+		if err == nil && !diff {
+			var versionFormat fileEncoding
+			disk, versionFormat, err = decodeFileText(disk, format.name)
+			if err == nil && versionFormat.label() != format.label() {
+				err = errors.New("磁盘编码已变化，请取消后比较差异")
+			}
+		}
 		if err == nil && (normEOL(disk) != base || detectEOL(disk) != diskEOL) {
 			err = errors.New("磁盘内容已变化，请取消后比较差异")
 		}
-		written := withEOL(text, eol)
+		var written string
+		if err == nil {
+			written, err = format.encode(withEOL(text, eol))
+		}
 		var snap diskSnap
 		if err == nil {
 			err = fs.Write(p, written)
