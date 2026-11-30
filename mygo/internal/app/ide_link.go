@@ -229,14 +229,14 @@ func (a *App) linkHover(c *ui.Context, tb *ideTab, ev ui.Element) {
 	ev.Cursor(ui.CursorPointer)
 }
 
-// linkUnderline 画下划线(叠在编辑器上,不挡事件)。yOff 是编辑器上沿相对本层的偏移。
-func (a *App) linkUnderline(c *ui.Context, tb *ideTab, yOff float32) {
+// linkUnderline 在编辑器内画下划线,不挡事件。
+func (a *App) linkUnderline(c *ui.Context, tb *ideTab) {
 	k := tb.link
 	if k == nil {
 		return
 	}
 	t := a.tk
-	top := float32(tb.st.LineTop(k.line)-tb.st.ScrollY()) + edLineH*edScale - 4*edScale + yOff
+	top := float32(tb.st.LineTop(k.line)-tb.st.ScrollY()) + edLineH*edScale - 4*edScale
 	left := edGutterW(tb) + edTextPad + float32(k.c0)*edChar*edScale
 	w := float32(k.c1-k.c0) * edChar * edScale
 	ui.Box(c).Absolute().Left(left).Top(top).Width(w).Height(1).Background(t.AcTx).HitTest(func(float32, float32, ui.Rect) bool { return false })
