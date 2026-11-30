@@ -546,9 +546,7 @@ func (a *App) termInput(c *ui.Context, tp *termPanel, ev ui.InputEvent) bool {
 			if tp.t == nil {
 				return false
 			}
-			if text := c.Services().ReadClipboard(); text != "" {
-				a.termPaste(tp, text)
-			}
+			a.pasteTerminalClipboard(tp, c.Services())
 			return true
 		}
 		return false
@@ -580,9 +578,7 @@ func (a *App) termInput(c *ui.Context, tp *termPanel, ev ui.InputEvent) bool {
 					return true
 				}
 			case ev.Key == ui.KeyV && (ev.Mods == ui.Ctrl || ev.Mods == ui.Ctrl|ui.Shift):
-				if text := c.Services().ReadClipboard(); text != "" {
-					a.termPaste(tp, text)
-				}
+				a.pasteTerminalClipboard(tp, c.Services())
 				return true
 			}
 		}

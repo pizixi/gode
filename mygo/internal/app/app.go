@@ -313,12 +313,7 @@ func (a *App) shortcuts(c *ui.Context) {
 	}
 	if panel := a.termPasteReq; panel != nil {
 		a.termPasteReq = nil
-		if a.visibleTerminal(panel) && panel.t != nil {
-			if text := c.ReadClipboard(); text != "" {
-				a.termPaste(panel, text)
-			}
-			panel.focusIt = true
-		}
+		a.pasteTerminalClipboard(panel, c.Services())
 	}
 	if a.termShortcuts(c) || a.editorShortcuts(c) {
 		return
