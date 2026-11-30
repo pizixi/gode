@@ -150,6 +150,35 @@ func TestReplaceRegexAndCase(t *testing.T) {
 	}
 }
 
+func TestSearchAndReplacePreserveBOMAndLineEndings(t *testing.T) {
+	const path = "mixed.txt"
+	fs := workspace.NewMem("p", map[string]string{path: "\ufeff甲猫\r\n甲猫\r甲猫\n甲猫"})
+	q := Query{Text: `^甲(猫)$`, Regex: true}
+	res, err := Run(context.Background(), fs, q)
+	if err != nil || res.Total != 4 || len(res.Files) != 1 {
+		t.Fatalf("预期在四行各命中一次，实际 %d 处、%d 个文件，错误 %v", res.Total, len(res.Files), err)
+	}
+	f := res.Files[0]
+	for i, m := range f.Matches {
+		if m.Line != i || m.Col != 0 || m.End != 2 || m.Text != "甲猫" {
+			t.Fatalf("行列或文本不对：%+v", m)
+		}
+	}
+	f.Matches = f.Matches[:3]
+	r, err := NewReplacer(q, "${1}咪")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, n, err := r.WriteFile(fs, f)
+	if err != nil || n != 3 {
+		t.Fatalf("预期替换三处，实际 %d 处，错误 %v", n, err)
+	}
+	got, err := fs.Read(path)
+	if want := "\ufeff猫咪\r\n猫咪\r猫咪\n甲猫"; err != nil || got != want {
+		t.Fatalf("预期保留 BOM、各行行尾和未选中的最后一行，实际 %q，错误 %v", got, err)
+	}
+}
+
 func TestPreview(t *testing.T) {
 	m := Match{Text: "        pub fn match_path(&self) -> Option<&Handler> {", Col: 15, End: 25}
 	pre, hit, post := Preview(m, 40)

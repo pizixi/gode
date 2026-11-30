@@ -20,6 +20,7 @@ const (
 	MaxMatches   = 20000
 	MaxFile      = 2 << 20
 	maxMatchText = 16 << 20
+	utf8BOM      = "\ufeff"
 )
 
 // Query 是一次搜索。
@@ -156,18 +157,31 @@ func readable(fs workspace.FS, p string) (string, bool) {
 	return src, true
 }
 
+// cutLine 按编辑器支持的 LF、CRLF 和 CR 切行，保留剩余原文。
+func cutLine(text string) (line, rest string) {
+	i := strings.IndexAny(text, "\r\n")
+	if i < 0 {
+		return text, ""
+	}
+	line, rest = text[:i], text[i+1:]
+	if text[i] == '\r' {
+		rest = strings.TrimPrefix(rest, "\n")
+	}
+	return line, rest
+}
+
 func searchFile(ctx context.Context, fs workspace.FS, p string, re *regexp.Regexp, room int, regex bool, budget *int, capped *bool) FileResult {
 	fr := FileResult{Path: p}
 	src, ok := readable(fs, p)
 	if !ok {
 		return fr
 	}
-	lineNumber := 0
-	for line := range strings.SplitSeq(src, "\n") {
+	for lineNumber, rest := 0, strings.TrimPrefix(src, utf8BOM); rest != ""; lineNumber++ {
 		if lineNumber&255 == 0 && ctx.Err() != nil {
 			return fr
 		}
-		line = strings.TrimSuffix(line, "\r")
+		line, remaining := cutLine(rest)
+		rest = remaining
 		limit := -1
 		if !regex { // 字面量不会匹配空串，可以按剩余名额限制匹配数。
 			limit = room - len(fr.Matches)
@@ -198,7 +212,6 @@ func searchFile(ctx context.Context, fs workspace.FS, p string, re *regexp.Regex
 				return fr
 			}
 		}
-		lineNumber++
 	}
 	return fr
 }
@@ -269,44 +282,49 @@ func (r Replacer) WriteFile(fs workspace.FS, f FileResult) (string, int, error) 
 }
 
 func (r Replacer) rewrite(src string, ms []Match) (string, int, error) {
-	lines := strings.Split(src, "\n")
 	sort.Slice(ms, func(i, j int) bool {
 		if ms[i].Line != ms[j].Line {
 			return ms[i].Line < ms[j].Line
 		}
 		return ms[i].Col < ms[j].Col
 	})
-	total, size := 0, len(src)
-	for len(ms) > 0 {
-		m := ms[0]
-		i := 1
-		for i < len(ms) && ms[i].Line == m.Line {
-			i++
-		}
-		picks := ms[:i]
-		ms = ms[i:]
-		if m.Line < 0 || m.Line >= len(lines) {
+	for len(ms) > 0 && ms[0].Line < 0 {
+		ms = ms[1:]
+	}
+	var out strings.Builder
+	total, size, last := 0, len(src), 0
+	for lineNumber, rest := 0, strings.TrimPrefix(src, utf8BOM); rest != "" && len(ms) > 0; lineNumber++ {
+		start := len(src) - len(rest)
+		line, remaining := cutLine(rest)
+		rest = remaining
+		if ms[0].Line != lineNumber {
 			continue
 		}
-		raw := lines[m.Line]
-		line := strings.TrimSuffix(raw, "\r")
-		out, n, err := r.rewriteLine(line, picks)
+		end := 1
+		for end < len(ms) && ms[end].Line == lineNumber {
+			end++
+		}
+		updated, n, err := r.rewriteLine(line, ms[:end])
+		ms = ms[end:]
 		if err != nil {
 			return "", 0, err
 		}
-		size += len(out) - len(line)
+		size += len(updated) - len(line)
 		if size > workspace.MaxRead {
 			return "", 0, errors.New("替换后的文件超出编辑器大小限制")
 		}
 		if n > 0 {
-			lines[m.Line] = out + raw[len(line):]
+			out.WriteString(src[last:start])
+			out.WriteString(updated)
+			last = start + len(line)
 			total += n
 		}
 	}
 	if total == 0 {
 		return src, 0, nil
 	}
-	return strings.Join(lines, "\n"), total, nil
+	out.WriteString(src[last:])
+	return out.String(), total, nil
 }
 
 func (r Replacer) rewriteLine(line string, picks []Match) (string, int, error) {
