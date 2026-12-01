@@ -47,7 +47,7 @@ func (a *App) loadDiff(tab *ideTab, force, refresh bool) {
 		var dv *editor.DiffState
 		var media *imgDiffState
 		large := false
-		if !force && diskBacked(src.fs) {
+		if !force && diskBacked(src.fs, src.path) {
 			if st, statErr := os.Stat(src.fs.Abs(src.path)); statErr == nil {
 				large = vcs.ExceedsDiffLimit(st.Size(), limit)
 			}

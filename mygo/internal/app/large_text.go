@@ -104,7 +104,7 @@ func (a *App) readLargePage(tab *ideTab, req largeRequest) {
 func loadLargePage(ctx context.Context, fs workspace.FS, path string, req largeRequest) (largePage, error) {
 	var src io.ReaderAt
 	var size int64
-	if diskBacked(fs) {
+	if diskBacked(fs, path) {
 		name := fs.Abs(path)
 		st, err := os.Stat(name)
 		if err != nil {
@@ -151,21 +151,15 @@ func loadLargePage(ctx context.Context, fs workspace.FS, path string, req largeR
 	if at.off > size {
 		return largePage{}, errors.New("文件已缩短，请跳到第 1 行重新读取")
 	}
-	b := make([]byte, min(largePageBytes, size-at.off))
+	b := make([]byte, min(largePageBytes+1, size-at.off))
 	n, err := src.ReadAt(b, at.off)
 	if err != nil && !errors.Is(err, io.EOF) {
 		return largePage{}, err
 	}
-	b = b[:n]
-	lines := 0
-	for i, c := range b {
-		if c == '\n' {
-			lines++
-			if lines == largePageLines {
-				b = b[:i+1]
-				break
-			}
-		}
+	b = largeTextPrefix(b[:n], largePageBytes)
+	lines, end := scanLargeLines(b, largePageLines)
+	if lines == largePageLines {
+		b = b[:end]
 	}
 	if at.off+int64(len(b)) < size && len(b) > 0 && !utf8.Valid(b) {
 		// 仅退回页尾未读完整的 UTF-8 字符；非法字节仍会报告失败。
@@ -180,15 +174,9 @@ func loadLargePage(ctx context.Context, fs workspace.FS, path string, req largeR
 	if !utf8.Valid(b) || bytes.IndexByte(b, 0) >= 0 {
 		return largePage{}, errors.New("这一页不是有效的 UTF-8 文本")
 	}
-	if len(b) > 1 && b[len(b)-1] == '\r' && at.off+int64(len(b)) < size {
-		var nextByte [1]byte
-		if n, _ := src.ReadAt(nextByte[:], at.off+int64(len(b))); n == 1 && nextByte[0] == '\n' {
-			b = b[:len(b)-1]
-		}
-	}
 	next := largePos{off: at.off + int64(len(b)), line: at.line + lines}
 	last := next.line
-	if len(b) > 0 && b[len(b)-1] == '\n' {
+	if len(b) > 0 && (b[len(b)-1] == '\n' || b[len(b)-1] == '\r') {
 		last--
 	}
 	text := string(b)
@@ -206,12 +194,31 @@ func loadLargePage(ctx context.Context, fs workspace.FS, path string, req largeR
 	return largePage{at: at, next: next, last: max(at.line, last), size: size, editor: state, match: match, query: req.query}, nil
 }
 
+// largeTextPrefix 截取可处理的前缀。窥读下一字节，避免拆开 CRLF。
+func largeTextPrefix(b []byte, limit int) []byte {
+	end := min(limit, len(b))
+	if end > 0 && end < len(b) && b[end-1] == '\r' && b[end] == '\n' {
+		end--
+	}
+	return b[:end]
+}
+
+// scanLargeLines 返回换行次数和最后一个换行后的字节位置。
+func scanLargeLines(b []byte, limit int) (lines, end int) {
+	for i := 0; i < len(b) && lines < limit; i++ {
+		if b[i] == '\n' || b[i] == '\r' && (i+1 == len(b) || b[i+1] != '\n') {
+			lines, end = lines+1, i+1
+		}
+	}
+	return lines, end
+}
+
 func seekLargeLine(ctx context.Context, src io.ReaderAt, size int64, line int) (largePos, error) {
 	pos := largePos{line: 1}
 	if line == 1 {
 		return pos, nil
 	}
-	b := make([]byte, largeScanBytes)
+	b := make([]byte, largeScanBytes+1)
 	for pos.off < size {
 		if err := ctx.Err(); err != nil {
 			return pos, err
@@ -223,16 +230,14 @@ func seekLargeLine(ctx context.Context, src io.ReaderAt, size int64, line int) (
 		if n == 0 {
 			break
 		}
-		for i, c := range b[:n] {
-			if c == '\n' {
-				pos.line++
-				if pos.line == line {
-					pos.off += int64(i + 1)
-					return pos, nil
-				}
-			}
+		chunk := largeTextPrefix(b[:n], largeScanBytes)
+		lines, end := scanLargeLines(chunk, line-pos.line)
+		pos.line += lines
+		if pos.line == line {
+			pos.off += int64(end)
+			return pos, nil
 		}
-		pos.off += int64(n)
+		pos.off += int64(len(chunk))
 	}
 	return pos, errors.New("行号超出文件范围")
 }
@@ -242,7 +247,7 @@ func findLargeText(ctx context.Context, src io.ReaderAt, size int64, from largeP
 		return from, largePos{}, errors.New("请缩短查找词")
 	}
 	key := []byte(query)
-	b := make([]byte, largeScanBytes+len(key)-1)
+	b := make([]byte, largeScanBytes+len(key))
 	lineStart := from
 	for from.off < size {
 		if err := ctx.Err(); err != nil {
@@ -253,16 +258,18 @@ func findLargeText(ctx context.Context, src io.ReaderAt, size int64, from largeP
 			return from, largePos{}, err
 		}
 		i := bytes.Index(b[:n], key)
-		advance := n - len(key) + 1
+		advance := min(largeScanBytes, n-len(key)+1)
 		if i >= 0 {
 			advance = i
 		}
 		if advance < 0 {
 			break
 		}
-		after := from.line + bytes.Count(b[:advance], []byte{'\n'})
-		if j := bytes.LastIndexByte(b[:advance], '\n'); j >= 0 {
-			lineStart = largePos{off: from.off + int64(j+1), line: after}
+		prefix := largeTextPrefix(b[:n], advance)
+		lines, end := scanLargeLines(prefix, len(prefix))
+		after := from.line + lines
+		if end > 0 {
+			lineStart = largePos{off: from.off + int64(end), line: after}
 		}
 		if i >= 0 {
 			match := largePos{off: from.off + int64(i), line: after}
@@ -271,10 +278,10 @@ func findLargeText(ctx context.Context, src io.ReaderAt, size int64, from largeP
 			}
 			return lineStart, match, nil
 		}
-		if advance == 0 {
+		if len(prefix) == 0 {
 			break
 		}
-		from = largePos{off: from.off + int64(advance), line: after}
+		from = largePos{off: from.off + int64(len(prefix)), line: after}
 	}
 	return from, largePos{}, errors.New("从当前位置到文件末尾没有找到匹配")
 }
@@ -344,11 +351,11 @@ func (a *App) largeTextView(c *ui.Context, tab *ideTab) {
 }
 
 func (a *App) demoLargeText(mode string) {
-	if !a.runDemo || diskBacked(a.ide.fs) {
+	const p = "large-demo.log"
+	if !a.runDemo || diskBacked(a.ide.fs, p) {
 		return
 	}
-	const p = "large-demo.log"
-	_ = a.ide.fs.Write(p, strings.Repeat("[10:33:20] 启动工作区\n[10:33:21] 开始读取日志\n", 1000))
+	_ = a.ide.fs.Write(p, strings.Repeat("[10:33:20] 启动工作区\r\n[10:33:21] 开始读取日志\r[10:33:22] 读取完成\n", 1000))
 	tab := &ideTab{id: p, path: p, tooLarge: true, err: "文件超过 8 MiB，可分段只读查看。"}
 	a.ide.addTab(tab)
 	switch mode {

@@ -149,7 +149,7 @@ func (d *ide) dropProjectRules() {
 
 func (a *App) ensureProjectRules(tab *ideTab) {
 	d := a.ide
-	if a.runDemo || tab == nil || tab.buf == nil || !isFileTab(tab) || !diskBacked(d.fs) {
+	if a.runDemo || tab == nil || tab.buf == nil || !isFileTab(tab) || !diskBacked(d.fs, tab.path) {
 		return
 	}
 	if d.ruleCache == nil {

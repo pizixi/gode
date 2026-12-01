@@ -135,7 +135,7 @@ func (a *App) filePreview(p string, n int) []string {
 
 func readPreviewPrefix(fs workspace.FS, path string) (string, error) {
 	const limit = 32 << 10
-	if diskBacked(fs) {
+	if diskBacked(fs, path) {
 		f, err := os.Open(fs.Abs(path))
 		if err != nil {
 			return "", err

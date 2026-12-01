@@ -144,7 +144,7 @@ func (a *App) saveNextBeforeLeaving(save *leaveSave) {
 		var snap diskSnap
 		if err == nil {
 			err = fs.Write(p, written)
-			if err == nil && diskBacked(fs) {
+			if err == nil && diskBacked(fs, p) {
 				if info, statErr := os.Stat(fs.Abs(p)); statErr == nil {
 					snap = diskSnap{mod: info.ModTime(), size: info.Size()}
 				}

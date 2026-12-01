@@ -226,7 +226,7 @@ func (a *App) loadRestoringTabs() {
 			tab := &ideTab{path: path, diskRO: req.readOnly, encoding: req.encoding}
 			loader.loadText(tab)
 			loaded[path] = tab
-			if tab.buf != nil && diskBacked(fs) {
+			if tab.buf != nil && diskBacked(fs, path) {
 				if info, err := os.Stat(fs.Abs(path)); err == nil {
 					snaps[path] = diskSnap{mod: info.ModTime(), size: info.Size()}
 				}

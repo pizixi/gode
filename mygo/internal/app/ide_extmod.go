@@ -26,11 +26,16 @@ const (
 	extmodPollSlow = 5 * time.Second
 )
 
-// diskBacked 是否值得对磁盘做 Stat(演示内存、Multi 里含 OS 根时仍轮询)。
-func diskBacked(fs workspace.FS) bool {
-	switch fs.(type) {
-	case *workspace.OS, *workspace.Multi, *workspace.WithExternal:
+// diskBacked 判断给定路径是实际磁盘文件还是内存沙盒内容。
+func diskBacked(fs workspace.FS, path string) bool {
+	switch fs := fs.(type) {
+	case *workspace.OS:
 		return true
+	case *workspace.WithExternal:
+		return workspace.IsExternalPath(path) || diskBacked(fs.Base(), path)
+	case *workspace.Multi:
+		i, rel, ok := fs.Split(path)
+		return ok && diskBacked(fs.Roots()[i].FS, rel)
 	default:
 		return false
 	}
@@ -45,7 +50,7 @@ func extmodParticipates(tb *ideTab) bool {
 }
 
 func (a *App) recordDiskSnap(tb *ideTab) {
-	if tb == nil || !extmodParticipates(tb) || !diskBacked(a.ide.fs) {
+	if !extmodParticipates(tb) || !diskBacked(a.ide.fs, tb.path) {
 		return
 	}
 	st, err := os.Stat(a.ide.fs.Abs(tb.path))
@@ -65,9 +70,6 @@ func (a *App) setDiskSnap(p string, s diskSnap) {
 
 func (a *App) extmodTick() {
 	if a.win == nil || a.screen != ScreenWork {
-		return
-	}
-	if !diskBacked(a.ide.fs) {
 		return
 	}
 	focused := a.win.IsFocused()
@@ -92,7 +94,7 @@ func (a *App) extmodTick() {
 	}
 	paths := map[string]probe{}
 	for _, tab := range a.allFileTabs() {
-		if extmodParticipates(tab) {
+		if extmodParticipates(tab) && diskBacked(d.fs, tab.path) {
 			prev, tracked := d.diskSnaps[tab.path]
 			paths[tab.path] = probe{prev: prev, tracked: tracked, state: d.extmodStates[tab.path]}
 		}
@@ -396,7 +398,7 @@ func (a *App) dbgExtmod(arg string) {
 	}
 	switch arg {
 	case "auto", "clean":
-		if diskBacked(a.ide.fs) {
+		if diskBacked(a.ide.fs, tb.path) {
 			a.recordDiskSnap(tb)
 			_ = a.ide.fs.Write(tb.path, tb.saved+"\n// extmod demo\n")
 			a.ide.extmodLast = time.Time{}

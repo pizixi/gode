@@ -151,7 +151,7 @@ func (a *App) readFileEncoding(tab *ideTab, name string) {
 			if err == nil {
 				loader := ide{fs: fs}
 				loader.initFileText(loaded, text, format)
-				if diskBacked(fs) {
+				if diskBacked(fs, path) {
 					if info, statErr := os.Stat(fs.Abs(path)); statErr == nil {
 						snap = diskSnap{mod: info.ModTime(), size: info.Size()}
 					}
@@ -200,10 +200,10 @@ func (a *App) readFileEncoding(tab *ideTab, name string) {
 }
 
 func (a *App) demoFileEncoding(mode string) {
-	if !a.runDemo || diskBacked(a.ide.fs) {
+	const name = "legacy-encoding.txt"
+	if !a.runDemo || diskBacked(a.ide.fs, name) {
 		return
 	}
-	const name = "legacy-encoding.txt"
 	raw, _ := fileEncoding{name: gb18030}.encode("中文示例\r\n第二行\r\n")
 	_ = a.ide.fs.Write(name, raw)
 	a.ide.openFile(name, true)
