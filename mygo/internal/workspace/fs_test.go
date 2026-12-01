@@ -3,6 +3,7 @@ package workspace
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -45,5 +46,75 @@ func TestOSReadWrite(t *testing.T) {
 	es, _ := fs.List("")
 	if len(es) != 2 || es[0].Name != "sub" {
 		t.Fatalf("应跳过 node_modules 且文件夹在前: %+v", es)
+	}
+}
+
+func TestDiskWriteKeepsPermissionsAndOtherFiles(t *testing.T) {
+	for _, location := range []string{"工作区内", "工作区外"} {
+		t.Run(location, func(t *testing.T) {
+			dir := t.TempDir()
+			const rel = "run.sh"
+			name := filepath.Join(dir, rel)
+			if err := os.WriteFile(name, []byte("旧内容"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(name, 0o750); err != nil {
+				t.Fatal(err)
+			}
+			neighbor := name + ".gode-tmp"
+			if err := os.WriteFile(neighbor, []byte("相邻文件"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			fs, p := NewWithExternal(NewOS(dir)), rel
+			if location == "工作区外" {
+				fs, p = NewWithExternal(NewOS(t.TempDir())), name
+			}
+			if err := fs.Write(p, "新内容"); err != nil {
+				t.Fatal(err)
+			}
+			if got, err := fs.Read(p); err != nil || got != "新内容" {
+				t.Fatalf("目标文件内容 %q，错误 %v", got, err)
+			}
+			if got, err := os.ReadFile(neighbor); err != nil || string(got) != "相邻文件" {
+				t.Fatalf("相邻文件内容 %q，错误 %v", got, err)
+			}
+			if runtime.GOOS != "windows" {
+				info, err := os.Stat(name)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := info.Mode().Perm(); got != 0o750 {
+					t.Fatalf("保存后的权限 %o，期望 750", got)
+				}
+			}
+			entries, err := os.ReadDir(dir)
+			if err != nil || len(entries) != 2 {
+				t.Fatalf("保存后目录内容 %v，错误 %v", entries, err)
+			}
+		})
+	}
+}
+
+func TestDiskWriteFollowsSymlink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows 建立符号链接需要相应权限")
+	}
+	dir := t.TempDir()
+	fs := NewOS(dir)
+	if err := fs.Write("source.txt", "旧内容"); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link.txt")
+	if err := os.Symlink("source.txt", link); err != nil {
+		t.Fatal(err)
+	}
+	if err := fs.Write("link.txt", "新内容"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.Readlink(link); err != nil || got != "source.txt" {
+		t.Fatalf("符号链接指向 %q，错误 %v", got, err)
+	}
+	if got, err := fs.Read("source.txt"); err != nil || got != "新内容" {
+		t.Fatalf("链接目标内容 %q，错误 %v", got, err)
 	}
 }

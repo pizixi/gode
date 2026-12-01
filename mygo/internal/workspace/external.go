@@ -80,19 +80,7 @@ func readAbsFile(p string) (string, error) {
 
 func writeAbsFile(p, content string) error {
 	abs := filepath.Clean(p)
-	if st, err := os.Stat(abs); err == nil && st.IsDir() {
-		return errors.New("不能向文件夹写入")
-	}
-	mode := os.FileMode(0o644)
-	if st, err := os.Stat(abs); err == nil {
-		mode = st.Mode() & 0o777
-	}
-	tmp := abs + ".gode-tmp"
-	if err := os.WriteFile(tmp, []byte(content), mode); err != nil {
-		return friendlyIOErr("写入", abs, err)
-	}
-	if err := os.Rename(tmp, abs); err != nil {
-		_ = os.Remove(tmp)
+	if err := writeDiskFile(abs, content); err != nil {
 		return friendlyIOErr("写入", abs, err)
 	}
 	return nil

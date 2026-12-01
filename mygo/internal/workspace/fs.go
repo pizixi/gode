@@ -3,6 +3,7 @@
 package workspace
 
 import (
+	"crypto/rand"
 	"errors"
 	"io"
 	"os"
@@ -220,12 +221,49 @@ func readLimitedFile(path string, limit int) (string, error) {
 	return string(b), err
 }
 
-// Write 原子写盘:先写临时文件再改名,中途崩溃不会留下半个文件。
+// Write 先写临时文件再替换目标，避免把未完成的内容留在目标路径。
 func (o *OS) Write(p, content string) error {
-	abs := o.Abs(p)
-	tmp := abs + ".gode-tmp"
-	if err := os.WriteFile(tmp, []byte(content), 0o644); err != nil {
+	return writeDiskFile(o.Abs(p), content)
+}
+
+func writeDiskFile(name, content string) error {
+	info, err := os.Lstat(name)
+	if err == nil && info.Mode()&os.ModeSymlink != 0 {
+		// 读取时会跟随链接，保存也应更新同一个文件。
+		name, err = filepath.EvalSymlinks(name)
+		if err != nil {
+			return err
+		}
+		info, err = os.Stat(name)
+		if err != nil {
+			return err
+		}
+	}
+	mode := os.FileMode(0o644)
+	switch {
+	case err == nil:
+		if info.IsDir() {
+			return errors.New("不能向文件夹写入")
+		}
+		if !info.Mode().IsRegular() {
+			return errors.New("只能保存普通文件")
+		}
+		mode = 0o600 // 内容写完后再恢复原文件的权限。
+	case !errors.Is(err, os.ErrNotExist):
 		return err
 	}
-	return os.Rename(tmp, abs)
+	tmp := filepath.Join(filepath.Dir(name), ".gode-"+rand.Text()+".tmp")
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp)
+	_, err = f.WriteString(content)
+	if err == nil && info != nil {
+		err = f.Chmod(info.Mode().Perm())
+	}
+	if err := errors.Join(err, f.Close()); err != nil {
+		return err
+	}
+	return os.Rename(tmp, name)
 }
