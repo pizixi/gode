@@ -5,6 +5,19 @@ import (
 	"strings"
 )
 
+// ListForSearch 在包含忽略项时绕过文件树预先隐藏的目录，再由 SearchableEntry 决定是否递归。
+func ListForSearch(fs FS, dir string, includeIgnored bool) ([]Entry, error) {
+	if includeIgnored {
+		switch root := Unwrap(fs).(type) {
+		case *OS:
+			return root.list(dir, true)
+		case *Multi:
+			return root.list(dir, true)
+		}
+	}
+	return fs.List(dir)
+}
+
 // SearchableEntry 是文件查找和内容搜索共用的默认路径规则。
 func SearchableEntry(e Entry, includeIgnored bool) bool {
 	if strings.EqualFold(e.Name, ".git") {
@@ -34,7 +47,7 @@ func SearchFiles(ctx context.Context, fs FS, limit int, includeIgnored bool) ([]
 		if ctx.Err() != nil {
 			return false
 		}
-		entries, err := fs.List(dir)
+		entries, err := ListForSearch(fs, dir, includeIgnored)
 		if err != nil {
 			return true
 		}

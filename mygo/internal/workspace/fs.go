@@ -149,6 +149,10 @@ func (o *OS) Abs(p string) string { return filepath.Join(o.root, filepath.FromSl
 var ignored = map[string]bool{".git": true, "node_modules": true, "target": true, ".DS_Store": true, "dist": false}
 
 func (o *OS) List(dir string) ([]Entry, error) {
+	return o.list(dir, false)
+}
+
+func (o *OS) list(dir string, includeIgnored bool) ([]Entry, error) {
 	des, err := os.ReadDir(o.Abs(dir))
 	if err != nil {
 		return nil, err
@@ -156,7 +160,7 @@ func (o *OS) List(dir string) ([]Entry, error) {
 	var out []Entry
 	for _, de := range des {
 		n := de.Name()
-		if ignored[n] {
+		if !includeIgnored && ignored[n] {
 			continue
 		}
 		out = append(out, Entry{Name: n, Path: path.Join(dir, n), Dir: de.IsDir()})

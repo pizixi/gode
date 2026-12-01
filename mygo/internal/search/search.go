@@ -117,7 +117,7 @@ func Run(ctx context.Context, fs workspace.FS, q Query) (Result, error) {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		es, err := fs.List(dir)
+		es, err := workspace.ListForSearch(fs, dir, q.NoIgnore)
 		if err != nil {
 			return nil // 读不了的目录跳过
 		}

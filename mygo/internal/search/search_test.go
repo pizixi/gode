@@ -2,6 +2,7 @@ package search
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -120,6 +121,41 @@ func TestGlobstarMatchesWholeDirectories(t *testing.T) {
 			if matched[f.Path] != including {
 				t.Fatalf("%+v 不应留下 %s", q, f.Path)
 			}
+		}
+	}
+}
+
+func TestSearchIncludesIgnoredDiskDirectories(t *testing.T) {
+	root := workspace.NewOS(t.TempDir())
+	for _, path := range []string{"src/main.go", "target/out.txt", "node_modules/pkg/main.js", ".git/config"} {
+		if err := root.Create(path, false); err != nil {
+			t.Fatal(err)
+		}
+		if err := root.Write(path, "命中"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fs := workspace.NewWithExternal(workspace.NewMulti("工作区", []workspace.Root{{Name: "项目", FS: root}}))
+	ctx := context.Background()
+	for _, include := range []bool{false, true} {
+		want := []string{"项目/src/main.go"}
+		if include {
+			want = append(want, "项目/target/out.txt", "项目/node_modules/pkg/main.js")
+		}
+		slices.Sort(want)
+		paths, capped := workspace.SearchFiles(ctx, fs, 10, include)
+		slices.Sort(paths)
+		if capped || !slices.Equal(paths, want) {
+			t.Fatalf("包含忽略项 %t 时应枚举 %v，实际 %v，截断 %t", include, want, paths, capped)
+		}
+		res, err := Run(ctx, fs, Query{Text: "命中", NoIgnore: include})
+		found := make([]string, 0, len(res.Files))
+		for _, f := range res.Files {
+			found = append(found, f.Path)
+		}
+		slices.Sort(found)
+		if err != nil || !slices.Equal(found, want) {
+			t.Fatalf("包含忽略项 %t 时应命中 %v，实际 %v，错误 %v", include, want, found, err)
 		}
 	}
 }

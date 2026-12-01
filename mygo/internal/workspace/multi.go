@@ -77,6 +77,10 @@ func (m *Multi) Split(p string) (int, string, bool) {
 }
 
 func (m *Multi) List(dir string) ([]Entry, error) {
+	return m.list(dir, false)
+}
+
+func (m *Multi) list(dir string, includeIgnored bool) ([]Entry, error) {
 	if strings.Trim(dir, "/") == "" {
 		out := make([]Entry, 0, len(m.roots))
 		for _, r := range m.roots {
@@ -88,7 +92,7 @@ func (m *Multi) List(dir string) ([]Entry, error) {
 	if !ok {
 		return nil, errors.New("不在工作区里:" + dir)
 	}
-	es, err := m.roots[i].FS.List(rest)
+	es, err := ListForSearch(m.roots[i].FS, rest, includeIgnored)
 	for k := range es {
 		es[k].Path = m.roots[i].Name + "/" + es[k].Path
 	}
