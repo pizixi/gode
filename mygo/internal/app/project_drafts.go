@@ -250,12 +250,12 @@ func (a *App) applyDraft(tab *ideTab, file draftText) {
 	tab.buf.Set(file.Text)
 	for _, other := range a.tabsForPath(tab.path) {
 		if other.buf == tab.buf {
-			other.eol, other.draftRecovered, other.extBanner, other.extKeep = file.EOL, true, conflict, conflict
+			other.eol, other.draftRecovered = file.EOL, true
 			other.eolManual = file.EOL != file.DiskEOL
 		}
 	}
 	if conflict {
-		d.extSetFlags(tab.path, extPathFlags{keep: true})
+		d.extSetState(tab.path, extChanged)
 	}
 	restoreLog.Info("恢复未保存草稿", "path", tab.path, "conflict", conflict)
 }

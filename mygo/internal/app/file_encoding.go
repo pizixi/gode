@@ -186,10 +186,10 @@ func (a *App) readFileEncoding(tab *ideTab, name string) {
 				}
 				item.saved, item.eol, item.eolDisk = loaded.saved, loaded.eol, loaded.eolDisk
 				item.encoding, item.encodingIssue, item.err = loaded.encoding, false, ""
-				item.draftRecovered, item.extBanner, item.extKeep, item.extDeleted, item.extOrphan = false, false, false, false, false
+				item.draftRecovered = false
 				item.md, item.mm = nil, nil
 			}
-			delete(d.extmodFlags, path)
+			d.extSetState(path, extUnchanged)
 			if !snap.mod.IsZero() {
 				a.setDiskSnap(path, snap)
 			}

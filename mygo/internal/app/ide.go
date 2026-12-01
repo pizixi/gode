@@ -90,11 +90,7 @@ type ideTab struct {
 	md     *mdState // Markdown 所见即所得的状态(edit_md.go)
 	mdMode int8     // Markdown 视图:0 跟随偏好,mdWysiwyg / mdSource = 在标签上手动选的
 
-	extBanner  bool // 磁盘上文件已变且本地有未保存修改
-	extKeep    bool // 用户选择保留编辑器版本
-	extOrphan  bool // 文件在磁盘上已不存在
-	extDeleted bool // 用户确认已删除
-	diskRO     bool // 工作区外只读(语言服务器跳转开的标准库 / 依赖,不可保存)
+	diskRO bool // 工作区外只读(语言服务器跳转开的标准库 / 依赖,不可保存)
 
 	scopeHoverLn int    // 代码区悬停行(0 起),-1 = 无
 	langPick     string // 手动语言(假文件名后缀,空 = 按路径)
@@ -298,12 +294,12 @@ type ide struct {
 	listAsync func(dir string)             // 由 App 接上;为 nil(测试 / 无窗口)时同步读
 	hideDot   func() bool                  // 由 App 接上:true = 文件树不显示以 . 开头的文件 / 目录(偏好 explorer.showHidden 关);nil = 都显示
 
-	diskSnaps   map[string]diskSnap // 已打开文件的磁盘快照(外部修改检测)
-	extmodLast  time.Time
-	extmodFocus bool
-	extmodBusy  bool
-	extmodAlert map[string]diskSnap // 已提示过的外部修改(同一快照不再弹)
-	extmodFlags map[string]extPathFlags
+	diskSnaps    map[string]diskSnap // 已打开文件的磁盘快照(外部修改检测)
+	extmodLast   time.Time
+	extmodFocus  bool
+	extmodBusy   bool
+	extmodAlert  map[string]diskSnap // 已提示过的外部修改(同一快照不再弹)
+	extmodStates map[string]extmodState
 }
 
 // termLine 是终端面板里的一行(带色段)。
@@ -363,7 +359,7 @@ func (d *ide) useFS(fs workspace.FS, git map[string]string, head func(string) (s
 	d.treeSt, d.treeList, d.tabSt = ui.ScrollState{}, ui.ListState{}, ui.ScrollState{}
 	d.tabSeen, d.tabW, d.midDown = "", nil, ""
 	d.tlMore, d.diskSnaps, d.extmodLast = nil, nil, time.Time{}
-	d.extmodBusy, d.extmodFocus, d.extmodAlert, d.extmodFlags = false, false, nil, nil
+	d.extmodBusy, d.extmodFocus, d.extmodAlert, d.extmodStates = false, false, nil, nil
 	d.cz, d.gotoLn, d.linkMemo, d.linkProbe = zoneTrack{}, gotoLineUI{}, linkMemo{}, ""
 	d.dropLists()
 	d.listLast, d.listPend = nil, nil // 换了文件系统:上一个项目的目录列表不能当占位显示
@@ -445,9 +441,6 @@ func (d *ide) openFile(p string, pin bool) {
 			t.preview = false
 		}
 		d.active, d.sel = p, p
-		if d.onDiskSnap != nil && t.buf != nil {
-			d.onDiskSnap(t)
-		}
 		return
 	}
 	t0 := time.Now()
@@ -463,8 +456,11 @@ func (d *ide) openFile(p string, pin bool) {
 		d.loadText(t)
 	}
 	d.addTab(t)
-	if d.onDiskSnap != nil && t.buf != nil {
-		d.onDiskSnap(t)
+	if t.buf != nil {
+		d.extSetState(p, extUnchanged)
+		if d.onDiskSnap != nil {
+			d.onDiskSnap(t)
+		}
 	}
 }
 
@@ -757,12 +753,9 @@ func (d *ide) finishTextSave(t *ideTab, text, eol string, version uint64, record
 				tab.eol = eol
 			}
 			tab.draftRecovered = false
-			tab.extBanner, tab.extKeep = false, false
-			if !tab.extOrphan {
-				tab.extDeleted = false
-			}
 		}
 	}
+	d.extSetState(t.path, extUnchanged)
 	if t.buf.Version() == version {
 		t.buf.MarkSaved()
 	}

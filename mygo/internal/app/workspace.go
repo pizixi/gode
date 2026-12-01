@@ -298,7 +298,7 @@ func (a *App) etabPane(c *ui.Context, tb *ideTab, pane int8) {
 			if tb.preview {
 				nm.Italic()
 			}
-			if tb.extDeleted && !tb.extOrphan {
+			if !tb.diff && tb.virt == "" && d.extmodStates[tb.path] == extDeleted {
 				nm.TextColor(t.Tx4).Strikethrough()
 			}
 		}

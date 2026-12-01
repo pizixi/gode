@@ -172,14 +172,13 @@ func (a *App) autosave() {
 	d := a.ide
 	mode := a.prefs.Int(pEdAutosave, 1)
 	cur := d.cur()
-	if prev := d.lastActive; mode == 2 && prev != nil && (cur == nil || cur.id != prev.id) {
-		if (slices.Contains(d.tabs, prev) || slices.Contains(d.tabs2, prev)) &&
-			prev.dirty() && prev.virt == "" && !prev.extKeep && !prev.extOrphan && !prev.diskRO && !prev.draftRecovered && !prev.encodingBusy {
+	if prev := d.lastActive; mode == 2 && d.canAutosave(prev) && (cur == nil || cur.id != prev.id) {
+		if (slices.Contains(d.tabs, prev) || slices.Contains(d.tabs2, prev)) && prev.dirty() {
 			a.autosaveTab(prev)
 		}
 	}
 	d.lastActive = cur
-	if mode != 1 || cur == nil || cur.diff || cur.virt != "" || cur.buf == nil || cur.extKeep || cur.extOrphan || cur.diskRO || cur.draftRecovered || cur.encodingBusy {
+	if mode != 1 || !d.canAutosave(cur) {
 		return
 	}
 	v := cur.buf.Version()
@@ -193,6 +192,11 @@ func (a *App) autosave() {
 	} else if cur.dirty() && a.win != nil {
 		a.redrawSoon() // 还没到点:稍后再看一眼
 	}
+}
+
+func (d *ide) canAutosave(tab *ideTab) bool {
+	return tab != nil && tab.buf != nil && !tab.diff && tab.virt == "" && !tab.diskRO &&
+		!tab.draftRecovered && !tab.encodingBusy && d.extmodStates[tab.path] == extUnchanged
 }
 
 func (a *App) autosaveTab(t *ideTab) {

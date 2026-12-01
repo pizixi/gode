@@ -11,6 +11,19 @@
     return `<dialog ${attrs} aria-label="${action}前保存修改"><div class="dlg save-before"><strong>${action}前保存修改？</strong><p class="t2">以下 2 个文件有未保存的修改。</p><ul class="save-before-files" aria-label="未保存文件"><li>src/router.rs</li><li>tests/router_test.rs</li></ul>${saving ? '<p class="t3" role="status">正在保存 1 / 2…</p>' : state === 'error' ? '<p class="c-err" role="alert">tests/router_test.rs 保存失败，请检查写入权限后重试。</p>' : ''}<div class="f ai g2"><span class="grow"></span><button class="btn ghost" data-leave="cancel" ${saving ? 'disabled' : 'autofocus'}>取消</button><button class="btn danger" data-leave="discard" ${saving ? 'disabled' : ''}>${discard}</button><button class="btn pri" data-leave="save" ${saving ? 'disabled' : ''}>${save}</button></div></div></dialog>`;
   };
 
+  IDE.externalChange = mode => {
+    if (mode === 'deleted') return '<div class="draft-note" role="status"><span class="grow">router.rs 已在磁盘上被删除</span><button class="btn sm" data-action="external-keep">保留在编辑器</button><button class="btn sm ghost" data-action="external-close">关闭标签</button></div>';
+    if (mode === 'changed') return '<div class="draft-note" role="status"><span class="grow">磁盘上的 router.rs 已被其他程序修改</span><button class="btn sm" data-action="external-reload">重新载入</button><button class="btn sm ghost" data-action="external-keep">保留我的</button><button class="btn sm ghost" data-action="external-diff">查看差异</button></div>';
+    return '';
+  };
+
+  IDE.externalSave = mode => {
+    const recreate = mode === 'recreate';
+    const title = recreate ? '保存 router.rs？' : '用编辑器里的内容覆盖磁盘上的 router.rs？';
+    const detail = recreate ? '文件已在磁盘上被删除，保存将按当前路径重新创建该文件。' : '保存会替换磁盘上的版本。';
+    return `<dialog id="external-save" aria-label="${title}"><div class="dlg save-before"><strong>${title}</strong><p class="t2">${detail}</p><div class="f ai g2"><span class="grow"></span><button class="btn ghost" data-action="external-cancel" autofocus>取消</button><button class="btn pri" data-action="external-saved">${recreate ? '保存' : '覆盖保存'}</button></div></div></dialog>`;
+  };
+
   IDE.largeText = mode => mode === 'entry'
     ? '<div class="ide-proto-empty"><strong>server.log 超过 8 MiB</strong><p class="t3">可分段只读查看 UTF-8 文本。</p><button class="btn pri" data-action="large-read">只读查看</button></div>'
     : `<div class="dv-bar"><b>只读</b><span class="grow t3">第 1–512 行</span><button class="btn sm" disabled>上一页</button><button class="btn sm" data-action="large-read">下一页</button></div><div class="dv-bar"><input class="inp grow" aria-label="查找文本" placeholder="在文件中查找"><button class="btn sm" data-action="large-read">查找下一处</button><input class="inp" type="number" aria-label="行号" placeholder="跳到行" style="width:72px"></div>${mode === 'loading' || mode === 'error' ? `<div class="draft-note" role="status"><span class="grow">${mode === 'loading' ? '正在读取…' : '无法读取这一页，请重试。'}</span><button class="btn sm" data-action="large-read">${mode === 'loading' ? '停止' : '重试'}</button></div>` : ''}<div class="src mono"><div class="ln">[10:33:20] 启动工作区</div><div class="ln">[10:33:21] 开始读取日志</div></div>`;

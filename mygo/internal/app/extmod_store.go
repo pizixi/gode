@@ -1,9 +1,15 @@
 package app
 
-// 外部修改检测按当前项目保存状态，切换时清理相对路径索引。
-type extPathFlags struct {
-	keep, deleted, orphan bool
-}
+// 外部修改状态由同一路径的所有分栏共享。
+type extmodState uint8
+
+const (
+	extUnchanged extmodState = iota
+	extChanged               // 磁盘内容变化，等待用户处理。
+	extKeep                  // 用户保留编辑器版本，覆盖前仍需确认。
+	extDeleted               // 磁盘文件已删除，等待用户处理。
+	extOrphan                // 文件已删除，用户保留了打开的标签。
+)
 
 func (d *ide) extAlerted(p string, cur diskSnap) bool {
 	alerted, ok := d.extmodAlert[p]
@@ -17,9 +23,13 @@ func (d *ide) extMarkAlerted(p string, s diskSnap) {
 	d.extmodAlert[p] = s
 }
 
-func (d *ide) extSetFlags(p string, f extPathFlags) {
-	if d.extmodFlags == nil {
-		d.extmodFlags = map[string]extPathFlags{}
+func (d *ide) extSetState(p string, s extmodState) {
+	if s == extUnchanged {
+		delete(d.extmodStates, p)
+		return
 	}
-	d.extmodFlags[p] = f
+	if d.extmodStates == nil {
+		d.extmodStates = map[string]extmodState{}
+	}
+	d.extmodStates[p] = s
 }

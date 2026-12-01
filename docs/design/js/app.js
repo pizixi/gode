@@ -44,6 +44,7 @@
   editorPreview.previewTab = params.get('preview-tab');
   editorPreview.searchHit = params.get('match') === '1';
   state.session = params.get('project-session');
+  state.external = params.get('external');
   state.largeText = params.get('large-text');
   state.encoding = params.get('encoding');
   state.editorRules = params.get('editorconfig');
@@ -60,7 +61,7 @@
     const banner = state.session === 'draft-conflict'
       ? `<div class="draft-note" role="status"><span class="grow">已恢复草稿。磁盘上的文件已被修改。</span><button class="btn sm" ${action('draft-compare')}>比较差异</button><button class="btn sm ghost" ${action('session-dismiss')}>重新载入</button></div>`
       : state.session === 'draft' ? '<div class="draft-note" role="status">已恢复未保存草稿。保存后写入磁盘。</div>' : '';
-    return banner + (state.session === 'draft-compare' ? IDE.diffView() : IDE.editor(editorPreview));
+    return banner + IDE.externalChange(state.external) + (state.session === 'draft-compare' || state.external === 'diff' ? IDE.diffView() : IDE.editor(editorPreview));
   };
   const work = (page) => `<div class="ide-proto-body">${state.scheme === 'c' ? `<aside class="ide-proto-rail">${buttons()}</aside>` : ''}${state.side ? sidebar() : ''}<section class="ide-proto-main"><div class="ide-proto-editor-row" style="--right-width:${state.rightWidth}px"><div class="ide-proto-editor">${page === 'empty' ? empty() : page === 'merge' ? WS.conflict() : page === 'diff' ? IDE.diffView({ operation: state.diffOperation, sel: !!state.diffOperation }) : ['work', 'search'].includes(page) ? sessionEditor() : IDE.editor({})}</div>${state.rightOpen ? IDE.rightPanel(state) : ''}</div>${state.panel || page === 'problems' ? IDE.bpanel(page === 'problems' ? 'problems' : 'term', { history: page === 'terminal', reflow: page === 'terminal' && params.get('term') === 'reflow' }) : ''}</section></div>`;
   const desc = (title, detail, control) => `<div class="set-row"><div class="grow"><div class="m">${title}</div><div class="d">${detail}</div></div>${control}</div>`;
@@ -183,6 +184,12 @@
     if (state.page === 'work' && state.session === 'save-error') {
       $('.ide-proto-content').insertAdjacentHTML('beforeend', `<div class="pop" role="status" style="position:absolute;right:12px;bottom:35px;padding:10px"><strong>项目会话未保存</strong><p class="t3">请检查应用数据目录是否可写。</p><button class="btn" ${action('session-dismiss')}>重试保存</button></div>`);
     }
+    if (state.page === 'work' && ['overwrite', 'recreate'].includes(state.external)) {
+      $('#vmain').insertAdjacentHTML('beforeend', IDE.externalSave(state.external));
+      const dialog = $('#external-save');
+      dialog.addEventListener('cancel', () => { state.external = state.external === 'recreate' ? 'deleted' : 'changed'; render(); });
+      dialog.showModal();
+    }
     if (state.nav === 'search' && state.replacement === 'preview') {
       $('#vmain').insertAdjacentHTML('beforeend', IDE.replacePreview());
       const dialog = $('#replace-preview');
@@ -240,6 +247,10 @@
     switch (id) {
       case 'toggle-restore': state.restore = !state.restore; break;
       case 'session-dismiss': state.session = ''; break;
+      case 'external-reload': case 'external-keep': case 'external-saved': state.external = ''; break;
+      case 'external-cancel': state.external = state.external === 'recreate' ? 'deleted' : 'changed'; break;
+      case 'external-close': state.external = ''; state.session = 'confirm-tab'; break;
+      case 'external-diff': state.external = 'diff'; break;
       case 'search-hit': editorPreview.searchHit = true; break;
       case 'replace-start': state.replacement = 'writing'; break;
       case 'replace-cancel': state.replacement = ''; break;
