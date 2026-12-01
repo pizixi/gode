@@ -157,5 +157,5 @@ func (a *App) rebuildDiff(tb *ideTab) {
 	if tb == nil || tb.dv == nil {
 		return
 	}
-	a.applyDiffSource(tb, tb.dvOld, tb.dvNew)
+	a.applyDiffSource(tb, tb.dvOld, tb.dvNew, tb.diffWorkMissing)
 }

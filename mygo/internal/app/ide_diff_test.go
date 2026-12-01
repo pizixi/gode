@@ -80,23 +80,56 @@ func TestEditableDiffPreservesWhitespaceAndLineEndings(t *testing.T) {
 	tab.dk, tab.dv.Editable = dkWork, true
 	a := &App{ide: d, prefs: prefs.Memory()}
 	a.prefs.Set(pDiffIgnWS, true)
-	a.applyDiffSource(tab, old, work)
+	a.applyDiffSource(tab, old, work, false)
 	if got := tab.dv.New.String(); got != normEOL(work) || tab.dv.Old.Line(0) != "a    b" {
 		t.Fatalf("仅应调整只读侧的空白，工作区实际为 %q", got)
 	}
-	if err := d.save(); err != nil {
-		t.Fatal(err)
-	}
+	a.saveCurrent()
 	if got, err := fs.Read(name); err != nil || got != work {
 		t.Fatalf("无修改的保存不应改写文件，实际 %q，错误 %v", got, err)
 	}
 
 	tab.dv.New.Edit(editor.Edit{Text: "新增\n"})
-	if err := d.save(); err != nil {
-		t.Fatal(err)
-	}
+	a.saveCurrent()
 	if got, err := fs.Read(name); err != nil || got != "新增\r\n"+work {
 		t.Fatalf("保存应保留 CRLF 和原有空白，实际 %q，错误 %v", got, err)
+	}
+}
+
+func TestEditableDiffKeepsEditsWhenDiskChanges(t *testing.T) {
+	const p = "example.txt"
+	const base = "第一行\r\n第二行\n"
+	const latest = "第一行\n第二行\r\n"
+	fs := workspace.NewMem("项目", map[string]string{p: base})
+	a := &App{ide: &ide{fs: fs}, prefs: prefs.Memory()}
+	a.openDiffKind(dkWork, p, true)
+	tab := a.ide.cur()
+	tab.dv.New.Edit(editor.Edit{Text: "未保存的编辑\n"})
+	edited := tab.dv.New.String()
+	if err := fs.Write(p, latest); err != nil {
+		t.Fatal(err)
+	}
+	// 刷新差异后，保存仍应核对编辑开始时的原始内容。
+	a.reloadDiffSource(tab)
+	a.saveCurrent()
+	if got, err := fs.Read(p); err != nil || got != latest {
+		t.Fatalf("版本冲突时磁盘内容 %q，错误 %v", got, err)
+	}
+	if tab.dvNew != base || tab.dv.New.String() != edited || !tab.hasEdits() || tab.diffIssue != errDiffDiskChanged.Error() {
+		t.Fatalf("版本冲突时应保留编辑和写入基准，当前提示 %q", tab.diffIssue)
+	}
+}
+
+func TestEditableDiffSavesOriginallyAbsentFile(t *testing.T) {
+	const p = "absent.txt"
+	fs := workspace.NewMem("项目", nil)
+	a := &App{ide: &ide{fs: fs}, prefs: prefs.Memory()}
+	a.openDiffKind(dkWork, p, true)
+	tab := a.ide.cur()
+	tab.dv.New.Edit(editor.Edit{Text: "新内容"})
+	a.saveCurrent()
+	if got, err := fs.Read(p); err != nil || got != "新内容" || tab.diffWorkMissing || tab.hasEdits() {
+		t.Fatalf("保存新文件后内容 %q，错误 %v，提示 %q", got, err, tab.diffIssue)
 	}
 }
 

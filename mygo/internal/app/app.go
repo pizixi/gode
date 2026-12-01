@@ -413,12 +413,7 @@ func (a *App) shortcuts(c *ui.Context) {
 	case c.Shortcut(ui.Ctrl|ui.Shift, ui.KeyMinus):
 		a.navGo(1)
 	case a.shortcutHit(c, "save", ui.Cmd, ui.KeyS):
-		if !a.extmodSaveIntercept() {
-			if err := a.ide.save(); err != nil {
-				a.toast = "保存失败：" + err.Error()
-				log.Warn("保存失败", "err", err)
-			}
-		}
+		a.saveCurrent()
 	case a.shortcutHit(c, "settings", ui.Cmd, ui.KeyComma):
 		a.openSettings(a.setTab)
 	case a.screen == ScreenSettings && !a.paletteOn && a.set.query == "" && c.Shortcut(0, ui.KeyEscape):

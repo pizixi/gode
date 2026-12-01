@@ -104,6 +104,10 @@ func (a *App) saveNextBeforeLeaving(save *leaveSave) {
 		fail(errors.New("文件为只读"))
 		return
 	}
+	if d.diffSave != nil && d.diffSave.path == tab.path {
+		fail(errors.New("差异正在保存，请稍后重试"))
+		return
+	}
 	for _, other := range a.allFileTabs() {
 		if other.path == tab.path && other.editBuffer() != buf && other.hasEdits() {
 			fail(errors.New("同一文件有两份未保存的修改，请分别处理"))
@@ -116,26 +120,26 @@ func (a *App) saveNextBeforeLeaving(save *leaveSave) {
 	p, text, version := tab.path, buf.String(), buf.Version()
 	base, diskEOL, eol := tab.saved, tab.eolSaved(), tab.targetEOL()
 	format, diff := tab.encoding, tab.diff
+	diffBase, diffMissing := tab.dvNew, tab.diffWorkMissing
 	if diff {
-		base = tab.dvNew
-		diskEOL = detectEOL(base)
-		eol = diskEOL
-		base = normEOL(base)
+		eol = detectEOL(diffBase)
 	}
 	fs := d.fs
 	a.bg("离开前保存", func() func() {
 		end := diag.SpanSlow("ide", "离开前保存", sessionCheck, "path", p)
 		defer end()
 		disk, err := fs.Read(p)
-		if err == nil && !diff {
+		if diff {
+			err = validateDiffVersion(disk, err, diffBase, diffMissing)
+		} else if err == nil {
 			var versionFormat fileEncoding
 			disk, versionFormat, err = decodeFileText(disk, format.name)
 			if err == nil && versionFormat.label() != format.label() {
 				err = errors.New("磁盘编码已变化，请取消后比较差异")
 			}
-		}
-		if err == nil && (normEOL(disk) != base || detectEOL(disk) != diskEOL) {
-			err = errors.New("磁盘内容已变化，请取消后比较差异")
+			if err == nil && (normEOL(disk) != base || detectEOL(disk) != diskEOL) {
+				err = errors.New("磁盘内容已变化，请取消后比较差异")
+			}
 		}
 		var written string
 		if err == nil {
@@ -165,13 +169,8 @@ func (a *App) saveNextBeforeLeaving(save *leaveSave) {
 			if !snap.mod.IsZero() {
 				a.setDiskSnap(p, snap)
 			}
-			if tab.diff {
-				tab.dvNew = written
-				d.invalidate()
-				d.syncSavedFile(p, written)
-				if buf.Version() == version {
-					buf.MarkSaved()
-				}
+			if diff {
+				d.finishDiffSave(tab, written, version)
 			} else {
 				d.finishTextSave(tab, text, eol, version, false)
 			}

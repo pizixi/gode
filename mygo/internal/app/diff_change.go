@@ -16,6 +16,8 @@ import (
 	"gode/internal/workspace"
 )
 
+var errDiffDiskChanged = errors.New("工作区文件已变化。已保留差异中的修改，请打开文件对照。")
+
 type diffSource struct {
 	fs              workspace.FS
 	repo            vcs.Repo
@@ -28,7 +30,7 @@ func (a *App) sourceForDiff(kind, path string) diffSource {
 	return diffSource{fs: a.ide.fs, repo: repo, kind: kind, path: path, rel: rel, demo: a.runDemo}
 }
 
-func (s diffSource) read(ctx context.Context) (old, work, label string, err error) {
+func (s diffSource) read(ctx context.Context) (old, work, label string, missing bool, err error) {
 	blob := func(rev string) (string, error) {
 		if cli, ok := s.repo.(*vcs.CLI); ok {
 			text, err := cli.ReadBlob(ctx, rev, s.rel, workspace.MaxRead)
@@ -65,17 +67,17 @@ func (s diffSource) read(ctx context.Context) (old, work, label string, err erro
 	}
 	work, err = s.fs.Read(s.path)
 	if errors.Is(err, os.ErrNotExist) {
-		err = nil
+		missing, err = true, nil
 	}
 	if err != nil {
 		return
 	}
 	if s.kind == dkWork {
 		old, err = blob("")
-		return old, work, "暂存区 ↔ 工作区", err
+		return old, work, "暂存区 ↔ 工作区", missing, err
 	}
 	old, err = blob("HEAD")
-	return old, work, "HEAD ↔ 工作区", err
+	return old, work, "HEAD ↔ 工作区", missing, err
 }
 
 func (a *App) changeDiffHunk(tab *ideTab, index int, verb string, staged bool) {
@@ -102,14 +104,14 @@ func (a *App) changeDiff(tab *ideTab, verb, target string, staged bool, hunks []
 		tab.diffIssue = "文件所在的 Git 仓库已不可用"
 		return
 	}
-	beforeOld, beforeNew := tab.dvOld, tab.dvNew
+	beforeOld, beforeNew, beforeMissing := tab.dvOld, tab.dvNew, tab.diffWorkMissing
 	tab.cancelDiffLoad()
 	what := verb + target
 	tab.diffBusy, tab.diffIssue, a.sc.busy = true, "", what
 	a.bg("写入选中的差异", func() func() {
 		defer diag.SpanSlow("scm", what, 400*time.Millisecond, "path", src.path)()
-		old, work, _, err := src.read(context.Background())
-		stale := err == nil && (old != beforeOld || work != beforeNew)
+		old, work, _, missing, err := src.read(context.Background())
+		stale := err == nil && (old != beforeOld || work != beforeNew || missing != beforeMissing)
 		var written string
 		if err == nil && !stale {
 			toOld := staged && src.kind == dkWork
@@ -124,6 +126,7 @@ func (a *App) changeDiff(tab *ideTab, verb, target string, staged bool, hunks []
 					old = written
 				} else {
 					work = written
+					missing = false
 				}
 			}
 		}
@@ -140,7 +143,7 @@ func (a *App) changeDiff(tab *ideTab, verb, target string, staged bool, hunks []
 				log.Warn("写入差异失败", "path", src.path, "err", err)
 				return
 			}
-			a.applyDiffSource(tab, old, work)
+			a.applyDiffSource(tab, old, work, missing)
 			if stale {
 				tab.diffIssue = "暂存区或工作区已变化。差异已刷新，请重新选择。"
 				if a.diffSelTab == tab {
@@ -161,8 +164,11 @@ func (a *App) changeDiff(tab *ideTab, verb, target string, staged bool, hunks []
 	})
 }
 
-func (a *App) applyDiffSource(tab *ideTab, old, work string) {
-	tab.dvOld, tab.dvNew = old, work
+func (a *App) applyDiffSource(tab *ideTab, old, work string, missing bool) {
+	tab.dvOld = old
+	if !tab.dv.New.Modified() {
+		tab.dvNew, tab.diffWorkMissing = work, missing
+	}
 	old, work = normEOL(old), normEOL(work)
 	if a.diffIgnoreWS() {
 		// 对齐只读侧，工作区缓冲区始终保留可写回的真实文本。
@@ -175,6 +181,87 @@ func (a *App) applyDiffSource(tab *ideTab, old, work string) {
 		tab.dv.New.Reset(work)
 	}
 	a.syncDiffAnns(tab)
+}
+
+func validateDiffVersion(disk string, err error, base string, missing bool) error {
+	if errors.Is(err, os.ErrNotExist) {
+		if missing {
+			return nil
+		}
+		return errDiffDiskChanged
+	}
+	if err != nil {
+		return err
+	}
+	if missing || disk != base {
+		return errDiffDiskChanged
+	}
+	return nil
+}
+
+func (a *App) saveDiffEdits(tab *ideTab) {
+	if !tab.hasEdits() || tab.dk == dkStaged || tab.diffBusy {
+		return
+	}
+	d := a.ide
+	if d.diffSave != nil || a.sc.busy != "" || a.sr.replaceTask != nil && a.sr.replaceTask.writing {
+		tab.diffIssue = "工作区正在写入，请稍后保存差异。"
+		return
+	}
+	if a.anyDirtyForPath(tab.path) {
+		tab.diffIssue = "同一文件还有未保存的编辑，请打开文件对照。"
+		return
+	}
+	const action = "保存差异"
+	fs, p := d.fs, tab.path
+	base, missing := tab.dvNew, tab.diffWorkMissing
+	text, version := tab.dv.New.String(), tab.dv.New.Version()
+	tab.cancelDiffLoad()
+	tab.keepEditedPreview()
+	tab.diffBusy, tab.diffIssue = true, ""
+	d.diffSave, a.sc.busy = tab, action
+	a.bg(action, func() func() {
+		defer diag.SpanSlow("scm", action, 200*time.Millisecond, "path", p)()
+		written := withEOL(text, detectEOL(base))
+		disk, err := fs.Read(p)
+		err = validateDiffVersion(disk, err, base, missing)
+		if err == nil {
+			err = fs.Write(p, written)
+		}
+		return func() {
+			tab.diffBusy = false
+			if a.ide != d || d.fs != fs || d.diffSave != tab {
+				return
+			}
+			d.diffSave = nil
+			if a.sc.busy == action {
+				a.sc.busy = ""
+			}
+			if err != nil {
+				if errors.Is(err, errDiffDiskChanged) {
+					tab.diffIssue = err.Error()
+				} else {
+					tab.diffIssue = "保存差异失败：" + friendlyReadErr(err)
+				}
+				log.Warn("保存差异失败", "path", p, "err", err)
+				return
+			}
+			d.finishDiffSave(tab, written, version)
+			a.sc.last = time.Time{}
+			a.sc.loading = false
+			a.sc.gen++
+			log.Info("已保存差异", "path", p)
+		}
+	})
+}
+
+func (d *ide) finishDiffSave(tab *ideTab, written string, version uint64) {
+	tab.dvNew, tab.diffWorkMissing = written, false
+	if tab.dv.New.Version() == version {
+		tab.dv.New.MarkSaved()
+	}
+	d.invalidate()
+	d.syncSavedFile(tab.path, written)
 }
 
 func (a *App) diffOperationBar(c *ui.Context, tab *ideTab) {
@@ -206,7 +293,7 @@ func (a *App) reloadDiffSource(tab *ideTab) {
 	tab.diffBusy = true
 	a.bg("刷新差异", func() func() {
 		defer diag.SpanSlow("scm", "刷新差异", 250*time.Millisecond)()
-		old, work, _, err := src.read(context.Background())
+		old, work, _, missing, err := src.read(context.Background())
 		return func() {
 			tab.diffBusy = false
 			if a.ide.fs == src.fs {
@@ -214,7 +301,7 @@ func (a *App) reloadDiffSource(tab *ideTab) {
 					tab.diffIssue = "刷新失败：" + friendlyReadErr(err)
 				} else {
 					tab.diffIssue = ""
-					a.applyDiffSource(tab, old, work)
+					a.refreshLoadedDiff(tab, old, work, missing)
 				}
 			}
 		}
@@ -232,6 +319,8 @@ func (a *App) demoDiffOperation(mode string) {
 			tab.diffBusy = true
 		case "stale":
 			tab.diffIssue = "暂存区或工作区已变化。差异已刷新，请重新选择。"
+		case "save-stale":
+			tab.diffIssue = errDiffDiskChanged.Error()
 		case "error":
 			tab.diffIssue = "写入失败。请检查文件权限后重试。"
 		}

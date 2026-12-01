@@ -220,11 +220,7 @@ func (a *App) palCommands() (cmds []palItem, common map[int]bool) {
 			a.moveToTerminalCommand(tp, act.step, act.failed)
 		})
 	}
-	add("download", "保存当前文件", "⌘S", "把当前编辑器标签写回磁盘。", func() {
-		if !a.extmodSaveIntercept() {
-			_ = a.ide.save()
-		}
-	})
+	add("download", "保存当前文件", "⌘S", "把当前编辑器标签写回磁盘。", a.saveCurrent)
 	for _, s := range theme.Schemes {
 		s := s
 		add("cols", "布局:"+s.Name, "", "把整个窗口切到「"+s.Name+"」布局方案。", func() { a.setScheme(s.ID) })

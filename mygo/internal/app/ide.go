@@ -23,6 +23,7 @@ type ideTab struct {
 	diff            bool
 	dvOld           string // 差异标签上次载入的旧侧 / 新侧(refreshDiffTabs 用来判断工作区一侧有没有被用户改过)
 	dvNew           string
+	diffWorkMissing bool
 	diffBusy        bool
 	diffIssue       string
 	diffLoad        *diffLoadTask
@@ -234,6 +235,7 @@ type ide struct {
 	tps        []*termPanel // 真实终端标签(真实模式),每个一个独立的 shell
 	tpSel      int          // 当前终端标签
 	lastActive *ideTab      // 自动保存(失焦):上一帧的活动标签
+	diffSave   *ideTab      // 正在后台写入的差异编辑。
 	termTabSt  ui.ScrollState
 	termTabIx  int             // 标签条已滚入可见的终端下标
 	termTabW   map[int]float32 // 各终端标签上一帧宽度
@@ -352,6 +354,7 @@ func (d *ide) useFS(fs workspace.FS, git map[string]string, head func(string) (s
 	d.tabs, d.tabs2, d.active, d.active2, d.sel = nil, nil, "", "", ""
 	d.splitDir, d.splitFrac, d.paneSel = 0, 0, 0
 	d.closed, d.fileFolds, d.lastActive = nil, nil, nil
+	d.diffSave = nil
 	d.open, d.sections, d.rootShut = map[string]bool{}, map[string]bool{}, false
 	d.treeLineKey, d.treeOpenSet = treeLineKey{}, nil
 	d.fltOpen, d.flt, d.fltKey, d.fltVis, d.fltN = false, "", "", nil, 0
@@ -693,27 +696,26 @@ func (d *ide) closeOnPane(id string, tabs *[]*ideTab, active *string) {
 // save 保存当前文件。
 func (d *ide) save() error { return d.saveTab(d.cur()) }
 
-func (d *ide) saveTab(t *ideTab) error {
-	if t != nil && t.diff && t.dv != nil && t.dv.Editable && t.dk != dkStaged { // 差异的工作区一侧:写回文件
-		if t.diffBusy {
-			return errors.New("差异正在写入，请稍后保存")
-		}
-		if !t.dv.New.Modified() {
-			return nil
-		}
-		t.keepEditedPreview()
-		src := withEOL(t.dv.New.String(), detectEOL(t.dvNew))
-		if err := d.fs.Write(t.path, src); err != nil {
-			return err
-		}
-		t.dvNew = src
-		t.dv.New.MarkSaved()
-		d.invalidate()
-		d.syncSavedFile(t.path, src)
-		return nil
+func (a *App) saveCurrent() {
+	if a.extmodSaveIntercept() {
+		return
 	}
+	if t := a.ide.cur(); t != nil && t.diff {
+		a.saveDiffEdits(t)
+		return
+	}
+	if err := a.ide.save(); err != nil {
+		a.toast = "保存失败：" + err.Error()
+		log.Warn("保存失败", "err", err)
+	}
+}
+
+func (d *ide) saveTab(t *ideTab) error {
 	if t == nil || t.diff || t.buf == nil {
 		return nil
+	}
+	if d.diffSave != nil && d.diffSave.path == t.path {
+		return errors.New("差异正在保存，请稍后重试")
 	}
 	if t.encodingBusy {
 		return errors.New("正在按编码打开，请稍后保存")

@@ -46,14 +46,14 @@ func (a *App) loadDiff(tab *ideTab, force, refresh bool) {
 		var err error
 		var dv *editor.DiffState
 		var media *imgDiffState
-		large := false
+		large, missing := false, false
 		if !force && diskBacked(src.fs, src.path) {
 			if st, statErr := os.Stat(src.fs.Abs(src.path)); statErr == nil {
 				large = vcs.ExceedsDiffLimit(st.Size(), limit)
 			}
 		}
 		if !large && ctx.Err() == nil {
-			old, work, label, err = src.read(ctx)
+			old, work, label, missing, err = src.read(ctx)
 			if err == nil {
 				size := int64(max(len(old), len(work)))
 				large = !force && vcs.ExceedsDiffLimit(size, limit)
@@ -80,13 +80,14 @@ func (a *App) loadDiff(tab *ideTab, force, refresh bool) {
 				tab.diffLarge = true
 				tab.diffLoadMessage = "文件超过设置中的差异大小上限（" + limit + "）。"
 			case refresh:
-				a.refreshLoadedDiff(tab, old, work)
+				a.refreshLoadedDiff(tab, old, work, missing)
 			case dv != nil:
 				tab.dv, tab.imgd, tab.label, tab.dvOld, tab.dvNew = dv, media, label, old, work
+				tab.diffWorkMissing = missing
 				tab.dv.Editable = tab.dk != dkStaged
 				a.configureDiff(tab)
 				if a.diffIgnoreWS() && tab.imgd == nil {
-					a.applyDiffSource(tab, old, work)
+					a.applyDiffSource(tab, old, work, missing)
 				}
 				diag.PerfLog("scm", "打开差异到可显示", "耗时", time.Since(started))
 			}
@@ -94,26 +95,34 @@ func (a *App) loadDiff(tab *ideTab, force, refresh bool) {
 	})
 }
 
-func (a *App) refreshLoadedDiff(tab *ideTab, old, work string) {
-	if tab.diffBusy || old == tab.dvOld && work == tab.dvNew {
+func (a *App) refreshLoadedDiff(tab *ideTab, old, work string, missing bool) {
+	workChanged := work != tab.dvNew || missing != tab.diffWorkMissing
+	if tab.diffBusy || old == tab.dvOld && !workChanged {
 		return
 	}
 	if tab.imgd != nil {
 		a.refreshImgDiff(tab, old, work)
 		if !tab.imgd.textOK {
 			tab.dvOld, tab.dvNew = old, work
+			tab.diffWorkMissing = missing
 			return
 		}
 	}
 	edited := tab.dk != dkStaged && (tab.dv.New.Modified() || tab.dv.New.String() != normEOL(tab.dvNew))
 	if edited {
+		if workChanged {
+			tab.diffIssue = errDiffDiskChanged.Error()
+		}
 		if old != tab.dvOld {
 			tab.dvOld = old
 			tab.dv.Old.Reset(old)
 		}
 		return
 	}
-	a.applyDiffSource(tab, old, work)
+	if tab.diffIssue == errDiffDiskChanged.Error() {
+		tab.diffIssue = ""
+	}
+	a.applyDiffSource(tab, old, work, missing)
 }
 
 func (a *App) diffLoadingView(c *ui.Context, tab *ideTab) {

@@ -255,7 +255,9 @@
       case 'replace-start': state.replacement = 'writing'; break;
       case 'replace-cancel': state.replacement = ''; break;
       case 'replace-preview': state.replacement = 'preview'; break;
-      case 'diff-refresh': state.diffOperation = ''; break;
+      case 'diff-refresh':
+        if (state.diffOperation !== 'save-stale') state.diffOperation = '';
+        break;
       case 'palette-close': state.paletteLoad = false; break;
       case 'search-details': state.searchDetails = !state.searchDetails; break;
       case 'search-ignored': state.searchIgnored = !state.searchIgnored; break;

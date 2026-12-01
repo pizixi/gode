@@ -89,6 +89,9 @@ func (a *App) writeSearchReplacement(r search.Replacer, files []search.FileResul
 	s, d := &a.sr, a.ide
 	fs := d.fs
 	blocked, opened := make(map[string]string), make(map[string]bool)
+	if tab := d.diffSave; tab != nil {
+		blocked[tab.path] = "正在保存差异"
+	}
 	for _, tab := range a.allFileTabs() {
 		if isFileTab(tab) {
 			opened[tab.path] = true
