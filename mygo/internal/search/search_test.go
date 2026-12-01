@@ -58,6 +58,7 @@ func TestRunDenseUnicodeLineLimit(t *testing.T) {
 	fs := workspace.NewMem("p", map[string]string{"dense.txt": line + "\r\n猫"})
 	queries := map[string]Query{
 		"字面量":      {Text: "猫"},
+		"必含字符的正则":  {Text: `[猫虎]`, Regex: true},
 		"可匹配空串的正则": {Text: `猫|x*`, Regex: true},
 	}
 	for name, q := range queries {
@@ -74,6 +75,19 @@ func TestRunDenseUnicodeLineLimit(t *testing.T) {
 				t.Fatalf("末尾命中应在首行停在上限，行 %d，列 %d-%d", last.Line, last.Col, last.End)
 			}
 		})
+	}
+}
+
+func TestPreviewOfSearchMatchSkipsLongIndent(t *testing.T) {
+	line := strings.Repeat(" \t", 10000) + "甲猫乙猫"
+	fs := workspace.NewMem("项目", map[string]string{"indent.txt": line})
+	res, err := Run(context.Background(), fs, Query{Text: "猫"})
+	if err != nil || res.Total != 2 || len(res.Files) != 1 {
+		t.Fatalf("预期两处命中，实际 %d 处，错误 %v", res.Total, err)
+	}
+	pre, hit, post := Preview(res.Files[0].Matches[1], 30)
+	if pre != "甲猫乙" || hit != "猫" || post != "" {
+		t.Fatalf("第二处命中的预览为 %q、%q、%q", pre, hit, post)
 	}
 }
 

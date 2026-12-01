@@ -7,6 +7,8 @@ import (
 	"crypto/sha256"
 	"errors"
 	"regexp"
+	"regexp/syntax"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -45,6 +47,7 @@ type Match struct {
 	Col, End           int
 	Text               string // 整行(不含换行)
 	startByte, endByte int    // 预览直接从字节边界开始读取。
+	indentBytes        int    // 整行的前导空格和制表符字节数。
 }
 
 // FileResult 是一个文件里的全部命中。
@@ -79,6 +82,31 @@ func Compile(q Query) (*regexp.Regexp, error) {
 	return regexp.Compile(pat)
 }
 
+// requiresRune 判断每次匹配是否都经过至少一个字符。边界断言按可能匹配空串处理。
+func requiresRune(re *syntax.Regexp) bool {
+	switch re.Op {
+	case syntax.OpNoMatch, syntax.OpCharClass, syntax.OpAnyChar, syntax.OpAnyCharNotNL:
+		return true
+	case syntax.OpLiteral:
+		return len(re.Rune) > 0
+	case syntax.OpConcat:
+		return slices.ContainsFunc(re.Sub, requiresRune)
+	case syntax.OpAlternate:
+		for _, sub := range re.Sub {
+			if !requiresRune(sub) {
+				return false
+			}
+		}
+		return true
+	case syntax.OpCapture, syntax.OpPlus:
+		return requiresRune(re.Sub[0])
+	case syntax.OpRepeat:
+		return re.Min > 0 && requiresRune(re.Sub[0])
+	default:
+		return false
+	}
+}
+
 // Run 搜索整个项目;ctx 取消时返回已找到的部分与 ctx.Err()。
 func Run(ctx context.Context, fs workspace.FS, q Query) (Result, error) {
 	re, err := Compile(q)
@@ -86,13 +114,19 @@ func Run(ctx context.Context, fs workspace.FS, q Query) (Result, error) {
 		return Result{}, err
 	}
 	inc, exc := parseGlobs(q.Include), parseGlobs(q.Exclude)
+	nonEmpty := !q.Regex
+	if q.Regex {
+		if parsed, err := syntax.Parse(re.String(), syntax.Perl); err == nil {
+			nonEmpty = requiresRune(parsed)
+		}
+	}
 	var res Result
 	textBudget := maxMatchText
 	checkFile := func(path string) {
 		if len(inc) > 0 && !anyMatch(inc, path) || anyMatch(exc, path) {
 			return
 		}
-		fr := searchFile(ctx, fs, path, re, MaxMatches-res.Total, q.Regex, &textBudget, &res.Truncated)
+		fr := searchFile(ctx, fs, path, re, MaxMatches-res.Total, nonEmpty, &textBudget, &res.Truncated)
 		if len(fr.Matches) > 0 {
 			res.Files = append(res.Files, fr)
 			res.Total += len(fr.Matches)
@@ -171,7 +205,7 @@ func cutLine(text string) (line, rest string) {
 	return line, rest
 }
 
-func searchFile(ctx context.Context, fs workspace.FS, p string, re *regexp.Regexp, room int, regex bool, budget *int, capped *bool) FileResult {
+func searchFile(ctx context.Context, fs workspace.FS, p string, re *regexp.Regexp, room int, nonEmpty bool, budget *int, capped *bool) FileResult {
 	fr := FileResult{Path: p}
 	src, ok := readable(fs, p)
 	if !ok {
@@ -184,10 +218,10 @@ func searchFile(ctx context.Context, fs workspace.FS, p string, re *regexp.Regex
 		line, remaining := cutLine(rest)
 		rest = remaining
 		limit := -1
-		if !regex { // 字面量不会匹配空串，可以按剩余名额限制匹配数。
+		if nonEmpty { // 只需提取剩余名额内的匹配。
 			limit = room - len(fr.Matches)
 		}
-		var prevByte, prevCol int
+		var prevByte, prevCol, indentBytes int
 		var text string
 		for _, loc := range re.FindAllStringIndex(line, limit) {
 			if loc[1] == loc[0] { // 空匹配(如 a* )不算
@@ -204,13 +238,14 @@ func searchFile(ctx context.Context, fs workspace.FS, p string, re *regexp.Regex
 				*budget -= len(line)
 				// 同一行的命中共用文本，避免结果继续持有整份文件。
 				text = strings.Clone(line)
+				indentBytes = len(line) - len(strings.TrimLeft(line, " \t"))
 			}
 			if len(fr.Matches) == 0 {
 				fr.Digest = sha256.Sum256([]byte(src))
 			}
 			fr.Matches = append(fr.Matches, Match{
 				Path: p, Line: lineNumber, Col: col, End: end, Text: text,
-				startByte: loc[0], endByte: loc[1],
+				startByte: loc[0], endByte: loc[1], indentBytes: indentBytes,
 			})
 			if len(fr.Matches) >= room {
 				return fr
@@ -440,18 +475,19 @@ func matchCase(orig, repl string) string {
 
 // Preview 把命中行拆成前文、命中和后文，去掉行首缩进并限制总字符数。
 func Preview(m Match, maxRunes int) (pre, hit, post string) {
-	start, end := m.startByte, m.endByte
+	start, end, indentBytes := m.startByte, m.endByte, m.indentBytes
 	if end <= start {
 		col := max(0, m.Col)
 		start = bytesForRunes(m.Text, col)
 		end = start + bytesForRunes(m.Text[start:], max(0, m.End-col))
+		indentBytes = start - len(strings.TrimLeft(m.Text[:start], " \t"))
 	}
 	hit = clipPreviewPrefix(m.Text[start:end], maxRunes)
 	room := maxRunes - utf8.RuneCountInString(hit)
 	if room <= 0 {
 		return "", hit, ""
 	}
-	pre = clipPreviewSuffix(strings.TrimLeft(m.Text[:start], " \t"), room/3)
+	pre = clipPreviewSuffix(m.Text[min(start, indentBytes):start], room/3)
 	post = clipPreviewPrefix(m.Text[end:], room-utf8.RuneCountInString(pre))
 	return pre, hit, post
 }
