@@ -102,6 +102,7 @@ Windows 开发和打包脚本从 NuGet 自动获取已上架的最新[微软 Con
 <summary>调试入口</summary>
 
 - `GODE_PROJECT` 选择工作区，`GODE_HOME` 隔离数据目录，`GODE_THEME` / `GODE_SCHEME` 选择外观，`GODE_WIN_W` / `GODE_WIN_H` 设置窗口尺寸。
+- Windows 普通窗口默认用 CPU 渲染以降低启动内存。需要 GPU 加速时，在 PowerShell 中先设置 `$env:MYGO_GPU = '1'` 再启动。Windows 原生磨砂的默认合成路径不变。
 - `GODE_SCREEN=settings` 配合 `GODE_TAB=appearance` 直达外观设置。`GODE_ED` 或 `cmd/shot -ed` 可定位到编辑器状态，例如 `closeall`、`refs:demo`、`scope:hover`、`lightbox`。
 - `rightpanel:live` 打开真实项目的右侧终端；演示模式可用 `rightpanel:panel`、`rightpanel:grid`、`rightpanel:find`、`rightpanel:empty`、`rightpanel:no-project`、`rightpanel:loading`、`rightpanel:error` 或 `rightpanel:confirm`。
 - `rightpanel:reflow`、`termstate:reflow` 使用同一个终端内核演示长历史、中英文混排和宽度重排，不启动 Shell。

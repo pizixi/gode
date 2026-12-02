@@ -8,6 +8,7 @@
     ['快速打开和执行命令', '复用命令面板，Ctrl/⌘+P 只找文件，Ctrl/⌘+Shift+P 只列命令。同名文件显示根目录与相对路径。快速打开的输入框右侧可切换是否遵循忽略规则，作用于本次文件查找。设计稿用 #page=work&amp;palette=files 查看默认状态，加上 &amp;palette-ignored=1 查看包含忽略文件。演示版用 GODE_ED=palette-mode:files、palette-mode:files-ignored 或 palette-mode:commands 查看。', '已实现 · 未实机测试'],
     ['命令面板后台查找', '命令立即可用。最多缓存 5,000 个文件路径，预览只读取开头 32 KiB，结果更新时保留选中项。预览：#page=work&amp;palette=loading；演示版：GODE_ED=palette-loading。', '已实现 · 未实机测试'],
     ['编辑器工作台', '文件、搜索、源代码管理、编辑器标签与底部面板共用同一工作台。真实模式不初始化演示项目数据。', '已实现 · 未实机测试'],
+    ['Windows 工作台启动内存', '未启用原生磨砂时，窗口默认使用 MyGo 的 CPU 渲染路径，避免首帧初始化 Direct3D 渲染设备。界面布局不变；启动前指定 MYGO_GPU=1 可沿用 GPU 渲染。macOS、Linux 和默认的 Windows 原生磨砂路径不变。', '已实现 · 未实机测试'],
     ['文件写入', '工作区内外的文件通过各自的临时文件写入，再替换目标文件。保存保留已有文件的权限位；打开符号链接后保存到它指向的文件。', '已实现 · 未实机测试'],
     ['外部修改与删除', '检测到磁盘版本与未保存内容冲突，或检测到文件已删除时，各分栏共享提示并暂停自动保存。手动保存须确认覆盖或重新创建；关闭有修改的标签会询问是否保存。预览：#page=work&amp;external=changed、deleted、overwrite 或 recreate。演示版：GODE_ED=extmod:dirty、deleted、overwrite 或 recreate。', '已实现 · 未实机测试'],
     ['编辑时保留预览标签', '斜体的文件预览首次修改内容后变为普通标签，并显示未保存圆点。再单击其他文件不会替换该标签；保存或撤销也不恢复预览。可编辑差异的未保存修改也不会被预览替换。自动保留不等于「固定标签」菜单的缩窄置左。预览：#page=work&amp;preview-tab=clean 或 edited；演示版：GODE_ED=filepreview:clean 或 filepreview:edited。', '已实现 · 未实机测试'],

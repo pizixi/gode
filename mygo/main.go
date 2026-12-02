@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -160,7 +161,12 @@ func main() {
 			windowOpts.TitleBarHeight = 36
 		}
 		a.ConfigureWindowAppearance(&windowOpts)
+		restoreRendererEnv := configureStartupRenderer(windowOpts.Vibrancy)
 		win := mygo.NewWindow(windowOpts)
+		if restoreRendererEnv != nil {
+			win.OnReadyToShow(restoreRendererEnv)
+			win.OnClosed(restoreRendererEnv)
+		}
 		a.SetWindow(win)
 		a.WireReopen()
 		installMenu()
@@ -196,6 +202,26 @@ func main() {
 		log.Error("运行失败", "err", runErr)
 		os.Exit(1)
 	}
+}
+
+func configureStartupRenderer(vibrancy mygo.Vibrancy) func() {
+	if runtime.GOOS != "windows" || vibrancy != mygo.VibrancyNone {
+		return nil
+	}
+	const gpuEnv = "MYGO_GPU"
+	if _, explicit := os.LookupEnv(gpuEnv); explicit {
+		return nil
+	}
+	if err := os.Setenv(gpuEnv, "0"); err != nil {
+		log.Warn("无法选择低内存渲染，沿用框架默认路径", "err", err)
+		return nil
+	}
+	log.Debug("窗口采用低内存渲染")
+	return sync.OnceFunc(func() {
+		if err := os.Unsetenv(gpuEnv); err != nil {
+			log.Warn("无法恢复渲染环境", "err", err)
+		}
+	})
 }
 
 func startChecks(a *app.App, win *mygo.Window) {
