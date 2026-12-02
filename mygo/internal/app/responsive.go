@@ -3,7 +3,6 @@ package app
 import "gode/internal/diag"
 
 const (
-	bpMid      = 900
 	bpNarrow   = 720
 	fitHyst    = 24
 	palHidePrv = 820
@@ -18,7 +17,6 @@ type autoFit struct {
 }
 
 func (a *App) useSideDrawer() bool { return a.winW > 0 && a.winW < bpNarrow }
-func (a *App) compactTitle() bool  { return a.winW > 0 && a.winW < bpMid }
 
 func (a *App) fitPanels() {
 	if a.winW <= 0 {

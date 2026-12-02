@@ -34,7 +34,7 @@
   const $ = (selector) => document.querySelector(selector);
   const action = (id) => `data-action="${id}"`;
   const buttons = () => navs.map(([id, icon, title]) => ib(icon, state.nav === id ? 'on' : '', title, action(id))).join('');
-  const toolbar = () => `<div class="ide-proto-toolbar">${ib('panelL', '', '切换侧栏', action('side'))}<strong>gode</strong><span class="t3 ell">router-demo</span><span class="grow"></span>${ib('search', '', '搜索', action('search'))}${ib('terminal', '', '切换底部面板', action('panel'))}${ib('panelR', state.rightOpen && !inSettings() ? 'on' : '', '右侧面板', `${action('right-panel')} aria-label="右侧面板" aria-expanded="${state.rightOpen && !inSettings()}"`)}${ib('gear', '', '设置', action('appearance'))}</div>`;
+  const toolbar = () => `<div class="ide-proto-toolbar">${state.platform === 'mac' ? '<span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>' : ''}${ib('panelL', '', '切换侧栏', action('side'))}${TITLE_MENUS.historyButtons()}<span class="grow" aria-hidden="true"></span>${TITLE_MENUS.paletteButton(state.platform === 'mac' ? '⌘K' : 'Ctrl+K')}${ib('panelB', '', '切换底部面板', action('panel'))}${ib('panelR', state.rightOpen && !inSettings() ? 'on' : '', '右侧面板', `${action('right-panel')} aria-label="右侧面板" aria-expanded="${state.rightOpen && !inSettings()}"`)}${ib('gear', '', '设置', action('appearance'))}</div>`;
   const empty = () => `<div class="ide-proto-empty"><strong>开始编辑</strong><p class="t3">打开文件或文件夹,开始在工作区中编辑。</p><button class="btn pri" ${action('work')}>打开文件夹…</button><button class="btn" ${action('work')}>打开文件…</button></div>`;
   state.replacement = params.get('replace');
   state.searchIgnored = params.get('ignored') === '1';
@@ -143,6 +143,23 @@
     tabs.forEach((tab, index) => { tab.hidden = index < end - count || index >= end; });
     strip.toggleAttribute('data-multiple', Math.min(count, tabs.length) > 1);
   }
+  function closePalettePreview() {
+    state.paletteLoad = false;
+    const dialog = $('#palette-loading');
+    dialog.close();
+    dialog.remove();
+    $('.ib[data-action="palette-open"]')?.focus();
+  }
+  function showPalettePreview() {
+    const mode = state.paletteLoad === 'files' ? '快速打开文件' : state.paletteLoad === 'commands' ? '执行命令' : '搜索命令与文件';
+    const items = state.paletteLoad === 'files' ? '<div class="row"><span class="grow">router.rs</span><span class="t3">api/src</span></div><div class="row"><span class="grow">router.rs</span><span class="t3">web/src</span></div>' : '<div class="row">Git：打开提交图谱</div>';
+    const extra = state.paletteLoad === 'loading' ? '<div class="row t3" role="status">正在查找文件…</div>' : '';
+    const rules = state.paletteLoad === 'files' ? IDE.ignoreRulesToggle(state.paletteIgnored, 'palette-ignored') : '';
+    $('#vmain').insertAdjacentHTML('beforeend', `<dialog id="palette-loading" aria-label="${mode}"><div class="dlg save-before"><div class="inp search-field">${ic('search', 's16')}<input class="grow" aria-label="${mode}" placeholder="${mode}" data-search-value="paletteQuery" autofocus>${rules}</div>${items}${extra}<button class="btn ghost" ${action('palette-close')}>关闭</button></div></dialog>`);
+    const dialog = $('#palette-loading');
+    dialog.addEventListener('cancel', event => { event.preventDefault(); closePalettePreview(); });
+    dialog.showModal();
+  }
   function render() {
     document.body.dataset.theme = state.theme;
     document.body.dataset.scheme = state.scheme;
@@ -196,16 +213,7 @@
       dialog.addEventListener('cancel', () => { state.replacement = ''; render(); });
       dialog.showModal();
     }
-    if (state.page === 'work' && state.paletteLoad) {
-      const mode = state.paletteLoad === 'files' ? '快速打开文件' : state.paletteLoad === 'commands' ? '执行命令' : '搜索命令与文件';
-      const items = state.paletteLoad === 'files' ? '<div class="row"><span class="grow">router.rs</span><span class="t3">api/src</span></div><div class="row"><span class="grow">router.rs</span><span class="t3">web/src</span></div>' : '<div class="row">Git：打开提交图谱</div>';
-      const extra = state.paletteLoad === 'loading' ? '<div class="row t3" role="status">正在查找文件…</div>' : '';
-      const rules = state.paletteLoad === 'files' ? IDE.ignoreRulesToggle(state.paletteIgnored, 'palette-ignored') : '';
-      $('#vmain').insertAdjacentHTML('beforeend', `<dialog id="palette-loading" aria-label="${mode}"><div class="dlg save-before"><div class="inp search-field">${ic('search', 's16')}<input class="grow" aria-label="${mode}" placeholder="${mode}" data-search-value="paletteQuery" autofocus>${rules}</div>${items}${extra}<button class="btn ghost" data-action="palette-close">关闭</button></div></dialog>`);
-      const dialog = $('#palette-loading');
-      dialog.addEventListener('cancel', () => { state.paletteLoad = false; render(); });
-      dialog.showModal();
-    }
+    if (state.paletteLoad && state.page !== 'brand') showPalettePreview();
     if (state.commandNavigation && ['terminal', 'right-panel'].includes(state.page)) {
       $('.ide-proto-content').insertAdjacentHTML('beforeend', IDE.commandNavigation());
     }
@@ -258,7 +266,11 @@
       case 'diff-refresh':
         if (state.diffOperation !== 'save-stale') state.diffOperation = '';
         break;
-      case 'palette-close': state.paletteLoad = false; break;
+      case 'palette-open':
+        state.paletteLoad = 'all';
+        state.paletteQuery = '';
+        return showPalettePreview();
+      case 'palette-close': return closePalettePreview();
       case 'search-details': state.searchDetails = !state.searchDetails; break;
       case 'search-ignored': state.searchIgnored = !state.searchIgnored; break;
       case 'palette-ignored': state.paletteIgnored = !state.paletteIgnored; break;

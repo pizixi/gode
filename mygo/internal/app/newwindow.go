@@ -209,9 +209,11 @@ func (a *App) appMenuItems(projects []string) []*mygo.MenuItem {
 		mygo.Separator(),
 		{Role: mygo.RoleQuit},
 	}
+	appLabel := product.Name
 	helpRole := mygo.RoleHelp
 	windowMenu := &mygo.MenuItem{Role: mygo.RoleWindowMenu}
 	if runtime.GOOS == "windows" {
+		appLabel = titleAppMenu
 		appMenu = []*mygo.MenuItem{
 			{Label: "关于 " + product.Name, Click: settings("about")},
 			settingsItem,
@@ -229,7 +231,7 @@ func (a *App) appMenuItems(projects []string) []*mygo.MenuItem {
 		}}
 	}
 	return []*mygo.MenuItem{
-		{Label: product.Name, Submenu: appMenu},
+		{Label: appLabel, Submenu: appMenu},
 		{Label: "文件", Submenu: fileMenu},
 		{Role: mygo.RoleEditMenu},
 		{Label: "视图", Submenu: []*mygo.MenuItem{

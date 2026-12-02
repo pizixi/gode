@@ -8,9 +8,6 @@
 .tbar .l, .tbar .r { display: flex; align-items: center; gap: 4px; min-width: 0; } .tbar .r { justify-content: flex-end; } .tbar .c { display: flex; align-items: center; gap: 8px; }
 .lights { display: flex; gap: 7px; padding: 0 6px 0 2px; flex: none; }
 .lights i { width: 11.5px; height: 11.5px; border-radius: 50%; background: #FF5F57; } .lights i:nth-child(2) { background: #FEBC2E; } .lights i:nth-child(3) { background: #28C840; }
-.crumb { display: flex; align-items: center; gap: 5px; color: var(--tx-3); min-width: 0; padding-left: 4px; } .crumb b { color: var(--tx-1); font-weight: var(--fw-medium); }
-.cmdk { width: 250px; height: 24px; border-radius: var(--r-md); background: var(--fill-1); color: var(--tx-3); display: flex; align-items: center; gap: 6px; padding: 0 6px 0 8px; font-size: var(--fs-ctl); transition: background var(--dur-fast), box-shadow var(--dur-fast); }
-.cmdk:hover { background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--bd-2); }
 .winbar-scroll { overflow-x: auto; }
 .winbar-spec { display: flex; align-items: center; gap: 4px; width: 1280px; height: var(--h-bar); padding-left: 8px; background: var(--bg-chrome); box-shadow: inset 0 -1px var(--bd-2); }
 .winbar-spec.compact { width: 480px; }
@@ -18,7 +15,7 @@
 .win-menu-labels, .win-caption { display: flex; align-items: center; }
 .win-menu-labels button { height: 24px; padding: 0 6px; border-radius: var(--r-sm); color: var(--tx-2); font-size: var(--fs-ctl); }
 .win-menu-labels button:hover, .win-caption button:hover { background: var(--fill-1); }
-.winbar-spec .win-drag { display: flex; align-items: center; flex: 1; min-width: 0; height: 100%; overflow: hidden; }
+.winbar-spec .win-drag { flex: 1; min-width: 0; height: 100%; }
 .win-caption { margin-left: 2px; }
 .win-caption button { display: grid; place-items: center; width: 46px; height: var(--h-bar); }
 .win-caption button:last-child:hover { background: #c42b1c; color: #fff; }
@@ -67,7 +64,6 @@
 [data-scheme="b"] .pane { border-radius: var(--r-lg); box-shadow: var(--sh-1); }
 [data-scheme="b"] .sbar { box-shadow: none; height: 24px; }
 [data-scheme="b"] .side .row.on { background: var(--bg-raised); box-shadow: var(--sh-1); }
-[data-scheme="b"] .cmdk { border-radius: var(--r-full); background: color-mix(in srgb, var(--bg-raised) 70%, transparent); box-shadow: var(--sh-1); }
 
 /* ───────── 方案 C · 轨道:图标轨常驻,导航栏只放内容 ───────── */
 [data-scheme="c"] .rail { display: flex; }

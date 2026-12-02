@@ -72,8 +72,6 @@
 
 /* ───────── 标题栏与状态栏:直接坐在壁纸上,只有控件是玻璃 ───────── */
 [data-theme^="glow"] .tbar, [data-theme^="glow"] .sbar { background: transparent; box-shadow: none; }
-[data-theme^="glow"] .cmdk { background: var(--glass-sheen), var(--glass-3); -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5);
-  box-shadow: inset 0 0 0 1px var(--glass-rim-lo), inset 0 1px 0 var(--glass-hi), var(--glass-sh-s); }
 /* 分段控件:槽是略深的凹槽,滑块是实色抬起的「白块」——滑块和槽都发白会分不出选中项 */
 [data-theme^="glow"] .seg { background: var(--fill-2); box-shadow: inset 0 1px 2px rgb(var(--c-shade) / .10); }
 [data-theme^="glow"] .seg > .thumb { background: var(--bg-raised); box-shadow: 0 1px 3px rgb(var(--c-shade) / .18), 0 0 0 .5px var(--bd-2); }

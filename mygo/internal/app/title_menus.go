@@ -11,7 +11,10 @@ import (
 	"gode/internal/theme"
 )
 
-const titleOverflow = "应用菜单"
+const (
+	titleAppMenu  = "Gode"
+	titleOverflow = "应用菜单"
+)
 
 type titleMenuState struct {
 	items           []*mygo.MenuItem
@@ -328,7 +331,7 @@ func titleMenuIcon(item *mygo.MenuItem) string {
 }
 
 var titleMenuIcons = map[string]string{
-	product.Name: "mark", "文件": "folder", "编辑": "edit", "视图": "eye", "窗口": "layout", "帮助": "info",
+	titleAppMenu: "mark", "文件": "folder", "编辑": "edit", "视图": "eye", "窗口": "layout", "帮助": "info",
 	"关于 " + product.Name: "info", "设置…": "gear", "打开文件…": "file", "打开文件夹…": "folderOpen", "新建窗口": "plus",
 	"打开最近的项目": "history", "尚无最近项目": "history", "关闭": "x", "关闭窗口": "x", "命令面板…": "cmd",
 	"搜索": "search", "源代码管理": "branch", "快捷键": "kbd", "检查更新": "refresh", "隐私与诊断": "shield",

@@ -1,5 +1,6 @@
 (() => {
   const sideScroll = ['左侧栏滚动条', '文件、搜索与源代码管理的滚动轨道贴侧栏右缘；行高亮和按钮不伸入轨道，标题与拖拽行为不变。预览：#page=work&amp;side-scroll=1。', '已实现 · 未实机测试'];
+  const compactToolbar = ['精简工作台顶栏', '前进与后退沿用原有行为，不在按钮后重复显示项目目录；中间留空以便拖动窗口。在右侧工具组用同尺寸的放大镜打开命令面板，悬停显示用途和当前快捷键，窄窗保留该入口。目录仍可在文件树与系统窗口标题查看。预览：#page=title-menus&amp;menu=none，可加 &amp;narrow=1；演示版：GODE_ED=palette-mode:all。', '已实现 · 未实机测试'];
   const saveBefore = ['保存后关闭或切换', '关闭标签、编辑器组、窗口或切换项目时，列出即将关闭的未保存文件，可取消、丢弃或保存后继续。后台逐个保存，保存失败停在原处，显示路径和原因。预览：#page=work&amp;project-session=confirm、confirm-tab、confirm-group、confirm-saving 或 confirm-error。演示版：GODE_ED=projectsession:对应状态。', '已实现 · 未实机测试'];
   const work = [
     ['项目 EditorConfig', '后台读取并缓存项目规则，支持缩进方式、缩进宽度、行尾和文件末尾换行。状态栏菜单显示规则来源并提供重新读取；行尾和末尾换行在保存时应用。预览：#page=work&amp;editorconfig=project、global、auto、loading 或 error；演示版：GODE_ED=editorconfig:对应状态。', '已实现 · 未实机测试'],
@@ -8,6 +9,7 @@
     ['快速打开和执行命令', '复用命令面板，Ctrl/⌘+P 只找文件，Ctrl/⌘+Shift+P 只列命令。同名文件显示根目录与相对路径。快速打开的输入框右侧可切换是否遵循忽略规则，作用于本次文件查找。设计稿用 #page=work&amp;palette=files 查看默认状态，加上 &amp;palette-ignored=1 查看包含忽略文件。演示版用 GODE_ED=palette-mode:files、palette-mode:files-ignored 或 palette-mode:commands 查看。', '已实现 · 未实机测试'],
     ['命令面板后台查找', '命令立即可用。最多缓存 5,000 个文件路径，预览只读取开头 32 KiB，结果更新时保留选中项。预览：#page=work&amp;palette=loading；演示版：GODE_ED=palette-loading。', '已实现 · 未实机测试'],
     ['编辑器工作台', '文件、搜索、源代码管理、编辑器标签与底部面板共用同一工作台。真实模式不初始化演示项目数据。', '已实现 · 未实机测试'],
+    compactToolbar,
     ['Windows 工作台启动内存', '未启用原生磨砂时，窗口默认使用 MyGo 的 CPU 渲染路径，避免首帧初始化 Direct3D 渲染设备。界面布局不变；启动前指定 MYGO_GPU=1 可沿用 GPU 渲染。macOS、Linux 和默认的 Windows 原生磨砂路径不变。', '已实现 · 未实机测试'],
     ['文件写入', '工作区内外的文件通过各自的临时文件写入，再替换目标文件。保存保留已有文件的权限位；打开符号链接后保存到它指向的文件。', '已实现 · 未实机测试'],
     ['外部修改与删除', '检测到磁盘版本与未保存内容冲突，或检测到文件已删除时，各分栏共享提示并暂停自动保存。手动保存须确认覆盖或重新创建；关闭有修改的标签会询问是否保存。预览：#page=work&amp;external=changed、deleted、overwrite 或 recreate。演示版：GODE_ED=extmod:dirty、deleted、overwrite 或 recreate。', '已实现 · 未实机测试'],
@@ -57,7 +59,8 @@
     ['恢复默认与持久化', '自动保存本机偏好，写入失败可重试；「恢复默认」一键清除壁纸、归零模糊、恢复不透明。Windows 合成模式重新打开后切换。', '已实现 · 未实机测试'],
   ];
   const titleMenus = [
-    ['Windows 顶栏菜单', 'gode、文件、编辑、视图、窗口、帮助共用窗口内圆角面板。图标、主文案、次级路径和快捷键分列，悬停与按键高亮统一，禁用项不能触发。', '已实现 · 未实机测试'],
+    compactToolbar,
+    ['Windows 顶栏菜单', '左侧应用菜单显示 Gode，文件、编辑、视图、窗口、帮助保持原样；各菜单共用窗口内圆角面板。图标、主文案、次级路径和快捷键分列，悬停与按键高亮统一，禁用项不能触发。开发版：GODE_ED=winmenu:Gode。', '已实现 · 未实机测试'],
     ['系统窗口标题', '任务栏和系统切换器显示当前打开的目录名；多根工作区显示工作区名称，无项目显示 gode。打开或切换时更新，不改变菜单里的应用名称和任务栏图标。预览：#page=title-menus&amp;title=empty 或 workspace；真实开发版用 GODE_PROJECT 指定目录。', '已实现 · 未实机测试'],
     ['窄窗、子菜单与键盘', '窄窗合并为「应用菜单」；子菜单尽量开到可用的一侧，不挤出窗口。方向键、确认键、Esc 和外部点击沿用菜单行为。Windows 的 Alt / F10 系统入口与 macOS 全局菜单保留原生样式。', '已实现 · 未实机测试'],
     ['布局与通知', '两处采用同款圆角、边线、阴影与面板标题。布局保留微缩预览与当前对勾，通知支持清空、消息列表和空态。', '已实现 · 未实机测试'],

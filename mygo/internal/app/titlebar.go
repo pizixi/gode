@@ -25,13 +25,7 @@ func (a *App) titlebar(c *ui.Context) {
 		if a.winW >= 640 {
 			a.titleHistory(c)
 		}
-		a.crumb(c)
 		ui.Spacer(c).Grow(1)
-		if a.compactTitle() {
-			a.titleSearch(c, false)
-		} else {
-			a.cmdk(c)
-		}
 		a.titleTools(c, false)
 	})
 }
@@ -62,11 +56,12 @@ func (a *App) titleHistory(c *ui.Context) {
 	kit.Ib(c, "arrow", kit.IbOpt{Tip: "前进 " + titleKey("⌃⇧-", "Ctrl+Shift+-"), Color: dim(a.ide.canForward())}).OnClick(func() { a.navGo(1) })
 }
 
-func (a *App) titleSearch(c *ui.Context, small bool) {
-	kit.Ib(c, "search", kit.IbOpt{Tip: "命令面板 " + titleKey("⌘K", "Ctrl+K"), Small: small}).OnClick(a.openPalette)
-}
-
 func (a *App) titleTools(c *ui.Context, small bool) {
+	paletteTip := "搜索文件、符号与命令"
+	if shortcut := a.shortcutDisplay("palette"); shortcut != "" {
+		paletteTip += " " + shortcut
+	}
+	kit.Ib(c.Key("title-palette"), "search", kit.IbOpt{Tip: paletteTip, Small: small}).OnClick(a.openPalette)
 	lay := kit.Ib(c, "layout", kit.IbOpt{Tip: "布局:" + a.tk.Scheme.Name, On: a.popup == "layout", Toggle: true, Small: small})
 	lay.OnClick(func() { a.togglePop("layout") })
 	a.layoutPopup(c, lay)
@@ -106,32 +101,4 @@ func (a *App) lights(c *ui.Context, room float32) {
 			}
 		})
 	}
-}
-
-func (a *App) crumb(c *ui.Context) {
-	ui.Row(c).Gap(5).PaddingStart(4).MinWidth(0).Clip().TextColor(a.tk.Tx3).Children(func() {
-		kit.Ic(c, "folder", kit.S12)
-		ui.Text(c, a.projLabel()).SingleLine().MinWidth(0).Shrink(1)
-		if a.screen == ScreenSettings {
-			kit.Ic(c, "chevR", kit.S12)
-			ui.Text(c, "设置").SingleLine().FontWeight(500).TextColor(a.tk.Tx1)
-		}
-	})
-}
-
-func (a *App) cmdk(c *ui.Context) {
-	t := a.tk
-	box := ui.ButtonBase(c).Width(250).Height(theme.Px(24)).Radius(t.RMd()).PaddingStart(8).PaddingEnd(6).Gap(6).AlignItems(ui.Center).
-		FontSize(theme.Px(11.5)).TextColor(t.Tx3).Cursor(ui.CursorPointer).Shrink(0).Background(t.Fill1)
-	if box.Hovered() {
-		box.Background(t.Fill2)
-	}
-	if t.Glass() {
-		box.Material(kit.GlassControl())
-	}
-	box.Transition(kit.Fade).OnClick(a.openPalette).Children(func() {
-		kit.Ic(c, "search", kit.S12)
-		ui.Text(c, "搜索文件、符号与命令").Grow(1).SingleLine()
-		kit.Kbd(c, titleKey("⌘", "Ctrl"), "K")
-	})
 }

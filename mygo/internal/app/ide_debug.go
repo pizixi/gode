@@ -98,6 +98,8 @@ func (a *App) EditorDemo(spec string) {
 		case "palette-mode":
 			if a.runDemo {
 				switch arg {
+				case "all":
+					a.openPalette()
 				case "files", "files-ignored":
 					a.openPaletteMode("files")
 					a.pq.query, a.pq.includeIgnored = "router", arg == "files-ignored"

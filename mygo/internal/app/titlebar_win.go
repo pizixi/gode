@@ -26,16 +26,8 @@ func (a *App) windowsTitlebar(c *ui.Context) {
 				a.titleHistory(c)
 			}
 		})
-		leadDrag := ui.Row(c).Grow(1).Basis(0).MinWidth(0).FillHeight().AlignItems(ui.Center).DragWindow()
-		if width >= 800 {
-			leadDrag.Clip().Children(func() { a.crumb(c) })
-		}
+		ui.Row(c).Grow(1).Basis(0).MinWidth(0).FillHeight().DragWindow()
 		ui.Row(c).Gap(4).AlignItems(ui.Center).Shrink(0).Children(func() {
-			if width < 1040 {
-				a.titleSearch(c, small)
-			} else {
-				a.cmdk(c)
-			}
 			a.titleTools(c, small)
 		})
 	})

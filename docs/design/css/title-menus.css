@@ -1,14 +1,15 @@
 .title-menu-spec { max-width: 1160px; margin: 24px auto; padding: 0 22px; }
 .title-menu-spec .ide-proto-stage { margin: 12px 0; }
 .title-menu-spec .compact { max-width: 524px; }
-.title-menu-demo { container-type: inline-size; }
+.title-menu-demo, .ide-proto-toolbar { container-type: inline-size; }
 .title-menu-demo .winbar-spec { width: auto; border-radius: 0; }
 .title-menu-demo .win-caption button { width: 40px; }
 .title-menu-demo .win-caption { pointer-events: none; }
-.title-menu-demo .win-drag { padding-inline: 5px; }
+.title-history { display: flex; gap: 4px; flex: none; }
+.title-history .ib:disabled { color: var(--tx-4); background: transparent; cursor: default; }
 .title-menu-anchor { position: relative; flex: none; }
-.title-menu-anchor > button { height: 26px; padding: 0 7px; font-size: var(--fs-ctl); border-radius: 6px; color: var(--tx-2); }
-.title-menu-anchor > button:hover, .title-menu-anchor > button[aria-expanded="true"] { background: var(--ac-soft); color: var(--ac-tx); }
+.title-menu-anchor > button:not(.ib) { height: 26px; padding: 0 7px; font-size: var(--fs-ctl); border-radius: 6px; color: var(--tx-2); }
+.title-menu-anchor > button:not(.ib):hover, .title-menu-anchor > button[aria-expanded="true"] { background: var(--ac-soft); color: var(--ac-tx); }
 .title-menu-overflow { display: none; }
 .title-menu-card { position: absolute; z-index: 15; top: calc(100% + 5px); left: 0; width: min(232px, calc(100cqw - 16px)); padding: 6px; border-radius: 12px; border: 1px solid var(--bd-2); background: var(--bg-raised); box-shadow: var(--sh-2); }
 .title-menu-card .title-menu-card { top: 0; left: calc(100% + 4px); }
@@ -35,7 +36,13 @@
   .title-menu-command:disabled { color: GrayText; }
   .title-menu-command:not(:disabled):is(:hover, :focus-visible, [aria-expanded="true"]) { forced-color-adjust: none; background: Highlight; color: HighlightText; }
 }
-@container (max-width: 770px) {
+@container (width < 920px) {
   .title-menu-label { display: none; }
   .title-menu-overflow { display: block; }
+}
+@container (width < 640px) {
+  .ide-proto-toolbar .title-history { display: none; }
+}
+@container (width < 590px) {
+  .title-menu-demo .title-history { display: none; }
 }
