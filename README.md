@@ -18,6 +18,7 @@
 ![平台：macOS、Windows 和 Linux 预览](https://img.shields.io/badge/平台-macOS%20%7C%20Windows%20%7C%20Linux%20预览-334155)
 ![Go 1.27](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)
 [![MyGo 原生界面](https://img.shields.io/badge/UI-MyGo%20原生-EA580C)](https://mygo.run/zh)
+[![Awesome MyGo 收录](https://awesomemygo.dev/badge.svg)](https://awesomemygo.dev/apps/gode)
 [![GPL-3.0 许可证](https://img.shields.io/badge/许可证-GPL--3.0-2563eb)](LICENSE)
 
 <picture>
