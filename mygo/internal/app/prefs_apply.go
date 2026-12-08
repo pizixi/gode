@@ -195,7 +195,7 @@ func (a *App) autosave() {
 }
 
 func (d *ide) canAutosave(tab *ideTab) bool {
-	return tab != nil && tab.buf != nil && !tab.diff && tab.virt == "" && !tab.diskRO &&
+	return isFileTab(tab) && tab.buf != nil && !tab.diff && !tab.diskRO &&
 		!tab.draftRecovered && !tab.encodingBusy && d.extmodStates[tab.path] == extUnchanged
 }
 

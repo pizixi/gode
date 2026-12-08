@@ -166,10 +166,10 @@ func (a *App) tabMenu(m *ui.Menu, tb *ideTab) {
 		a.splitEditor(2)
 	}
 	a.pinTabMenu(m, tb)
-	if menuItem(m, "在侧边打开").Trailing("⌘⏎").Chosen() {
+	if menuItem(m, "在侧边打开").Trailing("⌘⏎").Disabled(tb.isUntitled()).Chosen() {
 		a.openSide(tb.path, true)
 	}
-	if menuItem(m, "在侧边预览").Chosen() {
+	if menuItem(m, "在侧边预览").Disabled(tb.isUntitled()).Chosen() {
 		a.openSide(tb.path, false)
 	}
 	if menuItem(m, "关闭已保存").Chosen() {

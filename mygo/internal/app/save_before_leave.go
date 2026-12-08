@@ -27,6 +27,10 @@ func (a *App) confirmLeaving(action, verb string, closing []*ideTab, resume func
 	if a.pd.leave != nil && a.pd.leave.running {
 		return
 	}
+	if slices.ContainsFunc(closing, (*ideTab).savingUntitled) {
+		a.toast = "正在保存未命名文件，请稍候"
+		return
+	}
 	if !slices.ContainsFunc(closing, (*ideTab).hasEdits) {
 		resume()
 		return
@@ -67,8 +71,12 @@ func (a *App) leaveSaveList(c *ui.Context, save *leaveSave) {
 	}
 	ui.List(c, &save.list, len(save.tabs), func(i int) {
 		tab := save.tabs[i]
+		name := tab.path
+		if tab.isUntitled() {
+			name = tab.title()
+		}
 		ui.Row(c).Height(theme.Px(24)).AlignItems(ui.Center).PaddingX(8).Children(func() {
-			ui.Text(c, tab.path).SingleLine().MinWidth(0).TextColor(t.Tx2).Tooltip(tab.path)
+			ui.Text(c, name).SingleLine().MinWidth(0).TextColor(t.Tx2).Tooltip(name)
 		})
 	}).Height(theme.Px(float32(min(6, len(save.tabs)) * 24))).Background(t.Fill1).Radius(t.RSm())
 	if save.running {
@@ -95,10 +103,32 @@ func (a *App) saveNextBeforeLeaving(save *leaveSave) {
 	tab := save.tabs[save.next]
 	d := a.ide
 	buf := tab.editBuffer()
+	name := tab.path
+	if tab.isUntitled() {
+		name = tab.title()
+	}
 	fail := func(err error) {
 		save.running = false
-		a.pd.err = tab.path + " 保存失败：" + err.Error()
-		ideLog.Warn("离开前保存失败", "path", tab.path, "err", err)
+		a.pd.err = name + " 保存失败：" + err.Error()
+		ideLog.Warn("离开前保存失败", "文件", name, "err", err)
+	}
+	if tab.isUntitled() {
+		a.saveUntitled(tab, func(saved bool, err error) {
+			if a.pd.leave != save {
+				return
+			}
+			if err != nil {
+				fail(err)
+			} else if !saved {
+				save.running = false
+			} else if tab.hasEdits() {
+				fail(errors.New("保存期间内容有变化，请重试"))
+			} else {
+				save.next++
+				a.saveNextBeforeLeaving(save)
+			}
+		})
+		return
 	}
 	if tab.diskRO {
 		fail(errors.New("文件为只读"))

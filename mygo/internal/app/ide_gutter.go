@@ -12,7 +12,7 @@ const scopeGutterPad = 3.0
 
 // syncDiffBase 保证编辑器行号槽的 Git 竖条跟上 HEAD(库用 DiffBase 与缓冲区对比绘制)。
 func (a *App) syncDiffBase(tb *ideTab) {
-	if tb == nil || tb.st == nil || tb.buf == nil || tb.diff {
+	if !isFileTab(tb) || tb.st == nil || tb.buf == nil || tb.diff {
 		return
 	}
 	if a.ide.headOf == nil {

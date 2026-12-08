@@ -56,7 +56,7 @@ type projectDrafts struct {
 }
 
 func draftEligible(tab *ideTab) bool {
-	return tab.buf != nil && !tab.diff && tab.virt == "" && !tab.diskRO && tab.dirty()
+	return isFileTab(tab) && tab.buf != nil && !tab.diff && !tab.diskRO && tab.dirty()
 }
 
 // draftTick 先比较缓冲区版本。稳定时不复制文本，不触发定时唤醒。

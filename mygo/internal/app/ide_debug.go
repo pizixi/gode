@@ -56,6 +56,9 @@ func (a *App) EditorDemo(spec string) {
 		case "projectsession":
 			a.demoProjectSession(arg)
 			continue
+		case "untitled":
+			a.demoUntitled(arg)
+			continue
 		case "search-hit":
 			if a.runDemo {
 				a.OpenSearch()

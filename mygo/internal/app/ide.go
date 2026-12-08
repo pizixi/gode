@@ -16,10 +16,11 @@ import (
 
 var ideLog = diag.L("ide")
 
-// ideTab 是编辑区的一个标签:真文件,或某个文件的左右对比(HEAD ↔ 工作区)。
+// ideTab 是编辑区的一个文件、未命名缓冲区或专用视图标签。
 type ideTab struct {
 	id              string // 文件 = 相对路径;对比 = "diff:" + 相对路径
 	path            string // 相对项目根的路径
+	untitled        *untitledState
 	diff            bool
 	dvOld           string // 差异标签上次载入的旧侧 / 新侧(refreshDiffTabs 用来判断工作区一侧有没有被用户改过)
 	dvNew           string
@@ -181,6 +182,9 @@ func (t *ideTab) diffLabel() string {
 }
 
 func (t *ideTab) title() string {
+	if t.isUntitled() {
+		return t.untitled.name
+	}
 	if t.diff {
 		return path.Base(t.path) + " (" + t.diffLabel() + ")"
 	}
@@ -194,6 +198,8 @@ type ide struct {
 	git    map[string]string    // 相对路径 → M / A / U / …
 	dirGit map[string]dirGitAgg // 目录 → 后代改动聚合(ide_tree_dir_git.go)
 	headOf func(string) (string, bool)
+
+	untitledSeq int
 
 	tabs      []*ideTab
 	linkMemo  linkMemo         // ⌘ 悬停可跳转的判定缓存(ide_link.go)
@@ -697,11 +703,16 @@ func (d *ide) closeOnPane(id string, tabs *[]*ideTab, active *string) {
 func (d *ide) save() error { return d.saveTab(d.cur()) }
 
 func (a *App) saveCurrent() {
+	tab := a.ide.cur()
+	if tab.isUntitled() {
+		a.saveUntitled(tab, nil)
+		return
+	}
 	if a.extmodSaveIntercept() {
 		return
 	}
-	if t := a.ide.cur(); t != nil && t.diff {
-		a.saveDiffEdits(t)
+	if tab != nil && tab.diff {
+		a.saveDiffEdits(tab)
 		return
 	}
 	if err := a.ide.save(); err != nil {
@@ -713,6 +724,9 @@ func (a *App) saveCurrent() {
 func (d *ide) saveTab(t *ideTab) error {
 	if t == nil || t.diff || t.buf == nil {
 		return nil
+	}
+	if t.isUntitled() {
+		return errors.New("未命名文件需先选择保存位置")
 	}
 	if d.diffSave != nil && d.diffSave.path == t.path {
 		return errors.New("差异正在保存，请稍后重试")

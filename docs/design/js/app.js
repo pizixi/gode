@@ -9,6 +9,13 @@
   const params = new URLSearchParams(location.hash.slice(1));
   const previewPlatforms = [['mac', 'macOS'], ['win', 'Windows 11 22H2+'], ['legacy', '旧版 Windows'], ['linux', 'Linux · GTK 3'], ['opaque', '系统降低透明度']];
   const state = { page: params.get('page') || 'work', nav: 'files', panel: true, side: true, theme: params.get('theme') || 'paper', scheme: params.get('scheme') || 'a', wallpaper: '', path: '', blur: 0, opacity: 100, frost: false, platform: params.get('platform') || 'mac', frostAtLaunch: false };
+  const untitledTabs = [];
+  let untitled = null;
+  function newUntitled(mode = 'empty') {
+    untitled = { number: untitledTabs.length + 1, text: mode === 'empty' ? '' : '这是一份尚未保存的文本。', mode };
+    untitledTabs.push(untitled);
+  }
+  if (['empty', 'edited', 'saving', 'error'].includes(params.get('untitled'))) newUntitled(params.get('untitled'));
   if (state.page === 'search') state.nav = 'search';
   const rightPreview = params.get('right');
   const sampleRightTerms = ['tabs', 'menu', 'rename'].includes(rightPreview)
@@ -35,7 +42,7 @@
   const action = (id) => `data-action="${id}"`;
   const buttons = () => navs.map(([id, icon, title]) => ib(icon, state.nav === id ? 'on' : '', title, action(id))).join('');
   const toolbar = () => `<div class="ide-proto-toolbar">${state.platform === 'mac' ? '<span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>' : ''}${ib('panelL', '', '切换侧栏', action('side'))}${TITLE_MENUS.historyButtons()}<span class="grow" aria-hidden="true"></span>${TITLE_MENUS.paletteButton(state.platform === 'mac' ? '⌘K' : 'Ctrl+K')}${ib('panelB', '', '切换底部面板', action('panel'))}${ib('panelR', state.rightOpen && !inSettings() ? 'on' : '', '右侧面板', `${action('right-panel')} aria-label="右侧面板" aria-expanded="${state.rightOpen && !inSettings()}"`)}${ib('gear', '', '设置', action('appearance'))}</div>`;
-  const empty = () => `<div class="ide-proto-empty"><strong>开始编辑</strong><p class="t3">打开文件或文件夹,开始在工作区中编辑。</p><button class="btn pri" ${action('work')}>打开文件夹…</button><button class="btn" ${action('work')}>打开文件…</button></div>`;
+  const empty = () => untitled ? IDE.editor({ empty: true, untitled, untitledTabs }) : `<div class="ws-in">${WS.tabStrip({ empty: true, untitledTabs })}<div class="ws-body ide-proto-empty"><strong>开始编辑</strong><p class="t3">打开文件或文件夹,开始在工作区中编辑。</p><button class="btn pri" ${action('work')}>打开文件夹…</button><button class="btn" ${action('work')}>打开文件…</button></div></div>`;
   state.replacement = params.get('replace');
   state.searchIgnored = params.get('ignored') === '1';
   state.searchDetails = params.get('details') === '1' || (state.searchIgnored && params.get('details') !== '0');
@@ -54,6 +61,7 @@
   state.paletteIgnored = params.get('palette-ignored') === '1';
   state.restore = params.get('restore') !== '0';
   const sessionEditor = () => {
+    if (untitled) return IDE.editor({ ...editorPreview, untitled, untitledTabs });
     if (state.largeText) return IDE.largeText(state.largeText);
     if (state.encoding === 'invalid' || state.encoding === 'loading') return IDE.encodingError(state.encoding);
     if (state.session === 'loading') return '<div class="ide-proto-empty" role="status">正在恢复文件…</div>';
@@ -61,7 +69,7 @@
     const banner = state.session === 'draft-conflict'
       ? `<div class="draft-note" role="status"><span class="grow">已恢复草稿。磁盘上的文件已被修改。</span><button class="btn sm" ${action('draft-compare')}>比较差异</button><button class="btn sm ghost" ${action('session-dismiss')}>重新载入</button></div>`
       : state.session === 'draft' ? '<div class="draft-note" role="status">已恢复未保存草稿。保存后写入磁盘。</div>' : '';
-    return banner + IDE.externalChange(state.external) + (state.session === 'draft-compare' || state.external === 'diff' ? IDE.diffView() : IDE.editor(editorPreview));
+    return banner + IDE.externalChange(state.external) + (state.session === 'draft-compare' || state.external === 'diff' ? IDE.diffView() : IDE.editor({ ...editorPreview, untitledTabs }));
   };
   const work = (page) => `<div class="ide-proto-body">${state.scheme === 'c' ? `<aside class="ide-proto-rail">${buttons()}</aside>` : ''}${state.side ? sidebar() : ''}<section class="ide-proto-main"><div class="ide-proto-editor-row" style="--right-width:${state.rightWidth}px"><div class="ide-proto-editor">${page === 'empty' ? empty() : page === 'merge' ? WS.conflict() : page === 'diff' ? IDE.diffView({ operation: state.diffOperation, sel: !!state.diffOperation }) : ['work', 'search'].includes(page) ? sessionEditor() : IDE.editor({})}</div>${state.rightOpen ? IDE.rightPanel(state) : ''}</div>${state.panel || page === 'problems' ? IDE.bpanel(page === 'problems' ? 'problems' : 'term', { history: page === 'terminal', reflow: page === 'terminal' && params.get('term') === 'reflow' }) : ''}</section></div>`;
   const desc = (title, detail, control) => `<div class="set-row"><div class="grow"><div class="m">${title}</div><div class="d">${detail}</div></div>${control}</div>`;
@@ -267,6 +275,13 @@
     Object.assign(state, { wallpaper: '', path: '', error: '', loading: false });
   }
   document.addEventListener('click', event => {
+    const draftTab = event.target.closest('[data-untitled-tab]');
+    if (draftTab) {
+      untitled = untitledTabs.find(tab => tab.number === Number(draftTab.dataset.untitledTab));
+      render();
+      $('.untitled-text')?.focus();
+      return;
+    }
     const page = event.target.closest('[data-page]')?.dataset.page;
     if (page) return show(page);
     const autosave = event.target.closest('[data-act="editor-autosave"]');
@@ -282,6 +297,8 @@
       $('[data-action="right-more"]')?.setAttribute('aria-expanded', 'false');
     }
     switch (id) {
+      case 'untitled-back': if (!untitled) return; untitled = null; break;
+      case 'untitled-retry': untitled.mode = 'edited'; break;
       case 'toggle-restore': state.restore = !state.restore; break;
       case 'shortcut-record': state.shortcutRecording = control.dataset.shortcut; state.shortcutConflict = false; break;
       case 'shortcut-cancel': state.shortcutRecording = ''; state.shortcutConflict = false; break;
@@ -361,6 +378,12 @@
     if (['search-details', 'search-ignored', 'palette-ignored'].includes(id)) $(`[data-action="${id}"]`)?.focus();
   });
   document.addEventListener('dblclick', event => {
+    if (event.button === 0 && ['work', 'empty', 'search'].includes(state.page) && event.target.closest('.etab-blank')) {
+      newUntitled();
+      render();
+      $('.untitled-text')?.focus();
+      return;
+    }
     const handle = event.target.closest('.right-sash');
     if (handle) {
       handle.closest('.ide-proto-editor-row').style.setProperty('--right-width', `${state.rightWidth = 360}px`);
@@ -398,6 +421,11 @@
     handle.onlostpointercapture = () => { handle.onpointermove = null; handle.classList.remove('dragging'); };
   });
   document.addEventListener('input', event => {
+    if (untitled && event.target.matches('.untitled-text')) {
+      untitled.text = event.target.value;
+      $(`[data-untitled-tab="${untitled.number}"] .x`).innerHTML = untitled.text ? '<span class="mod" title="未保存修改"></span>' : ic('x', 's12');
+      return;
+    }
     const searchValue = event.target.dataset.searchValue;
     if (searchValue) { state[searchValue] = event.target.value; return; }
     const key = event.target.dataset.pref;

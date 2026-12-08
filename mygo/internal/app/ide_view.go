@@ -22,6 +22,11 @@ func (a *App) crumbs(c *ui.Context, tb *ideTab) {
 	ui.Row(c).Height(theme.Px(24)).Shrink(0).PaddingX(14).Gap(8).AlignItems(ui.Center).TextColor(t.Tx3).FontSize(theme.Px(11.5)).Children(func() {
 		kit.HScroll(c).Key("crumb-scroll").Grow(1).MinWidth(0).Children(func() {
 			ui.Row(c).Gap(3).AlignItems(ui.Center).Children(func() {
+				if tb.isUntitled() {
+					kit.Ic(c, "file", kit.S12)
+					ui.Text(c, tb.title()).SingleLine().TextColor(t.Tx1).FontWeight(500)
+					return
+				}
 				if a.isExternalTab(tb) {
 					a.fileIc(c, filepath.Base(tb.path))
 					ui.Text(c, a.pathDisplay(tb.path)).SingleLine().TextColor(t.Tx2).FontSize(theme.Px(11.5))

@@ -149,7 +149,7 @@ func (a *App) etabs(c *ui.Context) {
 		holder := ui.Row(c).Key("etabs-holder").Grow(1).MinWidth(0).AlignItems(ui.Stretch)
 		var over, fadeL, fadeR bool
 		holder.Children(func() {
-			strip := ui.ScrollHorizontal(c).Key("etabs-scroll").TrackScroll(&d.tabSt).Grow(1).MinWidth(0).AlignItems(ui.Stretch).Scrollbars(false)
+			strip := ui.ScrollHorizontal(c).Key("etabs-scroll").TrackScroll(&d.tabSt).Shrink(1).MinWidth(0).AlignItems(ui.Stretch).Scrollbars(false)
 			w := strip.Bounds().W
 			if w > 0 && d.tabSeen != d.active { // 当前标签变了:滚到可见(用上一帧量到的位置)
 				var left, wid float32
@@ -167,7 +167,9 @@ func (a *App) etabs(c *ui.Context) {
 				case left+wid > d.tabSt.X+w:
 					d.tabSt.X = left + wid - w
 				}
-				d.tabSeen = d.active
+				if wid > 0 {
+					d.tabSeen = d.active
+				}
 			}
 			var total float32
 			for _, tb := range d.tabs {
@@ -184,6 +186,7 @@ func (a *App) etabs(c *ui.Context) {
 				})
 			})
 			a.etabFades(c, fadeL, fadeR)
+			a.etabBlank(c, 0)
 		})
 		ui.Row(c).Gap(1).PaddingX(6).AlignItems(ui.Center).Shrink(0).Children(func() {
 			if over {
@@ -194,6 +197,13 @@ func (a *App) etabs(c *ui.Context) {
 			kit.MenuBtn(kit.Ib(c, "more", kit.IbOpt{Small: true, Tip: "更多操作"}), a.tabStripMenu)
 		})
 	})
+}
+
+func (a *App) etabBlank(c *ui.Context, pane int8) {
+	blank := ui.Box(c.Key("etabs-blank")).Grow(1).Basis(0).MinWidth(0).AlignSelf(ui.Stretch).Tooltip("双击新建未命名文件")
+	if blank.DoubleClicked() {
+		a.newUntitled(pane)
+	}
 }
 
 // etabFades 在标签条被遮住的一侧画 22px 渐隐(不吃指针),提示那边还有标签。
@@ -284,7 +294,9 @@ func (a *App) etabPane(c *ui.Context, tb *ideTab, pane int8) {
 		if on && t.Scheme.ID == "c" {
 			ui.Box(c).Absolute().Left(10).Right(10).Bottom(0).Height(2).Radius(2, 2, 0, 0).Background(t.Ac)
 		}
-		if tb.virt == "" { // 文件 / 差异标签:与文件树一致的类型图标(认识的语言用徽标)
+		if tb.isUntitled() {
+			kit.Ic(c, "file", kit.S12)
+		} else if tb.virt == "" { // 文件 / 差异标签:与文件树一致的类型图标(认识的语言用徽标)
 			a.fileIc(c, path.Base(tb.path))
 		} else {
 			kit.Ic(c, a.tabIcon(tb), kit.S12)

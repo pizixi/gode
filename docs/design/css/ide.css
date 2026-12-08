@@ -9,6 +9,7 @@
 .etab:hover .x, .etab.on .x { opacity: 1; } .etab .x:hover { background: var(--fill-2); color: var(--tx-1); }
 .etab .mod { width: 6px; height: 6px; border-radius: 50%; background: var(--tx-3); }
 .etab.pv .nm { font-style: italic; }
+.etab-blank { flex: 1 0 0; min-width: 0; user-select: none; }
 .etab-tools { margin-left: auto; display: flex; align-items: center; gap: 1px; padding: 0 6px; }
 .crumbs { height: 24px; display: flex; align-items: center; gap: 3px; padding: 0 14px; color: var(--tx-3); font-size: var(--fs-ctl); flex: none; }
 .crumbs b { color: var(--tx-1); font-weight: var(--fw-medium); }
@@ -21,6 +22,8 @@
 .code .gut .cur { color: var(--tx-1); }
 .code .gut .ga { box-shadow: inset -3px 0 var(--ok); } .code .gut .gm { box-shadow: inset -3px 0 var(--info); }
 .code .src { flex: 1; min-width: 0; overflow: hidden; }
+.code .untitled-text { border: 0; padding: 0; resize: none; overflow: auto; outline: none; background: transparent; color: inherit; font: inherit; }
+.untitled-status { display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: var(--fs-ctl); color: var(--tx-2); }
 .code .src .cur { background: var(--fill-1); }
 .blame { color: var(--tx-4); font: italic 11px var(--font-mono); margin-left: 28px; }
 /* 多光标选区 / 竖线 */

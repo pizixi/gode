@@ -21,7 +21,7 @@ func (a *App) splitEditor(dir int8) {
 	d.splitDir = dir
 	d.paneSel = 1
 	tb := d.curOn(0)
-	if tb != nil && tb.buf != nil && !tb.diff && tb.virt == "" {
+	if isFileTab(tb) && tb.buf != nil && !tb.diff {
 		a.openSharedInPane(1, tb)
 	}
 	uxLog.Info("拆分编辑器组", "dir", dir)
@@ -39,7 +39,7 @@ func (a *App) mergeSplit() {
 
 // openSharedInPane 在指定组打开与已有标签同路径的文件,共享缓冲区。
 func (a *App) openSharedInPane(pane int8, src *ideTab) {
-	if src == nil || src.buf == nil {
+	if !isFileTab(src) || src.buf == nil {
 		return
 	}
 	d := a.ide
@@ -69,6 +69,9 @@ func (a *App) openSharedInPane(pane int8, src *ideTab) {
 
 // openSide 在侧边组打开路径(preview=预览标签)。
 func (a *App) openSide(p string, preview bool) {
+	if p == "" {
+		return
+	}
 	if a.ide.splitDir == 0 {
 		a.splitEditor(1)
 	}
@@ -223,7 +226,7 @@ func (a *App) splitHandle(c *ui.Context, vertical bool) {
 func (a *App) etabsSplitBar(c *ui.Context) {
 	ui.Row(c).Height(theme.HTab).PaddingX(8).Gap(4).AlignItems(ui.Center).Shrink(0).Children(func() {
 		ui.Text(c, "编辑器组已拆分").Grow(1).FontSize(theme.FsCap).TextColor(a.tk.Tx3)
-		kit.Ib(c, "merge", kit.IbOpt{Small: true, Tip: "合并拆分"}).OnClick(a.mergeSplit)
+		kit.Ib(c, "merge", kit.IbOpt{Small: true, Tip: "合并拆分"}).OnClick(func() { a.closePane(1) })
 		kit.MenuBtn(kit.Ib(c, "more", kit.IbOpt{Small: true, Tip: "更多操作"}), a.tabStripMenu)
 	})
 }
@@ -242,10 +245,11 @@ func (a *App) etabsPane(c *ui.Context, pane int8) {
 		// 注意:这里不能因为「这是该组的当前标签」就改 d.paneSel——两个组各有一个当前标签,
 		// 每帧后画的次组都会把焦点组抢成 1,保存 / ⌘W / 状态栏 / 搜索定位全落到次组上。
 		// 焦点组只由点击标签、点击组里的任意位置(wsSplit 的 ObserveInput)和键盘输入决定。
-		ui.Row(c).Gap(1).AlignItems(ui.Center).Grow(1).MinWidth(0).Clip().Children(func() {
+		ui.Row(c).Gap(1).AlignItems(ui.Center).AlignSelf(ui.Stretch).Grow(1).MinWidth(0).Clip().Children(func() {
 			for _, tb := range tabs {
 				a.etabPane(c, tb, pane)
 			}
+			a.etabBlank(c, pane)
 		})
 		kit.Ib(c, "x", kit.IbOpt{Small: true, Tip: "关闭这个编辑器组(合并拆分)"}).OnClick(func() { a.closePane(pane) })
 	})

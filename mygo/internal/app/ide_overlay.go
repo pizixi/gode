@@ -96,6 +96,7 @@ func (a *App) codeView(c *ui.Context, tb *ideTab) {
 		a.ide.openFile(ref.Path, false)
 	}
 	col.Children(func() {
+		a.untitledBanner(c, tb)
 		a.blockCmtBanner(c, tb)
 		a.extmodBanner(c, tb)
 		ui.Row(c).Grow(1).MinHeight(0).Clip().Children(func() { // 裁剪:编辑器画不出自己的矩形(拖动面板时落后一帧也不盖住底部面板)
