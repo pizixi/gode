@@ -115,7 +115,7 @@
     ${desc('系统背景模糊', '使用原生磨砂材质。Windows 仅支持 Windows 11 22H2 或更新版本。', `<input aria-label="系统背景模糊" data-pref="frost" type="checkbox" ${state.frost ? 'checked' : ''} ${frostDisabled() ? 'disabled' : ''}>`)}
     ${desc('恢复默认', '清除壁纸,关闭模糊,将窗口恢复为完全不透明。', `<button class="btn" ${action('reset')} ${changed() ? '' : 'disabled'}>恢复默认</button>`)}
     <div class="ide-proto-appearance-note t3" role="status">${state.path ? esc(state.path) : '未选择壁纸，使用窗口背景。'}${frostHint() ? `<br>${frostHint()}` : ''}${restartNeeded() ? ` <button class="btn" ${action('reopen')}>模拟重新打开</button>` : ''}${state.saving ? '<br>正在保存外观…' : ''}${state.saveError ? `<br><span class="c-err">外观未保存。请检查设置目录权限后重试。</span> <button class="btn" ${action('retry-save')}>重试保存</button>` : ''}</div>
-    </div></div><p class="t3">改动自动保存。壁纸仅记住本机路径，设置备份不包含该路径。取消选择保留原设置，文件失效时可重新选择。高对比度模式不显示壁纸。</p></div>`;
+    </div></div><p class="t3">改动自动保存。大图缩略纹理仅在本机缓存；设置备份不包含路径或图片。取消选择保留原设置，文件失效时可重新选择。高对比度模式不显示壁纸。</p></div>`;
   const settings = { general, appearance, 'editor-settings': editorSettings, shortcuts: shortcutSettings };
   const inSettings = () => Object.hasOwn(settings, state.page);
   const brandSpec = () => {

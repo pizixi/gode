@@ -129,6 +129,6 @@ func (a *App) windowAppearanceStatus(c *ui.Context) {
 			status("外观未保存。请检查设置目录权限后重试。", tokens.Err)
 			kit.Btn(c, "重试保存", kit.BtnOpt{Small: true}).AlignSelf(ui.Start).OnClick(a.saveWindowAppearance)
 		}
-		status("改动自动保存。壁纸仅记住本机路径；取消选择保留原设置。", tokens.Tx3)
+		status("改动自动保存。大图缩略纹理仅在本机缓存；设置备份不包含路径或图片。", tokens.Tx3)
 	})
 }

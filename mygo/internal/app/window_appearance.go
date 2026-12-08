@@ -28,6 +28,7 @@ type wallpaperState struct {
 	wantedBlur, renderedBlur int
 	generation               uint64
 	working, simulated       bool
+	reload                   bool
 	original                 *image.RGBA
 	bitmap                   *ui.Bitmap
 }
@@ -159,7 +160,7 @@ func (a *App) syncWallpaper(reload bool) {
 	wallpaper := &a.look.wallpaper
 	path := a.prefs.Str(kWallpaperPath, "")
 	if path != wallpaper.path || reload {
-		*wallpaper = wallpaperState{path: path, generation: wallpaper.generation + 1, working: wallpaper.working}
+		*wallpaper = wallpaperState{path: path, generation: wallpaper.generation + 1, working: wallpaper.working, reload: reload || path == ""}
 	}
 	wallpaper.wantedBlur = min(max(a.prefs.Int(kWallpaperBlur, 0), 0), 24)
 	a.loadWallpaperTexture()
@@ -167,7 +168,7 @@ func (a *App) syncWallpaper(reload bool) {
 
 func (a *App) loadWallpaperTexture() {
 	wallpaper := &a.look.wallpaper
-	if wallpaper.path == "" || wallpaper.working || wallpaper.simulated || wallpaper.message != "" {
+	if wallpaper.working || wallpaper.simulated || wallpaper.message != "" || (wallpaper.path == "" && !wallpaper.reload) {
 		return
 	}
 	if wallpaper.bitmap != nil && wallpaper.renderedBlur == wallpaper.wantedBlur {
@@ -176,13 +177,21 @@ func (a *App) loadWallpaperTexture() {
 	wallpaper.working = true
 	path, blur, generation := wallpaper.path, wallpaper.wantedBlur, wallpaper.generation
 	original := wallpaper.original
+	var cache wallpaperCache
+	if !a.runDemo {
+		cache = wallpaperCache{name: filepath.Join(diag.Home(), "cache", "wallpaper-v1.rgba"), write: a.persistPrefs(), reload: wallpaper.reload}
+	}
 	a.bg("处理壁纸", func() func() {
 		defer diag.SpanSlow("appearance", "处理壁纸纹理", 100*time.Millisecond)()
 		var err error
 		var bitmap *ui.Bitmap
 		if !diag.Guard("处理壁纸纹理", func() {
+			if path == "" {
+				cache.discard()
+				return
+			}
 			if original == nil {
-				original, err = loadWallpaper(path)
+				original, err = loadWallpaper(path, cache)
 			}
 			if err == nil {
 				bitmap = ui.NewBitmap(blurWallpaper(original, blur))
@@ -196,6 +205,7 @@ func (a *App) loadWallpaperTexture() {
 		return func() {
 			wallpaper.working = false
 			if generation == wallpaper.generation {
+				wallpaper.reload = false
 				wallpaper.original = original
 				if err != nil {
 					wallpaper.message = wallpaperError(err)

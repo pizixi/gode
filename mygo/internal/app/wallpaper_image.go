@@ -2,6 +2,7 @@ package app
 
 import (
 	"bufio"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"image"
@@ -32,7 +33,13 @@ type wallpaperReader struct {
 	io.ReaderAt
 }
 
-func loadWallpaper(path string) (*image.RGBA, error) {
+func loadWallpaper(path string, cache wallpaperCache) (*image.RGBA, error) {
+	keptCache := false
+	defer func() {
+		if !keptCache {
+			cache.discard()
+		}
+	}()
 	if path == demo.WallpaperSample {
 		return demo.Wallpaper(), nil
 	}
@@ -65,6 +72,16 @@ func loadWallpaper(path string) (*image.RGBA, error) {
 	if !validWallpaperSize(config.Width, config.Height, config.ColorModel) {
 		return nil, fmt.Errorf("%w：%d×%d", errWallpaperDimensions, config.Width, config.Height)
 	}
+	cachedBounds := wallpaperBounds(config.Width, config.Height)
+	useCache := cache.name != "" && max(config.Width, config.Height) > wallpaperTexture
+	var key [sha256.Size]byte
+	if useCache {
+		key = wallpaperCacheKey(path, info)
+		if texture := cache.read(key, cachedBounds); texture != nil {
+			keptCache = true
+			return texture, nil
+		}
+	}
 	picture, _, err := image.Decode(reader())
 	if err != nil {
 		return nil, err
@@ -74,12 +91,25 @@ func loadWallpaper(path string) (*image.RGBA, error) {
 	if !validWallpaperSize(width, height, picture.ColorModel()) {
 		return nil, fmt.Errorf("%w：%d×%d", errWallpaperDimensions, width, height)
 	}
+	texture := image.NewRGBA(wallpaperBounds(width, height))
+	draw.ApproxBiLinear.Scale(texture, texture.Bounds(), picture, bounds, draw.Src, nil)
+	if useCache && cache.write && texture.Bounds() == cachedBounds {
+		if current, err := file.Stat(); err == nil && wallpaperCacheKey(path, current) == key {
+			if err := cache.store(key, texture); err != nil {
+				appearanceLog.Warn("无法保存壁纸纹理缓存", "err", err)
+			} else {
+				keptCache = true
+			}
+		}
+	}
+	return texture, nil
+}
+
+func wallpaperBounds(width, height int) image.Rectangle {
 	if side := max(width, height); side > wallpaperTexture {
 		width, height = max(1, width*wallpaperTexture/side), max(1, height*wallpaperTexture/side)
 	}
-	texture := image.NewRGBA(image.Rect(0, 0, width, height))
-	draw.ApproxBiLinear.Scale(texture, texture.Bounds(), picture, bounds, draw.Src, nil)
-	return texture, nil
+	return image.Rect(0, 0, width, height)
 }
 
 func validWallpaperSize(width, height int, model color.Model) bool {
