@@ -175,8 +175,8 @@ func (a *App) palCommands() (cmds []palItem, common map[int]bool) {
 		add("refresh", "编辑器:重置字号", "⌘0", "把编辑器字号恢复为默认的 13 px。", a.resetEditorFont)
 		add("list", "转到行…", a.shortcutLabel("gotoLine"), "在当前文件跳到指定行,支持 行:列。", a.openGotoLine)
 		if a.foldWhy(tb) == "" {
-			add("chevD", "折叠当前块", "⌘⌥[", "折叠光标所在的代码块(函数、类型、括号块、缩进块)。", func() { a.foldRun(tb, editor.Fold, "折叠") })
-			add("chevR", "展开当前块", "⌘⌥]", "展开光标所在位置折叠起来的块。", func() { a.foldRun(tb, editor.Unfold, "展开") })
+			add("chevD", "折叠当前块", a.shortcutDisplay("fold"), "折叠光标所在的代码块(函数、类型、括号块、缩进块)。", func() { a.foldRun(tb, editor.Fold, "折叠") })
+			add("chevR", "展开当前块", a.shortcutDisplay("unfold"), "展开光标所在位置折叠起来的块。", func() { a.foldRun(tb, editor.Unfold, "展开") })
 			add("chevD", "全部折叠", "⌘K ⌘0", "把文件里所有可折叠的块折起来。", func() { a.foldRun(tb, editor.FoldAll, "全部折叠") })
 			add("chevR", "全部展开", "⌘K ⌘J", "展开文件里所有折叠的块。", func() { a.foldRun(tb, editor.UnfoldAll, "全部展开") })
 		}
@@ -187,6 +187,14 @@ func (a *App) palCommands() (cmds []palItem, common map[int]bool) {
 		addPal("cursor", "回到单光标", "Esc", "只保留主插入点。", okMc, whyMc, func() { a.mcSingle(tb) })
 	}
 	common[add("search", "在项目中搜索", "⇧⌘F", "在整个项目里搜索 / 替换文本,支持正则、全词、包含与排除。", func() { a.OpenSearch() })] = true
+	add("swap", "项目内替换", a.shortcutDisplay("projectReplace"), "打开搜索和替换栏，不会直接修改文件。", a.openProjectReplace)
+	if a.wsShown() && !a.bottomPanelMaximized() {
+		if len(a.ide.paneTabs(a.ide.paneSel)) > 1 {
+			add("arrow", "下一个标签", a.shortcutDisplay("nextTab"), "按标签栏顺序切换当前分栏中的标签。", func() { a.stepEditorTab(1) })
+			add("arrowL", "上一个标签", a.shortcutDisplay("prevTab"), "按标签栏顺序切换当前分栏中的标签。", func() { a.stepEditorTab(-1) })
+		}
+		add("rows", "向下拆分", a.shortcutDisplay("splitDown"), "使用上下两个编辑器分栏。", func() { a.splitEditor(2) })
+	}
 	common[add("branch", "源代码管理", "⌃⇧G", "查看改动、暂存与提交,浏览提交图谱。", func() { a.OpenSCM() })] = true
 	common[add("branch", "Git:切换分支…", "", "搜索本地与远程分支并切换;输入新名字可创建并切换。", func() { a.OpenQuick("branch", "") })] = true
 	common[add("folder", "添加项目…", "", "打开一个项目文件夹。", a.openAddProject)] = true
@@ -208,6 +216,10 @@ func (a *App) palCommands() (cmds []palItem, common map[int]bool) {
 		add("win", "新建窗口", "⇧⌘N", "用独立窗口打开编辑器。", func() { a.SpawnNewWindow(a.proj) })
 	}
 	add("terminal", "显示 / 隐藏底部面板", "⌘J", "终端、问题、输出所在的底部面板。", func() { a.ide.bottomOpen = !a.ide.bottomOpen })
+	add("panelB", "最大化 / 还原底部面板", a.shortcutDisplay("panelMax"), "扩大底部面板，或回到原来的高度。", a.togglePanelMax)
+	add("alert", "显示 / 隐藏问题面板", a.shortcutDisplay("problems"), "切换底部的诊断列表。", func() { a.toggleShortcutPanel("problems") })
+	add("terminal", "显示 / 隐藏底部终端", a.shortcutDisplay("toggleTerminal"), "切换底部终端，不关闭已有会话。", func() { a.toggleShortcutPanel("term") })
+	add("terminal", "新建底部终端", a.shortcutDisplay("newTerminal"), "在底部新建终端；没有项目时提示打开文件夹。", a.newShortcutTerminal)
 	addPal("panelR", "切换右侧面板", a.shortcutDisplay("rightPanel"), "显示或隐藏右侧面板，保留已打开的视图。", !a.bottomPanelMaximized(), rightPanelBlocked, a.toggleRightPanel)
 	addPal("terminal", "在右侧打开终端", "", "从当前项目启动右侧终端，或切回已有会话。", !a.bottomPanelMaximized(), rightPanelBlocked, a.openRightTerminal)
 	for _, act := range termCommandActions {

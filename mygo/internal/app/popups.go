@@ -75,6 +75,7 @@ func (a *App) mi(c *ui.Context, key, icon, text, right string, on bool) ui.Eleme
 
 func (a *App) openSettings(tab string) {
 	a.screen = ScreenSettings
+	a.cancelShortcutRecording()
 	if tab != "" {
 		a.setTab = resolveSetTabID(tab)
 	}

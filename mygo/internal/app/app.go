@@ -103,6 +103,7 @@ type App struct {
 	focusEditor                                          *ideTab
 	editorBindings                                       []editor.Binding
 	rightPanelBinding, termFindBinding, termClearBinding keyBinding
+	shortcutBindings                                     map[string]keyBinding
 	treeClip                                             fileTreeClip
 	extHold                                              bool
 	extQueue                                             []string
@@ -328,16 +329,16 @@ func (a *App) shortcuts(c *ui.Context) {
 	if a.screen == ScreenSettings && a.set.recID != "" {
 		return
 	}
-	if a.shortcutHit(c, "rightPanel", ui.Cmd|ui.Alt, ui.KeyB) {
+	if a.shortcutHit(c, "rightPanel") {
 		if !c.ShortcutRepeated() {
 			a.toggleRightPanel()
 		}
 		return
 	}
-	if a.termShortcuts(c) || a.editorShortcuts(c) {
+	if a.termShortcuts(c) || a.editorShortcuts(c) || a.workbenchShortcuts(c) {
 		return
 	}
-	if a.shortcutHit(c, "wrap", ui.Alt, ui.KeyZ) {
+	if a.shortcutHit(c, "wrap") {
 		a.toggleWrap()
 		return
 	}
@@ -371,50 +372,52 @@ func (a *App) shortcuts(c *ui.Context) {
 		}
 	}
 	switch {
-	case a.shortcutHit(c, "nav", ui.Cmd, ui.KeyB):
+	case a.shortcutHit(c, "nav"):
 		a.sideOpen = !a.sideOpen
-	case a.shortcutHit(c, "goFiles", ui.Cmd, ui.Key2):
+	case a.shortcutHit(c, "goFiles"):
 		a.switchNav("files")
-	case a.shortcutHit(c, "goSearch", ui.Cmd, ui.Key3):
+	case a.shortcutHit(c, "goSearch"):
 		a.switchNav("search")
-	case a.shortcutHit(c, "goScm", ui.Cmd, ui.Key4):
+	case a.shortcutHit(c, "goScm"):
 		a.switchNav("scm")
 	case a.motionCatOpen && c.Shortcut(0, ui.KeyEscape):
 		a.closeMotionCatalog()
 	case a.paletteOn && !a.pq.composing && c.Shortcut(0, ui.KeyEscape):
 		a.closePalette()
-	case a.shortcutHit(c, "palette", ui.Cmd, ui.KeyK):
+	case a.shortcutHit(c, "palette"):
 		if a.paletteOn {
 			a.closePalette()
 		} else {
 			a.openPalette()
 		}
-	case a.shortcutHit(c, "findFile", ui.Cmd, ui.KeyP):
+	case a.shortcutHit(c, "findFile"):
 		a.openPaletteMode("files")
-	case a.shortcutHit(c, "runCommand", ui.Cmd|ui.Shift, ui.KeyP):
+	case a.shortcutHit(c, "runCommand"):
 		a.openPaletteMode("commands")
-	case a.shortcutHit(c, "newWin", ui.Cmd|ui.Shift, ui.KeyN):
+	case a.shortcutHit(c, "newWin"):
 		if !a.secondary {
 			a.SpawnNewWindow(a.proj)
 		}
-	case a.shortcutHit(c, "search", ui.Cmd|ui.Shift, ui.KeyF):
+	case a.shortcutHit(c, "search"):
 		a.OpenSearch()
-	case a.shortcutHit(c, "scm", ui.Ctrl|ui.Shift, ui.KeyG):
+	case a.shortcutHit(c, "scm"):
 		a.OpenSCM()
-	case a.shortcutHit(c, "symbols", ui.Cmd|ui.Shift, ui.KeyO):
+	case a.shortcutHit(c, "symbols"):
 		a.OpenQuick("symbols", "")
-	case a.shortcutHit(c, "panel", ui.Cmd, ui.KeyJ):
+	case a.shortcutHit(c, "panel"):
 		a.screen = ScreenWork
 		a.ide.bottomOpen = !a.ide.bottomOpen
-	case c.Shortcut(ui.Cmd|ui.Shift, ui.KeyJ):
-		a.togglePanelMax()
+	case a.shortcutHit(c, "panelMax"):
+		if !c.ShortcutRepeated() {
+			a.togglePanelMax()
+		}
 	case c.Shortcut(ui.Ctrl, ui.KeyMinus):
 		a.navGo(-1)
 	case c.Shortcut(ui.Ctrl|ui.Shift, ui.KeyMinus):
 		a.navGo(1)
-	case a.shortcutHit(c, "save", ui.Cmd, ui.KeyS):
+	case a.shortcutHit(c, "save"):
 		a.saveCurrent()
-	case a.shortcutHit(c, "settings", ui.Cmd, ui.KeyComma):
+	case a.shortcutHit(c, "settings"):
 		a.openSettings(a.setTab)
 	case a.screen == ScreenSettings && !a.paletteOn && a.set.query == "" && c.Shortcut(0, ui.KeyEscape):
 		a.closeSettings()

@@ -98,14 +98,14 @@ func (a *App) tabStripMenu(m *ui.Menu) {
 	}
 	a.minimapMenuItem(m)
 	m.Separator()
-	if menuItem(m, "重新打开已关闭的标签").Trailing("⇧⌘T").Disabled(len(d.closed) == 0).Chosen() {
+	if menuItem(m, "重新打开已关闭的标签").Trailing(a.shortcutDisplay("reopenTab")).Disabled(len(d.closed) == 0).Chosen() {
 		a.reopenClosed()
 	}
 	m.Separator()
-	if menuItem(m, "向右拆分").Trailing("⌘\\").Chosen() {
+	if menuItem(m, "向右拆分").Trailing(a.shortcutDisplay("splitRight")).Chosen() {
 		a.splitEditor(1)
 	}
-	if menuItem(m, "向下拆分").Chosen() {
+	if menuItem(m, "向下拆分").Trailing(a.shortcutDisplay("splitDown")).Chosen() {
 		a.splitEditor(2)
 	}
 	if tb := d.cur(); tb != nil && isFileTab(tb) {
@@ -159,10 +159,10 @@ func (a *App) tabMenu(m *ui.Menu, tb *ideTab) {
 	if menuItem(m, "关闭右侧").Disabled(ix < 0 || ix >= len(d.tabs)-1).Chosen() {
 		a.closeTabsWhere(func(x *ideTab) bool { return a.tabIndex(x.id) <= ix })
 	}
-	if menuItem(m, "向右拆分").Trailing("⌘\\").Chosen() {
+	if menuItem(m, "向右拆分").Trailing(a.shortcutDisplay("splitRight")).Chosen() {
 		a.splitEditor(1)
 	}
-	if menuItem(m, "向下拆分").Chosen() {
+	if menuItem(m, "向下拆分").Trailing(a.shortcutDisplay("splitDown")).Chosen() {
 		a.splitEditor(2)
 	}
 	a.pinTabMenu(m, tb)

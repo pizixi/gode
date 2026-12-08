@@ -81,9 +81,9 @@ type settingsState struct {
 	flashKey   string
 	flashUntil time.Time
 	// 快捷键录制
-	recID   string
-	kbWarn  string
-	enterAt time.Time // 分类切换时分组 stagger 起点
+	recID, kbWarn  string
+	kbRev, kbSaved uint64
+	enterAt        time.Time // 分类切换时分组 stagger 起点
 	// 字体选择器(终端 / 代码各一份状态,见 term_font_picker.go)
 	fpTerm, fpCode fontPickState
 	fontInst       map[string]*fontInstall // 字体一键安装的进度(见 font_install.go)
@@ -295,6 +295,9 @@ func (a *App) applyPrefs() {
 func (a *App) settingsPage(c *ui.Context) {
 	t := a.tk
 	a.shortcutRecordCapture(c)
+	if a.setTab == "shortcuts" || a.set.recID != "" || a.set.query != "" {
+		a.shortcutWarnBar(c)
+	}
 	row := ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch)
 	if t.Glass() {
 		// 流光:设置页也是两块玻璃岛(导航岛 + 内容岛)浮在底色上,与主界面一致;不再整窗实色铺满
@@ -370,6 +373,7 @@ func (a *App) settingsNav(c *ui.Context) {
 func (a *App) closeSettings() {
 	a.screen = ScreenWork
 	a.set.query = ""
+	a.cancelShortcutRecording()
 }
 
 func (a *App) settingsMain(c *ui.Context) {
@@ -414,7 +418,6 @@ func (a *App) settingsMain(c *ui.Context) {
 						ui.Text(c, tab.note).FontSize(theme.FsCap).TextColor(t.Tx3).LineHeight(theme.LhBody).Padding(0, 4)
 					}
 					if a.setTab == "shortcuts" {
-						a.shortcutWarnBar(c)
 						kit.Btn(c, "恢复默认", kit.BtnOpt{Small: true, Icon: "undo"}).OnClick(a.resetShortcuts)
 					}
 					a.syncSettingJump()

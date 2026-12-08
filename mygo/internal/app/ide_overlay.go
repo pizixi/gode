@@ -456,9 +456,9 @@ func (a *App) editorShortcuts(c *ui.Context) bool {
 		return false
 	}
 	switch {
-	case a.shortcutHit(c, "goDef", 0, ui.KeyF12):
+	case a.shortcutHit(c, "goDef"):
 		a.goDef()
-	case a.shortcutHit(c, "findRefs", ui.Shift, ui.KeyF12):
+	case a.shortcutHit(c, "findRefs"):
 		a.showRefs(a.cursorWord())
 	case c.Shortcut(ui.Alt, ui.KeyF12):
 		a.openPeek()
@@ -468,7 +468,7 @@ func (a *App) editorShortcuts(c *ui.Context) bool {
 		} else {
 			a.openRename()
 		}
-	case a.shortcutHit(c, "format", ui.Shift|ui.Alt, ui.KeyF):
+	case a.shortcutHit(c, "format"):
 		a.formatDoc()
 	case c.Shortcut(ui.Cmd, ui.KeyEqual), c.Shortcut(ui.Cmd|ui.Shift, ui.KeyEqual):
 		a.setEditorFont(a.prefs.Int(pEdFont, edFontDefault) + 1)
@@ -476,21 +476,17 @@ func (a *App) editorShortcuts(c *ui.Context) bool {
 		a.setEditorFont(a.prefs.Int(pEdFont, edFontDefault) - 1)
 	case c.Shortcut(ui.Cmd, ui.Key0):
 		a.resetEditorFont()
-	case a.shortcutHit(c, "reopenTab", ui.Cmd|ui.Shift, ui.KeyT):
-		a.reopenClosed()
-	case a.shortcutHit(c, "wrap", ui.Alt, ui.KeyZ):
+	case a.shortcutHit(c, "wrap"):
 		a.toggleWrap()
-	case a.shortcutHit(c, "splitRight", ui.Cmd, ui.KeyBackslash):
-		a.splitEditor(1)
-	case a.shortcutHit(c, "codeAction", ui.Cmd, ui.KeyPeriod):
+	case a.shortcutHit(c, "codeAction"):
 		a.openActs()
 	case c.Shortcut(ui.Ctrl, ui.KeyMinus):
 		a.navGo(-1)
 	case c.Shortcut(ui.Ctrl|ui.Shift, ui.KeyMinus):
 		a.navGo(1)
-	case a.shortcutHit(c, "gotoLine", ui.Ctrl, ui.KeyG):
+	case a.shortcutHit(c, "gotoLine"):
 		a.openGotoLine()
-	case a.shortcutHit(c, "blockComment", ui.Alt|ui.Shift, ui.KeyA):
+	case a.shortcutHit(c, "blockComment"):
 		a.toggleBlockComment()
 	case a.ide.gotoLn.open && c.Shortcut(0, ui.KeyEscape):
 		a.closeGotoLine()

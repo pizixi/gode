@@ -124,15 +124,15 @@ func (a *App) edMcInput(tb *ideTab, ev ui.InputEvent) bool {
 	var cmd editor.Command
 	var customLineEnds bool
 	switch {
-	case ev.Mods == ui.Cmd && ev.Key == ui.KeyD:
+	case a.shortcutBindings["selectNext"].matches(ev):
 		cmd = editor.SelectNext
-	case ev.Mods == (ui.Cmd|ui.Shift) && ev.Key == ui.KeyL:
+	case a.shortcutBindings["selectAllMatches"].matches(ev):
 		cmd = editor.SelectAllMatches
-	case ev.Mods == (ui.Cmd|ui.Alt) && ev.Key == ui.KeyUp:
+	case a.shortcutBindings["cursorAbove"].matches(ev):
 		cmd = editor.AddCursorAbove
-	case ev.Mods == (ui.Cmd|ui.Alt) && ev.Key == ui.KeyDown:
+	case a.shortcutBindings["cursorBelow"].matches(ev):
 		cmd = editor.AddCursorBelow
-	case ev.Mods == (ui.Alt|ui.Shift) && ev.Key == ui.KeyI:
+	case a.shortcutBindings["cursorLineEnds"].matches(ev):
 		customLineEnds = true
 	default:
 		return false

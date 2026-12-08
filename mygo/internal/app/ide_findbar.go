@@ -68,7 +68,7 @@ func (a *App) findBar(c *ui.Context, tb *ideTab, bar ui.Element, f *editor.FindB
 			if f.Replacing() {
 				arrow = "chevD"
 			}
-			tip := "显示替换 (⌥⌘F)"
+			tip := a.shortcutTip("显示替换", "replaceFile")
 			if f.Replacing() {
 				tip = "收起替换"
 			}

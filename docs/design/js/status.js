@@ -38,6 +38,9 @@
   ];
   const shortcuts = [
     ['快捷键作用域', '编辑区和终端可在各自焦点内使用同一键位，有共同作用范围的命令冲突时显示命令名和类别。预览：#page=shortcuts 或 #page=shortcuts&amp;conflict=1；演示版：GODE_ED=shortcut-scope:conflict。', '已实现 · 未实机测试'],
+    ['VS Code / Zed 常用键位', '新增按当前分栏顺序循环切换标签、向下拆分、项目内替换、问题面板、底部终端显隐及新建终端。项目内替换只打开搜索面板，不直接改文件；显隐终端不结束 Shell。设置中列出当前文件替换、查找、行编辑、缩进、折叠及多光标的默认键位，可录制和恢复默认。预览：#page=shortcuts 或 #page=shortcuts&amp;platform=win。', '已实现 · 未实机测试'],
+    ['录制与保留键', '支持功能键、方向键、标点和数字。普通打字、系统菜单和复制粘贴等保留键不覆盖；已有自定义键位优先于有冲突的新增默认键位。Esc 或「取消」结束录制。预览：#page=shortcuts&amp;record=1；演示版：GODE_ED=shortcut-scope:record。', '已实现 · 未实机测试'],
+    ['快捷键保存失败', '新键位在本次会话中仍可使用。保存失败时可以检查设置目录权限，从通知重试保存。预览：#page=shortcuts&amp;save-shortcut=error；演示版：GODE_ED=shortcut-scope:save-error。', '已实现 · 未实机测试'],
     ['查找焦点和组字', '查找输入框组字时回车和 Esc 交给输入法；查找结束后返回原编辑分栏或终端。终端无选区时 Ctrl+C 发给前台进程。', '已实现 · 未实机测试'],
   ];
   const editorSettings = [

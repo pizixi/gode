@@ -71,7 +71,7 @@ func TestTermSingleTabFitsPanel(test *testing.T) {
 			test.Fatalf("标题应随可用宽度伸缩：面板 %d，标题 %.1f", panelWidth, title.W)
 		}
 		right := title.X + title.W
-		for _, label := range []string{"请先打开项目文件夹", "更多操作", "最大化面板 ⌘⇧J", "关闭面板 ⌘J"} {
+		for _, label := range []string{"请先打开项目文件夹", "更多操作", app.shortcutTip("最大化面板", "panelMax"), app.shortcutTip("关闭面板", "panel")} {
 			control, ok := tester.Find(label)
 			if !ok || control.W != theme.Px(20) || control.X < right || control.X+control.W > float32(panelWidth) {
 				test.Fatalf("面板宽 %d 时按钮 %q 应保持完整且不重叠：%+v", panelWidth, label, control)

@@ -189,8 +189,8 @@ func (a *App) etabs(c *ui.Context) {
 			if over {
 				a.etabListBtn(c)
 			}
-			kit.Ib(c, "cols", kit.IbOpt{Small: true, Tip: "向右拆分 ⌘\\"}).OnClick(func() { a.splitEditor(1) })
-			kit.Ib(c, "rows", kit.IbOpt{Small: true, Tip: "向下拆分"}).OnClick(func() { a.splitEditor(2) })
+			kit.Ib(c, "cols", kit.IbOpt{Small: true, Tip: a.shortcutTip("向右拆分", "splitRight")}).OnClick(func() { a.splitEditor(1) })
+			kit.Ib(c, "rows", kit.IbOpt{Small: true, Tip: a.shortcutTip("向下拆分", "splitDown")}).OnClick(func() { a.splitEditor(2) })
 			kit.MenuBtn(kit.Ib(c, "more", kit.IbOpt{Small: true, Tip: "更多操作"}), a.tabStripMenu)
 		})
 	})

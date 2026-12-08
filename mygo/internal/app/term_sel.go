@@ -782,8 +782,13 @@ func (a *App) termShortcuts(c *ui.Context) bool {
 		a.closeTermFind(tp)
 	case tp.find.open && c.Shortcut(ui.Shift, ui.KeyEnter):
 		a.findStep(tp, -1)
-	case (bodyFocused || tp.find.open) && a.shortcutHit(c, "termFind", ui.Cmd, ui.KeyF):
+	case (bodyFocused || tp.find.open) && a.shortcutHit(c, "termFind"):
 		a.openTerminalFind(tp)
+	case bodyFocused && tp.t != nil && a.shortcutHit(c, "termClear"):
+		if !c.ShortcutRepeated() {
+			tp.t.ClearCmdBlocks()
+			tp.t.SendText("\x0c")
+		}
 	case bodyFocused && c.Shortcut(ui.Cmd, ui.KeyEqual), bodyFocused && c.Shortcut(ui.Cmd|ui.Shift, ui.KeyEqual):
 		a.setTermFont(a.prefs.Int(pTermFont, termFontDefault) + 1)
 	case bodyFocused && c.Shortcut(ui.Cmd, ui.KeyMinus):

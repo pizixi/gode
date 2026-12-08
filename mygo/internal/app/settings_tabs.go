@@ -317,7 +317,7 @@ var settingsTabs = []setTabDef{
 
 	brandSettingsTab(),
 
-	{id: "shortcuts", title: "快捷键", icon: "kbd", desc: "点键帽录制;冲突会当场提示;恢复默认会清掉自定义组合。", groups: shortcutGroupsLive()},
+	{id: "shortcuts", title: "快捷键", icon: "kbd", desc: "点击键帽录制。输入修饰键加按键，或使用功能键；系统保留键和作用域冲突会提示。", groups: shortcutGroupsLive()},
 
 	{id: "editor", title: "编辑器", icon: "code", desc: "代码编辑器的字体、显示、格式化与 Git 追溯。", groups: []setGroup{
 		{title: "文件树", rows: []setRow{

@@ -137,7 +137,7 @@ func (a *App) bottomPanelBody(c *ui.Context, h float32) {
 						kit.Chip(c, shellName(), kit.ChipOpt{Icon: "terminal", On: true})
 					}
 					// 「+」固定在设置按钮左边,横向 / 竖向标签排列都一样(竖向列表里不再另放「新终端」按钮)
-					tip := "新建终端"
+					tip := a.shortcutTip("新建终端", "newTerminal")
 					if a.proj == "" {
 						tip = "请先打开项目文件夹"
 					}
@@ -148,12 +148,12 @@ func (a *App) bottomPanelBody(c *ui.Context, h float32) {
 					})
 					kit.MenuBtn(kit.Ib(c, "more", kit.IbOpt{Small: true, Tip: "更多操作"}), a.termMoreMenu)
 				}
-				mi, mt := "max", "最大化面板 ⌘⇧J"
+				mi, mt := "max", a.shortcutTip("最大化面板", "panelMax")
 				if a.ly.panelMax {
-					mi, mt = "min", "还原面板 ⌘⇧J"
+					mi, mt = "min", a.shortcutTip("还原面板", "panelMax")
 				}
 				kit.Ib(c, mi, kit.IbOpt{Small: true, Tip: mt, On: a.ly.panelMax}).OnClick(a.togglePanelMax)
-				kit.Ib(c, "x", kit.IbOpt{Small: true, Tip: "关闭面板 ⌘J"}).OnClick(func() { a.ide.bottomOpen, a.ly.panelMax = false, false })
+				kit.Ib(c, "x", kit.IbOpt{Small: true, Tip: a.shortcutTip("关闭面板", "panel")}).OnClick(func() { a.ide.bottomOpen, a.ly.panelMax = false, false })
 			})
 		}); id != "" {
 			a.ide.bottomTab = id

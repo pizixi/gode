@@ -111,8 +111,13 @@ func (a *App) EditorDemo(spec string) {
 		case "shortcut-scope":
 			if a.runDemo {
 				a.openSettings("shortcuts")
-				if arg == "conflict" {
+				switch arg {
+				case "conflict":
 					a.set.kbWarn = "与「项目内搜索」（工作台）的快捷键冲突"
+				case "record":
+					a.set.recID = "splitDown"
+				case "save-error":
+					a.shortcutSaveWarning()
 				}
 			}
 			continue

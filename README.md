@@ -69,6 +69,19 @@ macOS 的原生磨砂即时切换；Windows 11 22H2 或更新版本支持原生�
 
 在 Windows 的任一终端运行 Claude Code 或 Codex 后，可复制截图并按 `Ctrl+V` / `Ctrl+Shift+V`。剪贴板仅有图片时，gode 将粘贴交给 CLI 自己读取；有文本时仍按原方式粘贴文本。
 
+## 常用快捷键
+
+| 操作 | Windows / Linux | macOS |
+| --- | --- | --- |
+| 当前分栏的下一个 / 上一个标签 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | `Ctrl+Tab` / `Ctrl+Shift+Tab` |
+| 向右 / 向下拆分 | `Ctrl+\` / `Ctrl+Alt+\` | `⌘\` / `⌥⌘\` |
+| 项目内替换 / 问题面板 | `Ctrl+Shift+H` / `Ctrl+Shift+M` | `⇧⌘H` / `⇧⌘M` |
+| 显隐 / 新建底部终端 | `` Ctrl+` `` / `` Ctrl+Shift+` `` | `` Ctrl+` `` / `` Ctrl+Shift+` `` |
+| 移动行 / 复制行 | `Alt+↑/↓` / `Alt+Shift+↑/↓` | `⌥↑/↓` / `⇧⌥↑/↓` |
+| 重复选区或当前行 | `Ctrl+Shift+D` | `⇧⌘D` |
+
+在「设置 → 快捷键」可查看更多键位、点击键帽重新录制或恢复默认。编辑区和终端各自处理对应焦点中的命令；已有自定义键位和新增默认键冲突时，优先使用自定义键位。
+
 ## 从源码构建
 
 需要 Go 1.27.4。使用 Git 的功能需要在系统中安装 Git；语言服务由对应的语言服务器提供。

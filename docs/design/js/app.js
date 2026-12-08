@@ -77,10 +77,36 @@
     <div class="set-grp"><div class="gt">文件树</div><div class="card">
     ${desc(filePreviewLabel, '开启时单击预览、双击保留；关闭时单击直接保留。修改预览文件时会自动保留标签。', `<button type="button" class="tog${state.filePreview ? ' on' : ''}" role="switch" aria-label="${filePreviewLabel}" aria-checked="${state.filePreview}" ${action('toggle-file-preview')}></button>`)}
     </div></div></div>`;
-  const shortcutSettings = () => `<div class="ide-proto-settings"><div class="f ai jb g2"><h2>快捷键</h2><button class="btn" ${action('work')}>关闭</button></div>
-    <div class="set-grp"><div class="gt">编辑器</div><div class="card">${desc('当前文件查找', '焦点位于编辑区时生效。', '<kbd>Ctrl</kbd> <kbd>F</kbd>')}</div></div>
-    <div class="set-grp"><div class="gt">终端</div><div class="card">${desc('终端查找', '焦点位于终端时生效。', '<kbd>Ctrl</kbd> <kbd>F</kbd>')}</div></div>
-    ${params.get('conflict') === '1' ? '<div class="draft-note" role="alert">与「项目内搜索」（工作台）的快捷键冲突。</div>' : ''}</div>`;
+  state.shortcutRecording = params.get('record') === '1' ? '向下拆分' : '';
+  state.shortcutConflict = params.get('conflict') === '1';
+  state.shortcutSaveError = params.get('save-shortcut') === 'error';
+  const shortcutSettings = () => {
+    const mac = state.platform === 'mac';
+    const cmd = mac ? '⌘' : 'Ctrl';
+    const alt = mac ? '⌥' : 'Alt';
+    const shift = mac ? '⇧' : 'Shift';
+    const groups = [
+      ['工作台', [['项目内替换', `${cmd} ${shift} H`], ['显示 / 隐藏问题面板', `${cmd} ${shift} M`], ['最大化 / 还原底部面板', `${cmd} ${shift} J`]]],
+      ['编辑器', [
+        ['当前文件查找', `${cmd} F`], ['当前文件替换', mac ? '⌘ ⌥ F' : 'Ctrl H'],
+        ['下一个标签', 'Ctrl Tab'], ['上一个标签', `Ctrl ${shift} Tab`], ['向右拆分', `${cmd} \\`], ['向下拆分', `${cmd} ${alt} \\`],
+        ['选中当前行', `${cmd} L`], ['向上移动行', `${alt} ↑`], ['向下移动行', `${alt} ↓`],
+        ['向上复制行', `${alt} ${shift} ↑`], ['向下复制行', `${alt} ${shift} ↓`],
+        ['重复选区或当前行', `${cmd} ${shift} D`], ['删除当前行', `${cmd} ${shift} K`],
+        ['在上方插入空行', `${cmd} ${shift} ⏎`], ['在下方插入空行', `${cmd} ⏎`],
+        ['增加缩进', `${cmd} ]`], ['减少缩进', `${cmd} [`],
+        ['在上方添加光标', `${cmd} ${alt} ↑`], ['在下方添加光标', `${cmd} ${alt} ↓`], ['在所选行末添加光标', `${alt} ${shift} I`],
+        ['折叠当前块', mac ? '⌘ ⌥ [' : 'Ctrl Shift ['], ['展开当前块', mac ? '⌘ ⌥ ]' : 'Ctrl Shift ]'],
+      ]],
+      ['终端', [['显示 / 隐藏底部终端', 'Ctrl `'], ['新建底部终端', `Ctrl ${shift} ${'`'}`], ['终端查找', `${cmd} F`]]],
+    ];
+    const binding = (title, keys) => `<button class="btn sm" ${action('shortcut-record')} data-shortcut="${esc(title)}" aria-label="修改${esc(title)}的快捷键">${title === state.shortcutRecording ? '按下新快捷键…' : keys.split(' ').map(key => `<kbd>${esc(key)}</kbd>`).join(' ')}</button>`;
+    return `<div class="ide-proto-settings"><div class="f ai jb g2"><h2>快捷键</h2><button class="btn" ${action('work')}>关闭</button></div><p class="t3">点击键帽录制。输入修饰键加按键，或使用功能键；系统保留键和作用域冲突会提示。</p>
+      ${state.shortcutRecording ? `<div class="draft-note" role="status">正在录制：按下新快捷键，或按 Esc 取消。 <button class="btn sm" ${action('shortcut-cancel')}>取消</button></div>` : ''}
+      ${state.shortcutConflict ? '<div class="draft-note" role="alert">与「项目内搜索」（工作台）的快捷键冲突。</div>' : ''}
+      ${groups.map(([group, items]) => `<div class="set-grp"><div class="gt">${group}</div><div class="card">${items.map(([title, keys]) => desc(title, group === '编辑器' ? '焦点位于编辑区时生效。' : title === '终端查找' ? '焦点位于终端时生效。' : '', binding(title, keys))).join('')}</div></div>`).join('')}
+      <button class="btn" ${action('shortcut-cancel')}>恢复默认</button></div>`;
+  };
   const changed = () => state.path || state.blur || state.opacity !== 100 || state.frost;
   const sample = '示例壁纸';
   const wallpaperErrors = {
@@ -201,6 +227,9 @@
     if (state.page === 'work' && state.session === 'save-error') {
       $('.ide-proto-content').insertAdjacentHTML('beforeend', `<div class="pop" role="status" style="position:absolute;right:12px;bottom:35px;padding:10px"><strong>项目会话未保存</strong><p class="t3">请检查应用数据目录是否可写。</p><button class="btn" ${action('session-dismiss')}>重试保存</button></div>`);
     }
+    if (state.page === 'shortcuts' && state.shortcutSaveError) {
+      $('.ide-proto-content').insertAdjacentHTML('beforeend', `<div class="pop" role="status" style="position:absolute;right:12px;bottom:35px;padding:10px"><strong>快捷键未保存</strong><p class="t3">请检查设置目录权限后重试。</p><button class="btn" ${action('shortcut-retry')}>重试保存</button></div>`);
+    }
     if (state.page === 'work' && ['overwrite', 'recreate'].includes(state.external)) {
       $('#vmain').insertAdjacentHTML('beforeend', IDE.externalSave(state.external));
       const dialog = $('#external-save');
@@ -254,6 +283,9 @@
     }
     switch (id) {
       case 'toggle-restore': state.restore = !state.restore; break;
+      case 'shortcut-record': state.shortcutRecording = control.dataset.shortcut; state.shortcutConflict = false; break;
+      case 'shortcut-cancel': state.shortcutRecording = ''; state.shortcutConflict = false; break;
+      case 'shortcut-retry': state.shortcutSaveError = false; break;
       case 'session-dismiss': state.session = ''; break;
       case 'external-reload': case 'external-keep': case 'external-saved': state.external = ''; break;
       case 'external-cancel': state.external = state.external === 'recreate' ? 'deleted' : 'changed'; break;

@@ -100,7 +100,10 @@ func (a *App) closeTerm() {
 
 // newTerm 新建一个终端标签并切过去(新 shell 在面板下一次渲染量出大小后启动)。
 func (a *App) newTerm() {
-	cw := a.ide.tpc().cellW
+	var cw float32
+	if len(a.ide.tps) > 0 {
+		cw = a.ide.tpc().cellW
+	}
 	a.ide.tps = append(a.ide.tps, &termPanel{cellW: cw, focusIt: true})
 	a.ide.tpSel = len(a.ide.tps) - 1
 	a.ide.bottomOpen, a.ide.bottomTab = true, "term"
