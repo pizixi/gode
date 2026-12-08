@@ -16,6 +16,20 @@ func printableASCII(r rune) bool {
 	return r >= ansi.SP && r < ansi.DEL
 }
 
+func isolatedRune(char rune) bool {
+	switch {
+	case char >= 0x2500 && char <= 0x259F:
+		return true
+	case char >= 0x2800 && char <= 0x28FF:
+		return true
+	case char >= 0x4E00 && char <= 0x9FFF:
+		return true
+	case char >= 0xAC00 && char <= 0xD7A3:
+		return true
+	}
+	return false
+}
+
 // handlePrint handles printable characters.
 //
 // A character is held back rather than printed straight away, because the one
@@ -37,11 +51,17 @@ func (e *Emulator) handlePrint(r rune) {
 		// Two printable ASCII characters in a row is the common case by a wide
 		// margin, and needs no segmenting at all.
 		if len(e.grapheme) == 1 && printableASCII(rune(e.grapheme[0])) {
-			e.handleGrapheme(string(e.grapheme[0]), 1)
+			e.handleGrapheme(asciiStrings[e.grapheme[0]], 1)
 			e.grapheme = utf8.AppendRune(e.grapheme[:0], r)
 			return
 		}
 		e.flushGrapheme()
+	} else if !e.reference && isolatedRune(r) && len(e.grapheme) > 0 {
+		if prev, size := utf8.DecodeRune(e.grapheme); size == len(e.grapheme) &&
+			(printableASCII(prev) || isolatedRune(prev)) {
+			e.printCluster(e.grapheme)
+			e.grapheme = e.grapheme[:0]
+		}
 	}
 
 	e.grapheme = utf8.AppendRune(e.grapheme, r)
@@ -51,6 +71,11 @@ func (e *Emulator) handlePrint(r rune) {
 // grapheme as a single unit.
 func (e *Emulator) flushGrapheme() {
 	if len(e.grapheme) == 0 {
+		return
+	}
+	if _, size := utf8.DecodeRune(e.grapheme); size == len(e.grapheme) && !e.reference {
+		e.printCluster(e.grapheme)
+		e.grapheme = e.grapheme[:0]
 		return
 	}
 
@@ -64,15 +89,103 @@ func (e *Emulator) flushGrapheme() {
 		if len(cluster) == 0 {
 			break
 		}
-		e.handleGrapheme(string(cluster), width)
+		e.handleGrapheme(e.cluster(cluster, width).content, width)
 		graphemes = graphemes[len(cluster):]
 	}
 	e.grapheme = e.grapheme[:0] // Reset the grapheme buffer.
 }
 
+const maxClusters = 4096
+
+type clusterInfo struct {
+	content string
+	width   int
+}
+
+func (e *Emulator) printCluster(cluster []byte) {
+	if len(cluster) == 1 && printableASCII(rune(cluster[0])) {
+		e.handleGrapheme(asciiStrings[cluster[0]], 1)
+		return
+	}
+	info := e.cluster(cluster, -1)
+	e.handleGrapheme(info.content, info.width)
+}
+
+func (e *Emulator) cluster(cluster []byte, width int) clusterInfo {
+	if info, ok := e.clusters[string(cluster)]; ok {
+		return info
+	}
+	if width < 0 {
+		_, width = ansi.FirstGraphemeCluster(cluster, ansi.GraphemeWidth)
+	}
+	info := clusterInfo{content: string(cluster), width: width}
+	if len(e.clusters) < maxClusters {
+		if e.clusters == nil {
+			e.clusters = make(map[string]clusterInfo)
+		}
+		e.clusters[info.content] = info
+	}
+	return info
+}
+
+var asciiStrings = func() (table [128]string) {
+	for index := range table {
+		table[index] = string(rune(index))
+	}
+	return table
+}()
+
+func (e *Emulator) printASCII(run []byte) {
+	e.flushGrapheme()
+	last := len(run) - 1
+	if last > 0 {
+		e.printASCIICells(run[:last])
+	}
+	e.grapheme = append(e.grapheme[:0], run[last])
+}
+
+func (e *Emulator) printASCIICells(chars []byte) {
+	scr := e.scr
+	width := scr.Width()
+	if e.gsingle != 0 || e.charsets[e.gl] != nil || width <= 0 {
+		for _, char := range chars {
+			e.handleGrapheme(asciiStrings[char], 1)
+		}
+		return
+	}
+
+	cell := uv.Cell{Width: 1, Style: scr.cursorPen(), Link: scr.cursorLink()}
+	for _, char := range chars {
+		col, row := scr.CursorPosition()
+		if e.atPhantom && e.autoWrap {
+			e.indexWithWrap(width)
+			_, row = scr.CursorPosition()
+			col = 0
+		}
+
+		cell.Content = asciiStrings[char]
+		if row >= 0 && row < len(scr.buf.Lines) && col >= 0 && col < len(scr.buf.Lines[row]) && scr.buf.Lines[row][col].Width == 1 {
+			if old := &scr.buf.Lines[row][col]; !old.Equal(&cell) {
+				*old = cell
+				scr.buf.TouchLine(col, row, 1)
+			}
+			scr.markUsed(row, col+1)
+		} else {
+			scr.SetCell(col, row, &cell)
+		}
+
+		e.atPhantom = e.autoWrap && col >= width-1
+		if !e.atPhantom {
+			col++
+		}
+		scr.setCursor(col, row, false)
+	}
+	e.lastChar = rune(chars[len(chars)-1])
+}
+
 // handleGrapheme handles UTF-8 graphemes.
 func (e *Emulator) handleGrapheme(content string, width int) {
-	awm := e.isModeSet(ansi.ModeAutoWrap)
+	awm := e.autoWrap
 	cell := uv.Cell{
 		Content: content,
 		Width:   width,

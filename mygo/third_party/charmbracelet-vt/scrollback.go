@@ -53,11 +53,29 @@ func (s *Scrollback) push(line uv.Line, wrap int) {
 func trimCells(line uv.Line) uv.Line {
 	for col := len(line) - 1; col >= 0; col-- {
 		cell := &line[col]
-		if !cell.IsZero() && !cell.Equal(&uv.EmptyCell) {
+		if !isBlank(cell) {
 			return line[:min(len(line), col+max(1, cell.Width))]
 		}
 	}
 	return nil
+}
+
+func isBlank(cell *uv.Cell) bool {
+	switch cell.Width {
+	case 1:
+		if cell.Content != " " {
+			return false
+		}
+	case 0:
+		if cell.Content != "" {
+			return false
+		}
+	default:
+		return false
+	}
+	return cell.Style.Fg == nil && cell.Style.Bg == nil && cell.Style.UnderlineColor == nil &&
+		cell.Style.Attrs == 0 && cell.Style.Underline == uv.UnderlineNone &&
+		cell.Link.URL == "" && cell.Link.Params == ""
 }
 
 func (s *Scrollback) count(row HistoryRow, sign int) {

@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // SafeEmulator is a wrapper around an Emulator that adds concurrency safety.
@@ -59,39 +60,47 @@ func (se *SafeEmulator) SetCell(x, y int, cell *uv.Cell) {
 	se.Emulator.SetCell(x, y, cell)
 }
 
-// CellAt retrieves a cell from the emulator in a concurrency-safe manner.
+// CellAt 返回指定位置的字符格副本，越界时返回 nil。
 func (se *SafeEmulator) CellAt(x, y int) *uv.Cell {
 	se.mu.RLock()
 	defer se.mu.RUnlock()
-	return se.Emulator.CellAt(x, y)
+	return cloneCell(se.Emulator.CellAt(x, y))
+}
+
+func cloneCell(cell *uv.Cell) *uv.Cell {
+	if cell == nil {
+		return nil
+	}
+	return cell.Clone()
 }
 
 // SendKey sends a key event to the emulator in a concurrency-safe manner.
 func (se *SafeEmulator) SendKey(key uv.KeyEvent) {
-	se.mu.Lock()
-	defer se.mu.Unlock()
-	se.Emulator.SendKey(key)
+	se.mu.RLock()
+	sequence := se.keySequence(key)
+	se.mu.RUnlock()
+	se.sendInput(sequence)
 }
 
 // SendMouse sends a mouse event to the emulator in a concurrency-safe manner.
 func (se *SafeEmulator) SendMouse(mouse uv.MouseEvent) {
-	se.mu.Lock()
-	defer se.mu.Unlock()
-	se.Emulator.SendMouse(mouse)
+	se.mu.RLock()
+	sequence := se.mouseSequence(mouse)
+	se.mu.RUnlock()
+	se.sendInput(sequence)
 }
 
 // SendText sends text input to the emulator in a concurrency-safe manner.
 func (se *SafeEmulator) SendText(text string) {
-	se.mu.Lock()
-	defer se.mu.Unlock()
 	se.Emulator.SendText(text)
 }
 
 // Paste pastes text into the emulator in a concurrency-safe manner.
 func (se *SafeEmulator) Paste(text string) {
-	se.mu.Lock()
-	defer se.mu.Unlock()
-	se.Emulator.Paste(text)
+	se.mu.RLock()
+	bracketed := se.isModeSet(ansi.ModeBracketedPaste)
+	se.mu.RUnlock()
+	se.sendInput(pasteSequence(text, bracketed))
 }
 
 // SetForegroundColor sets the foreground color in a concurrency-safe manner.
@@ -215,11 +224,11 @@ func (se *SafeEmulator) ScrollbackLen() int {
 	return se.Emulator.ScrollbackLen()
 }
 
-// ScrollbackCellAt returns a cell from the scrollback buffer in a concurrency-safe manner.
+// ScrollbackCellAt 返回回看中的字符格副本，越界时返回 nil。
 func (se *SafeEmulator) ScrollbackCellAt(x, y int) *uv.Cell {
 	se.mu.RLock()
 	defer se.mu.RUnlock()
-	return se.Emulator.ScrollbackCellAt(x, y)
+	return cloneCell(se.Emulator.ScrollbackCellAt(x, y))
 }
 
 // SetScrollbackSize sets the scrollback buffer size in a concurrency-safe manner.

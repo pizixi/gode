@@ -57,8 +57,9 @@ func (s *Screen) reflow(width, height int, pending bool) (*ResizeMap, bool) {
 	end := min(mapping.limit, len(flowed))
 	s.buf = uv.NewRenderBuffer(width, height)
 	s.wraps = make([]int, height)
+	s.used = make([]int, height)
 	for index, row := range flowed[top:end] {
-		copy(s.buf.Line(index), row.Cells)
+		s.used[index] = copy(s.buf.Line(index), row.Cells)
 		s.wraps[index] = row.Wrap
 	}
 	if end < len(flowed) {

@@ -89,7 +89,7 @@ var Specs = []Spec{
 		LangIDs: map[string]string{".tf": "terraform", ".tfvars": "terraform-vars"},
 		Install: "brew install hashicorp/tap/terraform-ls", Hint: "需要 Homebrew", Roots: []string{".terraform", "main.tf"}},
 	{ID: "svelte", Name: "svelte-language-server", Lang: "Svelte", Exts: []string{".svelte"}, Bins: []string{"svelteserver"}, Args: []string{"--stdio"},
-		NPM: []string{"svelte-language-server@0.18.6"}, MinNode: "18.0.0", Install: "npm install -g svelte-language-server", Hint: "需要 Node.js / npm", Roots: []string{"svelte.config.js", "svelte.config.ts", "package.json"}},
+		NPM: []string{"svelte-language-server@0.18.8"}, MinNode: "18.0.0", Install: "npm install -g svelte-language-server", Hint: "需要 Node.js / npm", Roots: []string{"svelte.config.js", "svelte.config.ts", "package.json"}},
 	{ID: "dart", Name: "Dart 分析服务", Lang: "Dart / Flutter", Exts: []string{".dart"}, Bins: []string{"dart"}, Args: []string{"language-server", "--protocol=lsp"},
 		Install: "brew install dart-sdk", Hint: "Flutter 自带 dart;需要 Dart SDK", Roots: []string{"pubspec.yaml"}},
 	{ID: "zig", Name: "zls", Lang: "Zig", Exts: []string{".zig", ".zon"}, Bins: []string{"zls"},

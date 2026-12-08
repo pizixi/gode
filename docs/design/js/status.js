@@ -8,7 +8,7 @@
     ['大文本只读查看', '普通编辑上限 8 MiB。可后台分页读 UTF-8 日志和文本，每页最多 256 KiB 或 512 行。分页、按行跳转和跨页查找统一识别 LF、CRLF 和 CR，支持复制。演示版从内存沙盒分页读取。预览：#page=work&amp;large-text=entry、loading、ready 或 error；演示版：GODE_ED=large-text:对应状态。', '已实现 · 未实机测试'],
     ['快速打开和执行命令', '复用命令面板，Ctrl/⌘+P 只找文件，Ctrl/⌘+Shift+P 只列命令。同名文件显示根目录与相对路径。快速打开的输入框右侧可切换是否遵循忽略规则，作用于本次文件查找。设计稿用 #page=work&amp;palette=files 查看默认状态，加上 &amp;palette-ignored=1 查看包含忽略文件。演示版用 GODE_ED=palette-mode:files、palette-mode:files-ignored 或 palette-mode:commands 查看。', '已实现 · 未实机测试'],
     ['命令面板后台查找', '命令立即可用。最多缓存 5,000 个文件路径，预览只读取开头 32 KiB，结果更新时保留选中项。预览：#page=work&amp;palette=loading；演示版：GODE_ED=palette-loading。', '已实现 · 未实机测试'],
-    ['编辑器工作台', '文件、搜索、源代码管理、编辑器标签与底部面板共用同一工作台。真实模式不初始化演示项目数据。', '已实现 · 未实机测试'],
+    ['编辑器工作台', '文件、搜索、源代码管理、编辑器标签与底部面板共用同一工作台。真实模式不初始化演示项目数据。', '已实现 · 更新 MyGo 后未实机测试'],
     compactToolbar,
     ['Windows 工作台启动内存', '未启用原生磨砂时，窗口默认使用 MyGo 的 CPU 渲染路径，避免首帧初始化 Direct3D 渲染设备。界面布局不变；启动前指定 MYGO_GPU=1 可沿用 GPU 渲染。macOS、Linux 和默认的 Windows 原生磨砂路径不变。', '已实现 · 未实机测试'],
     ['文件写入', '工作区内外的文件通过各自的临时文件写入，再替换目标文件。保存保留已有文件的权限位；打开符号链接后保存到它指向的文件。', '已实现 · 未实机测试'],
@@ -76,7 +76,7 @@
     ['macOS 棋盘样式', '应用图标的四种外观与各主题配色同步放大；其它样式不变。', '已实现 · 未实机测试'],
     ['应用图标设置', '不再注册系统托盘或 macOS 菜单栏状态图标，也不显示相关设置。保留应用图标预览、Windows 任务栏图标和 macOS Dock 图标。开发版：GODE_SCREEN=settings GODE_TAB=brand。', '已实现 · 未实机测试'],
   ];
-  const terminalReflow = ['终端历史重排', '调整窗体或面板尺寸，稳定后按新列数重排普通屏幕与回看。拉窄显示续行，拉宽合并自动折行，保留显式换行、格宽和 ANSI 样式；选区复制不加入软换行。可滚动查看全部已保留的历史，缩放时尽量停在正在读的行，停在底部时跟随输出。备用屏幕不重排，仍由全屏程序重绘。预览：#page=right-panel&amp;right=reflow 或 #page=terminal&amp;term=reflow；开发版：GODE_ED=rightpanel:reflow 或 termstate:reflow。', '已实现 · 未实机测试'];
+  const terminalReflow = ['终端历史重排', '调整窗体或面板尺寸，稳定后按新列数重排普通屏幕与回看。拉窄显示续行，拉宽合并自动折行，保留显式换行、格宽和 ANSI 样式；选区复制不加入软换行。可滚动查看全部已保留的历史，缩放时尽量停在正在读的行，停在底部时跟随输出。备用屏幕不重排，仍由全屏程序重绘。预览：#page=right-panel&amp;right=reflow 或 #page=terminal&amp;term=reflow；开发版：GODE_ED=rightpanel:reflow 或 termstate:reflow。', '已实现 · 更新 VT 后未实机测试'];
   const terminalImagePaste = ['Windows 终端粘贴图片', 'Ctrl+V、Ctrl+Shift+V 和终端的「粘贴」菜单优先处理文本，多行确认不变。仅有图片时转发 Alt+V，由 Claude Code、Codex 等兼容程序读取系统剪贴板。空剪贴板不发键，gode 不解码、不写临时图片。真实开发版：GODE_ED=termstate:live 或 rightpanel:live，启动 CLI 后复制截图并粘贴。', '已实现 · 未实机测试'];
   const terminalFind = ['终端内查找', '查找覆盖可见画面及回看历史，按字符格定位高亮。查找时各行复用临时缓冲。', '已实现 · 未实机测试'];
   const terminalCommand = ['终端命令导航', '通过命令面板或终端菜单跳到上一个命令、下一个命令或最近一次失败。Ctrl/⌘+↑ 和 Ctrl/⌘+↓ 用于当前终端。操作依赖 Shell 集成的 OSC 133 命令边界。每个会话最多留 2,048 个边界，绘制时仅读取可见范围。预览：#page=terminal&amp;term=commands 或 #page=right-panel&amp;right=commands；演示版：GODE_ED=termstate:commands 或 rightpanel:commands。', '已实现 · 未实机测试'];

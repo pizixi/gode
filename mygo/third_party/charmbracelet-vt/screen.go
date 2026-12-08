@@ -18,6 +18,10 @@ type Screen struct {
 	// scrollback is the scrollback buffer for lines scrolled off the top.
 	scrollback *Scrollback
 	wraps      []int
+	rotate     []uv.Line
+	rotateUsed []int
+	reference  bool
+	used       []int
 }
 
 // NewScreen creates a new screen.
@@ -27,6 +31,7 @@ func NewScreen(w, h int) *Screen {
 		scrollback: NewScrollback(DefaultScrollbackSize),
 	}
 	s.scroll = s.buf.Bounds()
+	s.used = make([]int, h)
 	return &s
 }
 
@@ -35,6 +40,7 @@ func NewScreen(w, h int) *Screen {
 // cursor styles, and resets the scroll region.
 func (s *Screen) Reset() {
 	s.buf.Clear()
+	clear(s.used)
 	clear(s.wraps)
 	s.scrollback.endWrap()
 	s.cur = Cursor{}
@@ -66,6 +72,26 @@ func (s *Screen) CellAt(x int, y int) *uv.Cell {
 // SetCell sets the cell at the given x, y position.
 func (s *Screen) SetCell(x, y int, c *uv.Cell) {
 	s.buf.SetCell(x, y, c)
+	if c != nil {
+		s.markUsed(y, x+max(c.Width, 1))
+	}
+}
+
+func (s *Screen) markUsed(row, end int) {
+	if row >= 0 && row < len(s.used) {
+		s.used[row] = max(s.used[row], end)
+	}
+}
+
+func (s *Screen) markAllUsed() {
+	for row := range s.used {
+		s.used[row] = s.buf.Width()
+	}
+}
+
+func (s *Screen) usedLine(row int) uv.Line {
+	line := s.buf.Line(row)
+	return line[:min(s.used[row], len(line))]
 }
 
 // Height returns the height of the screen.
@@ -81,6 +107,8 @@ func (s *Screen) Resize(width int, height int) {
 		s.buf.Resize(width, height)
 		s.buf.Touched = nil
 	}
+	s.used = make([]int, s.buf.Height())
+	s.markAllUsed()
 	s.scroll = s.buf.Bounds()
 }
 
@@ -100,11 +128,11 @@ func (s *Screen) Clear() {
 func (s *Screen) ClearWithScrollback() {
 	if s.scrollback != nil {
 		last := s.Height() - 1
-		for last >= 0 && len(trimCells(s.buf.Line(last))) == 0 && s.wrapAt(last) == 0 {
+		for last >= 0 && len(trimCells(s.usedLine(last))) == 0 && s.wrapAt(last) == 0 {
 			last--
 		}
 		for row := 0; row <= last; row++ {
-			s.scrollback.push(s.buf.Line(row), s.wrapAt(row))
+			s.scrollback.push(s.usedLine(row), s.wrapAt(row))
 		}
 	}
 	s.Clear()
@@ -141,9 +169,7 @@ func (s *Screen) clearWraps(area uv.Rectangle) {
 
 // ClearArea clears the given area.
 func (s *Screen) ClearArea(area uv.Rectangle) {
-	s.buf.ClearArea(area)
-	s.clearWraps(area)
-	s.touchArea(area)
+	s.FillArea(nil, area)
 }
 
 // Fill fills the screen or part of it.
@@ -153,9 +179,44 @@ func (s *Screen) Fill(c *uv.Cell) {
 
 // FillArea fills the given area with the given cell.
 func (s *Screen) FillArea(c *uv.Cell, area uv.Rectangle) {
-	s.buf.FillArea(c, area)
+	if !s.reference && area.Min.X <= 0 && area.Max.X >= s.buf.Width() && (c == nil || c.Width == 1) {
+		s.fillLines(c, area)
+	} else {
+		s.buf.FillArea(c, area)
+		if c != nil && !c.Equal(&uv.EmptyCell) {
+			end := min(s.Width(), area.Max.X+max(0, c.Width-1))
+			for row := max(area.Min.Y, 0); row < min(area.Max.Y, s.buf.Height()); row++ {
+				s.markUsed(row, end)
+			}
+		}
+	}
 	s.clearWraps(area)
 	s.touchArea(area)
+}
+
+func (s *Screen) fillLines(cell *uv.Cell, area uv.Rectangle) {
+	fill := uv.EmptyCell
+	if cell != nil {
+		fill = *cell
+	}
+	used := s.buf.Width()
+	if fill.Equal(&uv.EmptyCell) {
+		used = 0
+	}
+	for row := max(area.Min.Y, 0); row < min(area.Max.Y, s.buf.Height()); row++ {
+		fillLine(s.buf.Lines[row], fill)
+		s.used[row] = used
+	}
+}
+
+func fillLine(line uv.Line, cell uv.Cell) {
+	if len(line) == 0 {
+		return
+	}
+	line[0] = cell
+	for filled := 1; filled < len(line); filled *= 2 {
+		copy(line[filled:], line[:filled])
+	}
 }
 
 // setHorizontalMargins sets the horizontal margins.
@@ -305,6 +366,7 @@ func (s *Screen) InsertCell(n int) {
 
 	x, y := s.cur.X, s.cur.Y
 	s.buf.InsertCellArea(x, y, n, s.blankCell(), s.scroll)
+	s.markUsed(y, s.buf.Width())
 }
 
 // DeleteCell deletes n cells at the cursor position moving cells to the left.
@@ -316,26 +378,21 @@ func (s *Screen) DeleteCell(n int) {
 
 	x, y := s.cur.X, s.cur.Y
 	s.buf.DeleteCellArea(x, y, n, s.blankCell(), s.scroll)
+	s.markUsed(y, s.buf.Width())
 }
 
 // ScrollUp scrolls the content up n lines within the given region. Lines
 // scrolled past the top margin are lost. This is equivalent to [ansi.SU] which
 // moves the cursor to the top margin and performs a [ansi.DL] operation.
 func (s *Screen) ScrollUp(n int) {
-	x, y := s.CursorPosition()
-	s.setCursor(s.cur.X, 0, true)
-	s.DeleteLine(n)
-	s.setCursor(x, y, false)
+	s.deleteLines(s.scroll.Min.Y, n)
 }
 
 // ScrollDown scrolls the content down n lines within the given region. Lines
 // scrolled past the bottom margin are lost. This is equivalent to [ansi.SD]
 // which moves the cursor to top margin and performs a [ansi.IL] operation.
 func (s *Screen) ScrollDown(n int) {
-	x, y := s.CursorPosition()
-	s.setCursor(s.cur.X, 0, true)
-	s.InsertLine(n)
-	s.setCursor(x, y, false)
+	s.insertLines(s.scroll.Min.Y, n)
 }
 
 // InsertLine inserts n blank lines at the cursor position Y coordinate.
@@ -343,83 +400,146 @@ func (s *Screen) ScrollDown(n int) {
 // are moved down, with those past bottom margin being discarded.
 // It returns true if the operation was successful.
 func (s *Screen) InsertLine(n int) bool {
-	if n <= 0 {
+	if n <= 0 || !s.cur.In(s.scroll) {
 		return false
 	}
+	s.insertLines(s.cur.Y, n)
+	return true
+}
 
-	x, y := s.cur.X, s.cur.Y
+func (s *Screen) fullWidth() bool {
+	return s.scroll.Min.X == 0 && s.scroll.Max.X == s.buf.Width()
+}
 
-	// Only operate if cursor Y is within scroll region
-	if y < s.scroll.Min.Y || y >= s.scroll.Max.Y ||
-		x < s.scroll.Min.X || x >= s.scroll.Max.X {
-		return false
+func (s *Screen) insertLines(row, count int) {
+	end := min(s.Height(), s.scroll.Max.Y)
+	if count <= 0 || row < s.scroll.Min.Y || row >= end {
+		return
+	}
+	count = min(count, end-row)
+	full := s.fullWidth()
+	if s.reference || !full {
+		s.buf.InsertLineArea(row, count, s.blankCell(), s.scroll)
+		s.markAllUsed()
+	} else {
+		s.rotateLines(row, end, end-row-count)
+		for blank := row; blank < row+count; blank++ {
+			s.blankLine(blank)
+		}
+		s.touchLines(row, end)
 	}
 
-	s.buf.InsertLineArea(y, n, s.blankCell(), s.scroll)
 	if len(s.wraps) > 0 {
-		end := min(s.Height(), s.scroll.Max.Y)
-		count := min(n, end-y)
-		s.severWrap(y)
-		if s.scroll.Min.X == 0 && s.scroll.Max.X == s.Width() {
-			copy(s.wraps[y+count:end], s.wraps[y:end-count])
-			clear(s.wraps[y : y+count])
+		s.severWrap(row)
+		if full {
+			copy(s.wraps[row+count:end], s.wraps[row:end-count])
+			clear(s.wraps[row : row+count])
 			s.wraps[end-1] = 0
 		} else {
-			clear(s.wraps[y:end])
+			clear(s.wraps[row:end])
 		}
 	}
-
-	return true
 }
 
 // DeleteLine deletes n lines at the cursor position Y coordinate.
 // Only operates if cursor is within scroll region. Lines below cursor Y
 // are moved up, with blank lines inserted at the bottom of scroll region.
-// If scrollback is enabled and cursor is at top of scroll region, lines
+// If scrollback is enabled and cursor is at the top of the screen, lines
 // are saved to the scrollback buffer before deletion.
 // It returns true if the operation was successful.
 func (s *Screen) DeleteLine(n int) bool {
-	if n <= 0 {
+	if n <= 0 || !s.cur.In(s.scroll) {
 		return false
 	}
+	s.deleteLines(s.cur.Y, n)
+	return true
+}
 
-	scroll := s.scroll
-	x, y := s.cur.X, s.cur.Y
-
-	// Only operate if cursor Y is within scroll region
-	if y < scroll.Min.Y || y >= scroll.Max.Y ||
-		x < scroll.Min.X || x >= scroll.Max.X {
-		return false
+func (s *Screen) deleteLines(row, count int) {
+	end := min(s.Height(), s.scroll.Max.Y)
+	if count <= 0 || row < s.scroll.Min.Y || row >= end {
+		return
 	}
 
-	// Save lines to scrollback if we're at the top of the scroll region
-	// and the scroll region uses the full width (typical terminal scroll).
-	// This captures lines that would be lost during scroll up operations.
-	full := scroll.Min.X == 0 && scroll.Max.X == s.buf.Width()
-	save := s.scrollback != nil && y == 0 && full
-	end := min(s.Height(), scroll.Max.Y)
-	count := min(n, end-y)
+	count = min(count, end-row)
+	full := s.fullWidth()
+	save := s.scrollback != nil && row == 0 && full
 	if save {
-		// Save lines that will be deleted
-		for row := y; row < y+count; row++ {
-			s.scrollback.push(s.buf.Line(row), s.wrapAt(row))
+		for removed := row; removed < row+count; removed++ {
+			s.scrollback.push(s.usedLine(removed), s.wrapAt(removed))
 		}
 	}
 
-	s.buf.DeleteLineArea(y, n, s.blankCell(), scroll)
+	if s.reference || !full {
+		s.buf.DeleteLineArea(row, count, s.blankCell(), s.scroll)
+		s.markAllUsed()
+	} else {
+		s.rotateLines(row, end, count)
+		for blank := end - count; blank < end; blank++ {
+			s.blankLine(blank)
+		}
+		s.touchLines(row, end)
+	}
+
 	if len(s.wraps) > 0 {
 		if !save {
-			s.severWrap(y)
+			s.severWrap(row)
 		}
 		if full {
-			copy(s.wraps[y:end-count], s.wraps[y+count:end])
+			copy(s.wraps[row:end-count], s.wraps[row+count:end])
 			clear(s.wraps[end-count : end])
 		} else {
-			clear(s.wraps[y:end])
+			clear(s.wraps[row:end])
 		}
 	}
+}
 
-	return true
+func (s *Screen) rotateLines(top, bottom, count int) {
+	lines := s.buf.Lines[top:bottom]
+	if count <= 0 || count >= len(lines) {
+		return
+	}
+	s.rotate = append(s.rotate[:0], lines[:count]...)
+	copy(lines, lines[count:])
+	copy(lines[len(lines)-count:], s.rotate)
+	clear(s.rotate)
+
+	used := s.used[top:bottom]
+	s.rotateUsed = append(s.rotateUsed[:0], used[:count]...)
+	copy(used, used[count:])
+	copy(used[len(used)-count:], s.rotateUsed)
+}
+
+func (s *Screen) blankLine(row int) {
+	line := s.buf.Lines[row]
+	if cell := s.blankCell(); cell != nil {
+		fillLine(line, *cell)
+		s.used[row] = len(line)
+		return
+	}
+	end := min(s.used[row], len(line))
+	for col := range line[:end] {
+		line[col] = uv.EmptyCell
+	}
+	s.used[row] = 0
+}
+
+func (s *Screen) touchLines(top, bottom int) {
+	buf := s.buf
+	width := buf.Width()
+	bottom = min(bottom, len(buf.Lines))
+	if len(buf.Touched) < bottom {
+		buf.Touched = append(buf.Touched, make([]*uv.LineData, bottom-len(buf.Touched))...)
+	}
+	for row := max(top, 0); row < bottom; row++ {
+		touched := buf.Touched[row]
+		if touched == nil {
+			buf.Touched[row] = &uv.LineData{FirstCell: 0, LastCell: width}
+			continue
+		}
+		touched.FirstCell = min(touched.FirstCell, 0)
+		touched.LastCell = max(touched.LastCell, width)
+	}
 }
 
 // blankCell returns the cursor blank cell with the background color set to the

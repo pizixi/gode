@@ -1,7 +1,6 @@
 --- a/ui/markdown/view.go
 +++ b/ui/markdown/view.go
-@@ -698,6 +698,10 @@
- 		st.link(c, &in, func() { ui.RichText(c, pc.spans...) })
+@@ -741,6 +741,10 @@
  	}
  }
 +
@@ -9,9 +8,10 @@
 +// 带它的链接悬停不画下划线,改成手型光标 + 淡底;不打补丁时它只是一个普通链接。
 +const PathLinkMarker = "mc-path:"
  
- // link builds a link to in.Dest whose text children builds.
- func (st *viewState) link(c *ui.Context, in *parser.Inline, children func()) {
-@@ -706,6 +710,16 @@
+ // link builds a link to in.Dest whose text children builds, in color, or
+ // Theme.Link when it has none.
+ func (st *viewState) link(c *ui.Context, in *parser.Inline, color Color, children func()) {
+@@ -749,6 +753,16 @@
  	switch {
  	case in.Pending:
  		l = ui.Link(c, "", "")
