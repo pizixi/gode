@@ -14,7 +14,7 @@ func (a *App) settingsNarrow() bool { return a.winW > 0 && a.winW < setNavBreak 
 func (a *App) settingsTabPicker(c *ui.Context) {
 	t := a.tk
 	cur := a.setTabByID(a.setTab)
-	head := kit.RowEl(c, false).Key("set-nav-drop").Gap(8).Padding(8, 10).Radius(t.RMd()).Background(t.Raised).Border(1, t.Bd2).Grow(1)
+	head := kit.RowEl(c.Key("set-nav-drop"), false).Gap(8).Padding(8, 10).Radius(t.RMd()).Background(t.Raised).Border(1, t.Bd2).Grow(1)
 	if head.Clicked() {
 		a.set.navDrop = !a.set.navDrop
 	}
@@ -30,7 +30,7 @@ func (a *App) settingsTabPicker(c *ui.Context) {
 		for _, tab := range settingsTabs {
 			tab := tab
 			on := tab.id == a.setTab
-			row := kit.RowEl(c, on).Key("set-pick-"+tab.id).MinHeight(32).Padding(4, 8).Gap(8)
+			row := kit.RowEl(c.Key("set-pick-"+tab.id), on).MinHeight(32).Padding(4, 8).Gap(8)
 			row.OnClick(func() {
 				a.setTab = tab.id
 				a.set.navDrop = false

@@ -314,7 +314,7 @@ func (a *App) treeRow(c *ui.Context, e workspace.Entry, depth, row int) {
 	t := a.tk
 	d := a.ide
 	on := d.sel == e.Path // 文件夹点过之后也高亮,否则只看得到文件被选中
-	rowEl := kit.RowEl(c, on).Key("tr-" + e.Path)
+	rowEl := kit.RowEl(c.Key("tr-"+e.Path), on)
 	var r ui.Element
 	if d.fltActive() {
 		if e.Path == d.revealTo {
@@ -468,7 +468,7 @@ func (a *App) outlineRows(c *ui.Context) {
 				depth++
 			}
 			i, s := i, s
-			r := kit.RowEl(c, false).Key("ol-" + itoa(i)).PaddingStart(22 + float32(depth)*12).Gap(5)
+			r := kit.RowEl(c.Key("ol-"+itoa(i)), false).PaddingStart(22 + float32(depth)*12).Gap(5)
 			if r.Clicked() && tb.dv != nil {
 				a.jumpTo(tb.path, s.Line, s.Col, s.Col)
 			}
@@ -499,7 +499,7 @@ func (a *App) outlineRows(c *ui.Context) {
 			depth++
 		}
 		i, s := i, s
-		r := kit.RowEl(c, i == cur).Key("ol-" + itoa(i)).PaddingStart(22 + float32(depth)*12).Gap(5)
+		r := kit.RowEl(c.Key("ol-"+itoa(i)), i == cur).PaddingStart(22 + float32(depth)*12).Gap(5)
 		if r.Clicked() {
 			a.jumpTo(tb.path, s.Line, s.Col, s.Col)
 		}

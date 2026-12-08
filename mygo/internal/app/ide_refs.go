@@ -344,7 +344,7 @@ func (a *App) refsHitRow(c *ui.Context, r *refsState, it refItem, ix, i int) {
 	word := r.word
 	key := refItemKey(it, word)
 	on := r.selKey == key || (r.list.Selected != nil && *r.list.Selected == i)
-	row := kit.RowEl(c, on).Key("rf-" + key).Gap(6).PaddingStart(22).MinHeight(theme.Px(22))
+	row := kit.RowEl(c.Key("rf-"+key), on).Gap(6).PaddingStart(22).MinHeight(theme.Px(22))
 	kit.CtxMenu(row, func(m *ui.Menu) { a.refsHitMenu(m, r, it) })
 	row.OnClick(func() {
 		r.selKey = key

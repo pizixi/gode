@@ -78,7 +78,7 @@ func (a *App) brandTintPick(c *ui.Context) {
 		a.syncBrand()
 	}
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
-		ch := kit.Chip(c, "跟随主题", kit.ChipOpt{On: cur == 0, Line: cur != 0}).Key("ictint-0")
+		ch := kit.Chip(c.Key("ictint-0"), "跟随主题", kit.ChipOpt{On: cur == 0, Line: cur != 0})
 		if cur == 0 {
 			ch.Background(t.AcSoft).TextColor(t.AcTx)
 		}
@@ -159,7 +159,7 @@ func (a *App) brandStatusRow(c *ui.Context) {
 			}
 			line("Dock", orDash(a.brand.dockState, "待应用"))
 			line("访达", orDash(a.brand.finderState, finderOff))
-			kit.Btn(c, "重新应用", kit.BtnOpt{Icon: "refresh"}).Key("brand-reapply").OnClick(a.reapplyBrand)
+			kit.Btn(c.Key("brand-reapply"), "重新应用", kit.BtnOpt{Icon: "refresh"}).OnClick(a.reapplyBrand)
 		})
 	}}, false)
 }

@@ -267,7 +267,7 @@ func (a *App) problems(c *ui.Context) {
 					if a.ide.probErr && p.level != "err" {
 						continue
 					}
-					row := kit.RowEl(c, false).Key("dp-" + g.rel + itoa(p.line)).Gap(6)
+					row := kit.RowEl(c.Key("dp-"+g.rel+itoa(p.line)), false).Gap(6)
 					kit.CtxMenu(row, func(m *ui.Menu) {
 						a.problemMenu(m, g.rel, p.line, p.msg, func() string {
 							var sb strings.Builder

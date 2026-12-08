@@ -134,7 +134,7 @@ func (a *App) termSideRow(c *ui.Context, i int, raw string, textW float32) {
 	show := termTabTitle(raw, textW)
 	on := a.ide.tpSel == i
 	ren := a.termRenaming(i)
-	row := kit.RowEl(c, on).Key("term-side-" + itoa(i)).Height(theme.Px(28)).PaddingX(8).Gap(6).AlignItems(ui.Center)
+	row := kit.RowEl(c.Key("term-side-"+itoa(i)), on).Height(theme.Px(28)).PaddingX(8).Gap(6).AlignItems(ui.Center)
 	if ren {
 		row.Children(func() {
 			ui.Box(c).Size(6, 6).Radius(3).Background(termDotColor(a.termDotKind(tp), t))

@@ -15,7 +15,7 @@ func TestRowHoverInsideScroll(t *testing.T) {
 			VScroll(c).Key("sc").TrackScroll(&st).Grow(1).Children(func() {
 				ui.Column(c).Children(func() {
 					for i := 0; i < 5; i++ {
-						r := RowEl(c, false).Key("row" + string(rune('a'+i))).Height(24)
+						r := RowEl(c.Key("row"+string(rune('a'+i))), false).Height(24)
 						if i == 1 && r.Hovered() {
 							hovered = true
 						}

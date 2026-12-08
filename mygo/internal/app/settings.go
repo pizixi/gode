@@ -326,7 +326,7 @@ func (a *App) settingsNav(c *ui.Context) {
 	a.glassIsland(nav, kit.ClaritySidebar, t.Tone().SideTint) // 流光:导航岛(与主界面侧栏同一档深浅)
 	nav.Children(func() {
 		// 顶部「返回应用」:离开设置的出口放在最显眼的位置(与红绿灯同一视线),Esc 同效
-		back := kit.RowEl(c, false).Key("set-back").Gap(6).Margin(0, 0, 6, 0).TextColor(t.Tx2)
+		back := kit.RowEl(c.Key("set-back"), false).Gap(6).Margin(0, 0, 6, 0).TextColor(t.Tx2)
 		back.OnClick(a.closeSettings)
 		back.Children(func() {
 			kit.Ic(c, "arrowL", kit.S12)
@@ -349,7 +349,7 @@ func (a *App) settingsNav(c *ui.Context) {
 					for _, id := range g.ids {
 						tab := a.setTabByID(id)
 						on := q == "" && a.setTab == id
-						row := kit.RowEl(c, on).Key("setnav-" + id)
+						row := kit.RowEl(c.Key("setnav-"+id), on)
 						if q != "" && counts[id] == 0 {
 							row.Opacity(.42)
 						}
@@ -556,7 +556,7 @@ func (a *App) settingsControl(c *ui.Context, r setRow) {
 		cur := a.prefInt(r)
 		ui.Row(c).Gap(8).Shrink(0).Children(func() {
 			for i, o := range r.opts {
-				ch := kit.Chip(c, o, kit.ChipOpt{Line: cur != i, On: cur == i}).Key("chip-" + r.key + itoa(i))
+				ch := kit.Chip(c.Key("chip-"+r.key+itoa(i)), o, kit.ChipOpt{Line: cur != i, On: cur == i})
 				if cur == i {
 					ch.Background(t.AcSoft).TextColor(t.AcTx)
 				}

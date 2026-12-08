@@ -71,7 +71,7 @@ func (a *App) repoRows(c *ui.Context) {
 				indent = 16
 			}
 			if e.repo == nil && e.checked {
-				r := kit.RowEl(c, false).Key("repo-"+itoa(i)).Height(theme.Px(scmRepoRowH)).PaddingX(4).Gap(6).TextColor(t.Tx3).Margin(0, 0, 0, indent)
+				r := kit.RowEl(c.Key("repo-"+itoa(i)), false).Height(theme.Px(scmRepoRowH)).PaddingX(4).Gap(6).TextColor(t.Tx3).Margin(0, 0, 0, indent)
 				on := i == a.repoAct
 				if on {
 					r.Background(t.Fill1)
@@ -87,7 +87,7 @@ func (a *App) repoRows(c *ui.Context) {
 			}
 			br, ah, bh, n := a.repoSummary(i)
 			conf, staged := a.repoFlags(i)
-			r := kit.RowEl(c, i == a.repoAct).Key("repo-"+itoa(i)).Height(theme.Px(scmRepoRowH)).PaddingX(4).Gap(6).Margin(0, 0, 0, indent)
+			r := kit.RowEl(c.Key("repo-"+itoa(i)), i == a.repoAct).Height(theme.Px(scmRepoRowH)).PaddingX(4).Gap(6).Margin(0, 0, 0, indent)
 			hov := r.Hovered()
 			r.OnClick(func() { a.setActiveRepo(i) })
 			kit.CtxMenu(r, func(m *ui.Menu) { a.repoRowMenu(m, i) })

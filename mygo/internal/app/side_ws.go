@@ -54,7 +54,7 @@ func (a *App) projectsList(c *ui.Context) {
 		if a.memberOfWorkspace(p.Path) {
 			continue
 		}
-		row := kit.RowEl(c, a.isCurProject(p)).Key(p.ID).Tooltip(p.Path).OnClick(func() {
+		row := kit.RowEl(c.Key(p.ID), a.isCurProject(p)).Tooltip(p.Path).OnClick(func() {
 			a.popup = ""
 			a.OpenRecentProject(p.Path)
 		})
@@ -70,7 +70,7 @@ func (a *App) projectsList(c *ui.Context) {
 func (a *App) wsRow(c *ui.Context, w projects.Workspace) {
 	t := a.tk
 	on := a.ws != nil && a.ws.ID == w.ID
-	r := kit.RowEl(c, on).Key("ws-" + w.ID).Gap(5).FontWeight(500)
+	r := kit.RowEl(c.Key("ws-"+w.ID), on).Gap(5).FontWeight(500)
 	r.Drag(wsDrag{ID: w.ID}) // 拖动换位
 	if d, ok := ui.Drop[wsDrag](r); ok {
 		a.moveWorkspace(d.ID, w.ID)

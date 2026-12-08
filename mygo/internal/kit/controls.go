@@ -198,7 +198,7 @@ func Tog(c *ui.Context, on bool, key string, o ...TogOpt) bool {
 // RowEl 是 .row 的外壳:行高取方案(随界面大小缩放),悬停 fill-1;
 // 选中态:方案 B = 白色浮起卡(设计稿 .row.on);A / C = 强调色淡染底(Sel)+ 正文色 + 半粗体,A 再配合 SelBar 的左侧竖线,
 // 此前方案 A 只有 8% 的灰底、方案 B 只有白底,在宣纸 / 墨夜主题里几乎看不出选中了谁。
-// 调用方负责 Children;需要悬停状态时用返回值的 Hovered()。
+// 调用方负责 Children；如需稳定标识，用 RowEl(c.Key(key), on) 在读取悬停状态前设置。
 func RowEl(c *ui.Context, on bool) ui.Element {
 	r := ui.ButtonBase(c).Height(T.Scheme.RowH).PaddingX(8).Gap(6).Radius(T.RSm()).AlignItems(ui.Center).Cursor(ui.CursorPointer)
 	col := T.Tx2

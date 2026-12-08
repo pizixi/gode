@@ -207,7 +207,7 @@ func (a *App) timelineRows(c *ui.Context) {
 	// 本地更改(工作区 / HEAD 对比)
 	if a.timelineHasLocal() {
 		on := pick == "__local__" || (a.ide.tlIx == 0 && pick == "")
-		r := kit.RowEl(c, on).Key("tl-local").Height(theme.Px(34)).PaddingX(8).Gap(8).AlignItems(ui.Center).Radius(t.RSm()).Margin(0, 4)
+		r := kit.RowEl(c.Key("tl-local"), on).Height(theme.Px(34)).PaddingX(8).Gap(8).AlignItems(ui.Center).Radius(t.RSm()).Margin(0, 4)
 		if r.Clicked() {
 			a.openDiffKind(dkHead, p, false)
 			a.ide.tlIx = 0
@@ -237,7 +237,7 @@ func (a *App) timelineRows(c *ui.Context) {
 		cm, ix := cm, rowIx
 		rowIx++
 		on := pick == cm.Hash || a.ide.tlIx == ix
-		r := kit.RowEl(c, on).Key("tl-"+cm.Hash).Height(theme.Px(34)).PaddingX(8).Gap(8).AlignItems(ui.Center).Radius(t.RSm()).Margin(0, 4)
+		r := kit.RowEl(c.Key("tl-"+cm.Hash), on).Height(theme.Px(34)).PaddingX(8).Gap(8).AlignItems(ui.Center).Radius(t.RSm()).Margin(0, 4)
 		if r.Clicked() {
 			a.openTimelineCommit(cm, p, false)
 			a.ide.tlIx = ix

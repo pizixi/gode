@@ -356,7 +356,7 @@ func (a *App) conflictCard(c *ui.Context, s *confState, g confSeg, k int, narrow
 				if ch == o.ch {
 					v = kit.BtnSoft
 				}
-				if kit.Btn(c, o.label, kit.BtnOpt{Small: true, Variant: v}).Key("cfa-" + itoa(k) + "-" + itoa(o.ch)).Clicked() {
+				if kit.Btn(c.Key("cfa-"+itoa(k)+"-"+itoa(o.ch)), o.label, kit.BtnOpt{Small: true, Variant: v}).Clicked() {
 					s.pickChoice(k, o.ch)
 				}
 			}

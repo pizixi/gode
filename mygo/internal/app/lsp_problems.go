@@ -175,7 +175,7 @@ func (a *App) problemFileGroup(c *ui.Context, f string, ds []lsp.Diagnostic) {
 		case 3, 4:
 			icon, col = "info", t.Info
 		}
-		prow := kit.RowEl(c, false).Key("pd-" + f + itoa(i)).Gap(6)
+		prow := kit.RowEl(c.Key("pd-"+f+itoa(i)), false).Gap(6)
 		kit.CtxMenu(prow, func(m *ui.Menu) {
 			a.problemMenu(m, f, d.Range.Start.Line+1, d.Message, func() string { return a.allProblemsText(a.sortedProblemFiles(a.probScope())) })
 		})

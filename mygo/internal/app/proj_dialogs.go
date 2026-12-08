@@ -435,7 +435,7 @@ func (a *App) addProjectDialog(c *ui.Context) {
 			ui.Text(c, "最近 · 发现的项目").FontSize(theme.FsCap).TextColor(t.Tx3).Margin(8, 0, 0, 0)
 			for i, f := range items {
 				f := f
-				r := kit.RowEl(c, projects.Clean(d.path) == projects.Clean(f.path) && d.path != "").Key("ap-f-" + itoa(i)).Height(theme.Px(36)).Gap(8)
+				r := kit.RowEl(c.Key("ap-f-"+itoa(i)), projects.Clean(d.path) == projects.Clean(f.path) && d.path != "").Height(theme.Px(36)).Gap(8)
 				if !f.added {
 					r.OnClick(func() { d.path, d.err, d.hint = f.path, "", "" })
 				}
@@ -589,7 +589,7 @@ func (a *App) workspaceDialog(c *ui.Context) {
 					continue
 				}
 				n++
-				r := kit.RowEl(c, false).Key("ws-pick-" + p.ID).Height(theme.Px(26)).Gap(6)
+				r := kit.RowEl(c.Key("ws-pick-"+p.ID), false).Height(theme.Px(26)).Gap(6)
 				r.OnClick(func() { a.addWsFolder(p.Path) })
 				r.Children(func() {
 					kit.Ic(c, "plus", kit.S12).TextColor(t.Ac)
