@@ -21,7 +21,7 @@ import (
 )
 
 var log = diag.L("app")
-var version = "0.2.2-mygo"
+var version = "0.2.3-mygo"
 
 func env(key, fallback string) string {
 	if value := os.Getenv(key); value != "" {
