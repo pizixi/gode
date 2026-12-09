@@ -29,7 +29,7 @@ func (a *App) closeTabsWhere(keep func(tb *ideTab) bool) int {
 	}
 	a.confirmLeaving("关闭标签", "关闭", closing, func() {
 		for _, tab := range closing {
-			a.ide.closeEditorTab(tab)
+			a.closeEditorTab(tab)
 		}
 	})
 	return len(closing)

@@ -11,6 +11,8 @@
   const state = { page: params.get('page') || 'work', nav: 'files', panel: true, side: true, theme: params.get('theme') || 'paper', scheme: params.get('scheme') || 'a', wallpaper: '', path: '', blur: 0, opacity: 100, frost: false, platform: params.get('platform') || 'mac', frostAtLaunch: false };
   const isEmptyPage = page => page === 'empty' || page === 'welcome';
   if (isEmptyPage(state.page)) state.panel = false;
+  const treeClosePreview = params.has('tree-close');
+  state.treeFileOpen = params.get('tree-close') !== 'closed';
   const untitledTabs = [];
   let untitled = null;
   function newUntitled(mode = 'empty') {
@@ -54,7 +56,7 @@
   state.replacement = params.get('replace');
   state.searchIgnored = params.get('ignored') === '1';
   state.searchDetails = params.get('details') === '1' || (state.searchIgnored && params.get('details') !== '0');
-  const sidebarBody = page => page === 'welcome' ? '' : state.nav === 'scm' ? IDE.scm({ graph: true }) : state.nav === 'search' ? IDE.search({ rep: true, selected: editorPreview.searchHit, replacement: state.replacement, details: state.searchDetails, includeIgnored: state.searchIgnored }) : IDE.tree(true, page !== 'empty');
+  const sidebarBody = page => page === 'welcome' ? '' : state.nav === 'scm' ? IDE.scm({ graph: true }) : state.nav === 'search' ? IDE.search({ rep: true, selected: editorPreview.searchHit, replacement: state.replacement, details: state.searchDetails, includeIgnored: state.searchIgnored }) : IDE.tree(true, page !== 'empty' && state.treeFileOpen, page === 'work' && treeClosePreview);
   const sidebar = page => `<aside class="ide-proto-side${params.get('side-scroll') === '1' ? ' side-scroll-preview' : ''}">${state.scheme !== 'c' ? `<div class="ide-proto-tools">${buttons()}</div>` : ''}<div class="side-title">${navs.find(([id]) => id === state.nav)[2]}</div><div class="side-body">${sidebarBody(page)}</div></aside>`;
   const editorPreview = params.get('find-sticky') === '1' ? { ov: 'find', sticky: true, scroll: 17 } : {};
   editorPreview.previewTab = params.get('preview-tab');
@@ -70,6 +72,10 @@
   state.paletteIgnored = params.get('palette-ignored') === '1';
   state.restore = params.get('restore') !== '0';
   const sessionEditor = () => {
+    if (state.page === 'work' && treeClosePreview) {
+      if (!state.treeFileOpen) return empty('empty');
+      return IDE.editor({ ...editorPreview, untitled, untitledTabs, treeClosePreview });
+    }
     if (untitled) return IDE.editor({ ...editorPreview, untitled, untitledTabs });
     if (state.largeText) return IDE.largeText(state.largeText);
     if (state.encoding === 'invalid' || state.encoding === 'loading') return IDE.encodingError(state.encoding);
@@ -307,6 +313,8 @@
       $('[data-action="right-more"]')?.setAttribute('aria-expanded', 'false');
     }
     switch (id) {
+      case 'tree-file-open': state.treeFileOpen = true; untitled = null; break;
+      case 'tree-file-close': state.treeFileOpen = false; break;
       case 'untitled-back': if (!untitled) return; untitled = null; break;
       case 'untitled-retry': untitled.mode = 'edited'; break;
       case 'toggle-restore': state.restore = !state.restore; break;

@@ -1,6 +1,35 @@
 package app
 
-import "strings"
+import (
+	"strings"
+
+	"gode/internal/workspace"
+)
+
+func (d *ide) syncTreeAfterTabClose(closedPath string) {
+	if closedPath == "" {
+		return
+	}
+	next := d.cur()
+	if next == nil && d.splitDir != 0 {
+		next = d.curOn(1 - d.paneSel)
+	}
+	if isFileTab(next) && !next.diff && next.path == closedPath {
+		return
+	}
+	if d.revealed == closedPath {
+		d.revealed = ""
+	}
+	if d.revealTo == closedPath {
+		d.revealTo = ""
+	}
+	if d.sel == closedPath {
+		d.sel = ""
+		if isFileTab(next) && !next.diff && !workspace.IsExternalPath(next.path) {
+			d.sel = next.path
+		}
+	}
+}
 
 // autoReveal 切换编辑器标签后,在文件树里展开各级目录并选中该文件(设计稿「左栏 · 自动定位」)。
 // 只在标签变化时执行一次,之后用户在树里自己点、自己折叠都不再被覆盖;偏好 explorer.* 可关或限制。

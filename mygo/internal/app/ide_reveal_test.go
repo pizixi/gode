@@ -34,6 +34,46 @@ func TestAutoRevealOff(t *testing.T) {
 	}
 }
 
+func TestCloseTabSynchronizesTreeSelection(test *testing.T) {
+	app := newFilterApp()
+	model := app.ide
+	model.openFile("src/router.rs", true)
+	model.openFile("src/handlers/users.rs", true)
+	app.autoReveal()
+	app.filesFocus = true
+	app.closeCurTab()
+	if model.sel != "src/router.rs" || model.revealTo != "" || app.filesFocus {
+		test.Fatal("关闭选中文件后应选择新的当前文件并清除旧焦点")
+	}
+	app.autoReveal()
+	app.closeCurTab()
+	if model.sel != "" || model.revealed != "" || model.revealTo != "" || !model.open["src"] {
+		test.Fatal("最后一个文件关闭后应清除高亮及待定位路径，保留目录展开状态")
+	}
+	model.openFile("src/handlers/users.rs", true)
+	model.sel = "src"
+	app.closeCurTab()
+	app.autoReveal()
+	if model.sel != "src" {
+		test.Fatal("关闭文件不应清除独立选中的文件夹")
+	}
+}
+
+func TestCloseTabKeepsFileSelectedInOtherPane(test *testing.T) {
+	app := newFilterApp()
+	model := app.ide
+	model.openFile("src/router.rs", true)
+	app.splitEditor(1)
+	app.closeCurTab()
+	if model.curOn(1) != nil || model.curOn(0) == nil || model.sel != "src/router.rs" {
+		test.Fatal("文件还显示在另一组时应保留高亮")
+	}
+	app.closePane(0)
+	if model.cur() != nil || model.sel != "" {
+		test.Fatal("关闭最后显示文件的组后应清除高亮")
+	}
+}
+
 func TestScrollRowIntoView(t *testing.T) {
 	// 已可见:不动;在下方:滚到恰好露出并多留一行;在上方:回到上方并多留一行
 	if y := scrollRowIntoView(100, 300, 150, 24); y != 100 {

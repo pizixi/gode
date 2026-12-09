@@ -57,6 +57,15 @@ func (a *App) EditorDemo(spec string) {
 			}
 			a.ensureWorkspace()
 			continue
+		case "tree-close":
+			if a.runDemo {
+				a.nav, a.sideOpen = "files", true
+				a.ide.openFile("src/router.rs", true)
+				if arg == "closed" {
+					a.closeCurTab()
+				}
+			}
+			continue
 		case "panelmax":
 			a.togglePanelMax()
 			continue

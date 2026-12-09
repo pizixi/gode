@@ -6,6 +6,7 @@
 .etab { padding: 0 10px; display: flex; align-items: center; gap: 6px; color: var(--tx-3); position: relative; white-space: nowrap; transition: color var(--dur-fast), background var(--dur-fast); }
 .etab:hover { color: var(--tx-1); } .etab.on { color: var(--tx-1); }
 .etab .x { width: 14px; height: 14px; border-radius: var(--r-xs); display: grid; place-items: center; color: var(--tx-4); opacity: 0; transition: opacity var(--dur-fast); }
+.etab button.x { padding: 0; }
 .etab:hover .x, .etab.on .x { opacity: 1; } .etab .x:hover { background: var(--fill-2); color: var(--tx-1); }
 .etab .mod { width: 6px; height: 6px; border-radius: 50%; background: var(--tx-3); }
 .etab.pv .nm { font-style: italic; }
@@ -102,6 +103,7 @@
 
 /* 文件树 */
 .tr { padding: 0 8px 0 calc(6px + var(--d, 0) * 12px); gap: 5px; }
+button.tr { width: 100%; text-align: start; }
 .tr .car { color: var(--tx-4); } .tr .g { margin-left: auto; font-size: 10px; font-weight: var(--fw-bold); flex: none; }
 .tr.gm { color: var(--warn); } .tr.ga { color: var(--ok); }
 .tr.dir { color: var(--tx-1); }

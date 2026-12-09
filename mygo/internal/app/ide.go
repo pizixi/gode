@@ -695,6 +695,7 @@ func (d *ide) closeOnPane(id string, tabs *[]*ideTab, active *string) {
 				*active = (*tabs)[len(*tabs)-1].id
 			}
 		}
+		d.syncTreeAfterTabClose(t.path)
 		return
 	}
 }
