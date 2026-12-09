@@ -38,7 +38,7 @@
 
 - 只读视图使用 MyGo 的 `ui/markdown`；所见即所得使用 `richtext`，不会与只读解析共享 AST。复杂 HTML、脚注等不宜往返编辑时保留只读入口。
 - `internal/mdcompat` 归一处理换行、零宽字符、常见 emoji 短码及表格前的空行，不改动围栏代码正文。升级解析器时同时看预览与源文件的保存结果。
-- macOS 打包使用 `mygo/_patches/` 的 MyGo 补丁；严格模式遇到上下文不匹配时应停在打包阶段。更新 MyGo 后重新核对补丁，不能静默覆盖与当前上游不匹配的文件。
+- macOS 打包使用 `git apply` 校验并应用 `mygo/_patches/` 的 MyGo 补丁，避免平台自带 `patch` 的解析差异。严格模式遇到上下文不匹配时输出补丁日志并停在打包阶段。更新 MyGo 后重新核对补丁，不能静默覆盖与当前上游不匹配的文件。
 - macOS 更新源保持 `appcast.json` 的平铺字段和 `stable` 条目。`update.Runner.Run` 在 `a.bg` 内同步运行；不要用异步 `Start` 紧接着取消同一个上下文。Windows 当前不自动更新，从发布页手动下载。
 - 全平台发布优先读取 `docs/releases/v<版本>.md` 的更新条目；未提供时汇总上一版本标签之后的提交。GitHub Release 与 macOS 更新源使用同一份说明。
 - `scripts/mygo-dragtrace.patch` 仅用于调查 macOS 原生拖动与框架回退的窗口坐标，不随正式版应用。排查时使用独立的 MyGo 副本和本机 `go.work`，不修改模块缓存。

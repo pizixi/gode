@@ -11,7 +11,7 @@
 #   ui-markdown-spans.patch  ui/markdown/spans.go  带 mc-path: 前缀的链接:整枚路径胶囊由 LinkIcon 对象自画,链接文字不再另画
 #   ui-markdown-table.patch  ui/markdown/table.go  表格比容器窄时撑满容器(多出的宽度按列宽比例分给各列)
 #
-# 基线校验:补丁用 patch -F0(零模糊度)应用,上下文对不上就失败。所以升级 MyGo 后只要补丁涉及的地方上游改过,
+# 基线校验:用 git apply 精确匹配上下文,避免不同平台的 patch 工具解析不一致。升级 MyGo 后只要补丁涉及的地方上游改过,
 # 这里就会报错,而不会悄悄用旧代码覆盖上游。失败时:一份补丁都不打(补丁之间有依赖,半打会编不过),
 # 退回上游原版并在 stderr 大声提示;设了 GODE_PATCH_STRICT=1(package.sh 这样用)则直接退出,不出没打补丁的包。
 #
@@ -23,7 +23,7 @@ if [ -n "$_dir" ] && [ -d "$_dir" ]; then
   _bad="$_root/target/mygo-patched.failed" # 记下「这组 MyGo 版本 + 补丁」已知对不上,免得每次启动都重拷一遍
   _ver="$(basename "$_dir")"
   # 补丁改了 / MyGo 版本换了才重做副本
-  _stamp="$_dir|$(cat "$_root"/mygo/_patches/*.patch | shasum | cut -c1-16)"
+  _stamp="git-apply|$_dir|$(cat "$_root"/mygo/_patches/*.patch | shasum | cut -c1-16)"
   mkdir -p "$_root/target"
   if [ "$(cat "$_out/.stamp" 2>/dev/null)" != "$_stamp" ] && [ "$(cat "$_bad" 2>/dev/null)" != "$_stamp" ]; then
     rm -rf "$_out" "$_bad"
@@ -31,7 +31,7 @@ if [ -n "$_dir" ] && [ -d "$_dir" ]; then
     chmod -R u+w "$_out"
     _failed=""
     for _p in "$_root"/mygo/_patches/*.patch; do
-      if ! patch -p1 -F0 --no-backup-if-mismatch -s -d "$_out" <"$_p" >"$_root/target/mygo-patch.log" 2>&1; then
+      if ! git -C "$_root" -c apply.ignoreWhitespace=none apply --whitespace=nowarn --directory=target/mygo-patched "$_p" >"$_root/target/mygo-patch.log" 2>&1; then
         _failed="$(basename "$_p")"
         break
       fi
@@ -51,6 +51,9 @@ if [ -n "$_dir" ] && [ -d "$_dir" ]; then
   else
     {
       echo "⚠️  MyGo 补丁与 $_ver 对不上,本次没有打任何补丁(路径链接悬停样式、表格撑满宽度等行为会缺失)。"
+      if [ -s "$_root/target/mygo-patch.log" ]; then
+        cat "$_root/target/mygo-patch.log"
+      fi
       echo "    原因见 $_root/target/mygo-patch.log;补丁在 mygo/_patches/*.patch。"
       echo "    处理:对着新版本重做补丁(scripts/mygo-patch-export.sh 说明了怎么导出),或确认上游已内置后删掉对应补丁。"
     } >&2
