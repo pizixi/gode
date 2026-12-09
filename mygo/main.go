@@ -192,7 +192,10 @@ func main() {
 		app.SetQuitting(false)
 		diag.Rearm("取消退出")
 	})
-	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
+	mygo.App.OnBeforeQuit(func(event *mygo.QuitEvent) {
+		if !savedOnExit && !a.PrepareQuit(event) {
+			return
+		}
 		app.SetQuitting(true)
 		saveAndClose("退出")
 	})

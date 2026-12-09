@@ -19,7 +19,10 @@
     untitled = { number: untitledTabs.length + 1, text: mode === 'empty' ? '' : '这是一份尚未保存的文本。', mode };
     untitledTabs.push(untitled);
   }
-  if (['empty', 'edited', 'saving', 'error'].includes(params.get('untitled'))) newUntitled(params.get('untitled'));
+  const untitledPreview = params.get('untitled');
+  state.untitledExit = ['exit-saving', 'exit-error'].includes(untitledPreview) ? untitledPreview : '';
+  if (untitledPreview === 'restored') newUntitled();
+  if (['empty', 'edited', 'saving', 'error', 'restored'].includes(untitledPreview) || state.untitledExit) newUntitled(state.untitledExit ? 'edited' : untitledPreview);
   if (state.page === 'search') state.nav = 'search';
   const rightPreview = params.get('right');
   const sampleRightTerms = ['tabs', 'menu', 'rename'].includes(rightPreview)
@@ -90,7 +93,7 @@
   const desc = (title, detail, control) => `<div class="set-row"><div class="grow"><div class="m">${title}</div><div class="d">${detail}</div></div>${control}</div>`;
   const restoreLabel = '恢复上次的项目与布局';
   const general = () => `<div class="ide-proto-settings"><div class="f ai jb g2"><h2>通用</h2><button class="btn" ${action('work')}>关闭</button></div><div class="set-grp"><div class="gt">启动与窗口</div><div class="card">
-    ${desc(restoreLabel, '启动时打开上次的项目；记住项目布局，并在本机保留最近的未保存文本草稿。', `<button type="button" class="tog${state.restore ? ' on' : ''}" role="switch" aria-label="${restoreLabel}" aria-checked="${state.restore}" ${action('toggle-restore')}></button>`)}
+    ${desc(restoreLabel, '启动时打开上次的项目；在本机记住布局、未命名标签和未保存草稿。', `<button type="button" class="tog${state.restore ? ' on' : ''}" role="switch" aria-label="${restoreLabel}" aria-checked="${state.restore}" ${action('toggle-restore')}></button>`)}
     </div></div></div>`;
   const filePreviewLabel = '单击打开预览标签';
   state.filePreview = params.get('file-preview') !== '0';
@@ -250,6 +253,12 @@
     if (state.page === 'work' && state.session === 'save-error') {
       $('.ide-proto-content').insertAdjacentHTML('beforeend', `<div class="pop" role="status" style="position:absolute;right:12px;bottom:35px;padding:10px"><strong>项目会话未保存</strong><p class="t3">请检查应用数据目录是否可写。</p><button class="btn" ${action('session-dismiss')}>重试保存</button></div>`);
     }
+    if (state.page === 'work' && state.untitledExit) {
+      $('#vmain').insertAdjacentHTML('beforeend', IDE.untitledExit(state.untitledExit === 'exit-error'));
+      const dialog = $('#untitled-exit');
+      dialog.addEventListener('cancel', () => { state.untitledExit = ''; render(); });
+      dialog.showModal();
+    }
     if (state.page === 'shortcuts' && state.shortcutSaveError) {
       $('.ide-proto-content').insertAdjacentHTML('beforeend', `<div class="pop" role="status" style="position:absolute;right:12px;bottom:35px;padding:10px"><strong>快捷键未保存</strong><p class="t3">请检查设置目录权限后重试。</p><button class="btn" ${action('shortcut-retry')}>重试保存</button></div>`);
     }
@@ -317,6 +326,8 @@
       case 'tree-file-close': state.treeFileOpen = false; break;
       case 'untitled-back': if (!untitled) return; untitled = null; break;
       case 'untitled-retry': untitled.mode = 'edited'; break;
+      case 'untitled-exit-cancel': state.untitledExit = ''; break;
+      case 'untitled-exit-retry': state.untitledExit = 'exit-saving'; break;
       case 'toggle-restore': state.restore = !state.restore; break;
       case 'shortcut-record': state.shortcutRecording = control.dataset.shortcut; state.shortcutConflict = false; break;
       case 'shortcut-cancel': state.shortcutRecording = ''; state.shortcutConflict = false; break;

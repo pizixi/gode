@@ -17,31 +17,38 @@ import (
 )
 
 type untitledState struct {
-	name    string
-	saving  bool
-	err     string
-	demoEnd time.Time
+	number          int
+	name            string
+	saving          bool
+	err             string
+	demoEnd         time.Time
+	snapshotText    string
+	snapshotVersion uint64
 }
 
 func (tab *ideTab) isUntitled() bool { return tab != nil && tab.untitled != nil }
 
 func (tab *ideTab) savingUntitled() bool { return tab.isUntitled() && tab.untitled.saving }
 
+func untitledID(number int) string { return "\x00untitled:" + itoa(number) }
+
+func (d *ide) untitledTab(number int) *ideTab {
+	d.untitledSeq = max(d.untitledSeq, number)
+	return &ideTab{id: untitledID(number), untitled: &untitledState{number: number, name: "Untitled-" + itoa(number)}}
+}
+
 func (a *App) newUntitled(pane int8) *ideTab {
 	d := a.ide
 	if d.splitDir == 0 {
 		pane = 0
 	}
-	d.untitledSeq++
-	number := itoa(d.untitledSeq)
-	draft := &untitledState{name: "Untitled-" + number}
-	tab := &ideTab{id: "\x00untitled:" + number, untitled: draft}
+	tab := d.untitledTab(d.untitledSeq + 1)
 	d.initFileText(tab, "", fileEncoding{})
 	d.paneSel = pane
 	d.addTabTo(pane, tab)
 	d.cz.zone, a.filesFocus = zoneEditor, false
 	a.focusEditor = tab
-	ideLog.Info("新建未命名文件", "name", draft.name, "组", pane)
+	ideLog.Info("新建未命名文件", "name", tab.title(), "组", pane)
 	return tab
 }
 
@@ -215,8 +222,11 @@ func (a *App) demoUntitled(mode string) {
 	if !a.runDemo {
 		return
 	}
+	if mode == "restored" {
+		a.newUntitled(a.ide.paneSel)
+	}
 	tab := a.newUntitled(a.ide.paneSel)
-	if mode == "edited" || mode == "saving" || mode == "error" {
+	if mode == "edited" || mode == "saving" || mode == "error" || mode == "restored" || mode == "exit-saving" || mode == "exit-error" {
 		text := demo.UntitledText
 		tab.buf.Edit(editor.Edit{Text: text})
 		tab.st.GoTo(editor.Pos{Col: len(text)})
@@ -227,5 +237,12 @@ func (a *App) demoUntitled(mode string) {
 		tab.untitled.demoEnd = a.now().Add(3 * time.Second)
 	case "error":
 		tab.untitled.err = demo.UntitledSaveError
+	case "restored":
+		a.applyProjectRuntime(a.captureRuntime())
+	case "exit-saving", "exit-error":
+		a.pd = projDlg{kind: "exit-drafts", open: true, exitDraft: &untitledExit{}}
+		if mode == "exit-error" {
+			a.pd.err = untitledExitError
+		}
 	}
 }

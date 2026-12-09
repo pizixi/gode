@@ -45,6 +45,7 @@ type projDlg struct {
 	danger              bool
 	ok                  func()
 	leave               *leaveSave
+	exitDraft           *untitledExit
 
 	branchName string
 	branchFn   func()
@@ -261,6 +262,8 @@ func (a *App) projDialogs(c *ui.Context) {
 		a.projectDialog(c)
 	case "confirm":
 		a.confirmDialog(c)
+	case "exit-drafts":
+		a.untitledExitDialog(c)
 	case "branch-dirty":
 		a.branchDirtyDialog(c)
 	}

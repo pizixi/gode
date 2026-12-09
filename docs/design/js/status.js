@@ -1,7 +1,7 @@
 (() => {
   const sideScroll = ['左侧栏滚动条', '文件、搜索与源代码管理的滚动轨道贴侧栏右缘；可交互行在滚动区内仍可悬停高亮，高亮和按钮不伸入轨道，标题与拖拽行为不变。预览：#page=work&amp;side-scroll=1。', '已实现 · 未实机测试'];
   const compactToolbar = ['精简工作台顶栏', '前进与后退沿用原有行为，不在按钮后重复显示项目目录；中间留空以便拖动窗口。在右侧工具组用同尺寸的放大镜打开命令面板，悬停显示用途和当前快捷键，窄窗保留该入口。目录仍可在文件树与系统窗口标题查看。预览：#page=title-menus&amp;menu=none，可加 &amp;narrow=1；演示版：GODE_ED=palette-mode:all。', '已实现 · 未实机测试'];
-  const saveBefore = ['保存后关闭或切换', '关闭标签、编辑器组、窗口或切换项目时，列出即将关闭的未保存文件，可取消、丢弃或保存后继续。后台逐个保存，保存失败停在原处，显示路径和原因。预览：#page=work&amp;project-session=confirm、confirm-tab、confirm-group、confirm-saving 或 confirm-error。演示版：GODE_ED=projectsession:对应状态。', '已实现 · 未实机测试'];
+  const saveBefore = ['保存后关闭或切换', '关闭标签、编辑器组、窗口或切换项目时，列出需要确认的未保存文件，可取消、丢弃或保存后继续。正常退出时，可随会话恢复的未命名标签不列入确认。后台逐个保存，保存失败停在原处，显示路径和原因。预览：#page=work&amp;project-session=confirm、confirm-tab、confirm-group、confirm-saving 或 confirm-error。演示版：GODE_ED=projectsession:对应状态。', '已实现 · 未实机测试'];
   const work = [
     ['项目 EditorConfig', '后台读取并缓存项目规则，支持缩进方式、缩进宽度、行尾和文件末尾换行。状态栏菜单显示规则来源并提供重新读取；行尾和末尾换行在保存时应用。预览：#page=work&amp;editorconfig=project、global、auto、loading 或 error；演示版：GODE_ED=editorconfig:对应状态。', '已实现 · 未实机测试'],
     ['按编码重新打开', '识别 UTF-8 和 UTF-16 的字节顺序标记。编码无效时提供重开菜单，支持 UTF-8、UTF-16 LE/BE 和 GB18030。切换前确认未保存的修改，正常保存保留所选文件编码。预览：#page=work&amp;encoding=invalid 或 loading；演示版：GODE_ED=file-encoding:invalid、loading 或 gb18030。', '已实现 · 未实机测试'],
@@ -14,13 +14,14 @@
     ['文件写入', '工作区内外的文件通过各自的临时文件写入，再替换目标文件。保存保留已有文件的权限位；打开符号链接后保存到它指向的文件。', '已实现 · 未实机测试'],
     ['外部修改与删除', '检测到磁盘版本与未保存内容冲突，或检测到文件已删除时，各分栏共享提示并暂停自动保存。手动保存须确认覆盖或重新创建；关闭有修改的标签会询问是否保存。预览：#page=work&amp;external=changed、deleted、overwrite 或 recreate。演示版：GODE_ED=extmod:dirty、deleted、overwrite 或 recreate。', '已实现 · 未实机测试'],
     ['编辑时保留预览标签', '斜体的文件预览首次修改内容后变为普通标签，并显示未保存圆点。再单击其他文件不会替换该标签；保存或撤销也不恢复预览。可编辑差异的未保存修改也不会被预览替换。自动保留不等于「固定标签」菜单的缩窄置左。预览：#page=work&amp;preview-tab=clean 或 edited；演示版：GODE_ED=filepreview:clean 或 filepreview:edited。', '已实现 · 未实机测试'],
-    ['双击编辑区空白处新建', '左键双击标签与右侧工具之间的空位，或没有标签的编辑器组正文空白，在对应组打开 Untitled-1、Untitled-2… 并聚焦正文。单击、右键、双击已有标签、按钮、正文或右侧面板不新建。编辑可撤销，首次保存通过系统对话框选择位置，成功才以真实路径替换标签；取消或失败保留内容，可重试。空白未修改可直接关闭，修改后沿用保存、放弃、取消确认。未保存到路径的标签不进入会话恢复。预览：双击 #page=empty 或 #page=welcome 的空白区域；演示版：GODE_ED=untitled:empty、edited、saving 或 error，保存只写沙盒。', '已实现 · 未实机测试'],
+    ['双击编辑区空白处新建', '左键双击标签与右侧工具之间的空位，或没有标签的编辑器组正文空白，在对应组打开 Untitled-1、Untitled-2… 并聚焦正文。单击、右键、双击已有标签、按钮、正文或右侧面板不新建。编辑可撤销，首次保存通过系统对话框选择位置，成功才以真实路径替换标签；取消或失败保留内容，可重试。手动关闭空白标签无需确认，修改后仍可选择保存、放弃或取消。预览：双击 #page=empty 或 #page=welcome 的空白区域；演示版：GODE_ED=untitled:empty、edited、saving 或 error，保存只写沙盒。', '已实现 · 未实机测试'],
     sideScroll,
     ['文件树行缓存', '未启用过滤时只构建可见行，重绘时直接比较展开状态并复用现有树行。展开、收起及目录更新后按当前目录内容刷新。', '已实现 · 未实机测试'],
     ['关闭标签时同步文件树', '关闭选中的文件标签后，文件树选中新显示的文件；当前组为空时可跟随另一组，没有可跟随的文件时清除高亮。文件夹不会被当成关闭的文件，活动标签变化时沿用自动定位设置。预览：#page=work&amp;tree-close=1，可关闭 router.rs 或从文件树重新打开。演示版：GODE_ED=closeall,tree-close 或 closeall,tree-close:closed。', '已实现 · 未实机测试'],
     ['无打开标签', '已有项目或工作区时只保留标签栏和空白编辑区，可从文件树打开文件；仅在未打开项目时显示「开始编辑」「打开」和「终端」入口。底部和右侧面板的显隐独立。预览：#page=empty、#page=welcome；演示版：GODE_ED=closeall 或 closeall:welcome。', '已实现 · 未实机测试'],
     ['按项目恢复', '文件夹按目录、工作区按 ID 独立记住打开与固定的文件标签、活动标签、分栏、光标和文件树，以及两侧与底部面板的首选尺寸和显隐。没有记录时使用默认布局。终端只恢复标签，下次显示时重新启动 Shell，不恢复进程和输出。原有记录仅迁移到它所属的项目。开发版：GODE_ED=projectsession:restored。', '已实现 · 未实机测试'],
     ['恢复未保存草稿', '随「恢复上次的项目与布局」启用。最近打开项目的普通文本缓冲区只在有变化时写入本机草稿，最多 64 个文件和 8 MiB 文本。重开时恢复成未保存内容；磁盘版本不同可比较差异。预览：#page=work&amp;project-session=draft 或 draft-conflict。演示版：GODE_ED=projectsession:对应状态。', '已实现 · 未实机测试'],
+    ['退出后恢复未命名标签', '开启项目恢复时，正常关闭主窗口或退出应用自动保存未命名标签、内容、所在组和光标到本机会话，不写项目文件，也不要求选择保存位置。重开同一项目（或无项目窗口）即可继续编辑。每个会话最多保留 64 个未命名标签和 8 MiB 文本；超限的修改、关闭项目恢复、副窗口、手动关闭标签或切换项目仍按原规则确认。写入失败保留窗口，可取消或重试。预览：#page=work&amp;untitled=restored、exit-saving 或 exit-error；演示版：GODE_ED=untitled:对应状态。', '已实现 · 未实机测试'],
     saveBefore,
     ['切换与恢复异常', '窗口内切换时在后台恢复文件，读取失败沿用文件打开错误页；会话保存失败可从通知重试。预览：#page=work&amp;project-session=loading、missing 或 save-error；开发版演示：GODE_ED=projectsession:对应状态。', '已实现 · 未实机测试'],
     ['项目名称与数据目录', '窗口、关于、菜单和日志使用 gode。默认数据目录为用户目录下的 .gode，也可指定应用数据目录。', '已实现 · 未实机测试'],
@@ -36,7 +37,7 @@
     sideScroll,
   ];
   const general = [
-    ['恢复上次的项目与布局', '开启时启动自动打开上次的项目，并在重新打开项目时恢复它自己的会话与布局。关闭时不再自动打开或写入恢复记录；不清除既有记录。副窗口和演示不读写主窗口的记录。预览：#page=general 或 #page=general&amp;restore=0；开发版：GODE_SCREEN=settings GODE_TAB=general。', '已实现 · 未实机测试'],
+    ['恢复上次的项目与布局', '开启时启动自动打开上次的项目，并在重新打开项目时恢复它自己的会话、布局与未命名草稿。关闭时不再自动打开或写入恢复记录；不清除既有记录。副窗口和演示不读写主窗口的记录。预览：#page=general 或 #page=general&amp;restore=0；开发版：GODE_SCREEN=settings GODE_TAB=general。', '已实现 · 未实机测试'],
   ];
   const shortcuts = [
     ['快捷键作用域', '编辑区和终端可在各自焦点内使用同一键位，有共同作用范围的命令冲突时显示命令名和类别。预览：#page=shortcuts 或 #page=shortcuts&amp;conflict=1；演示版：GODE_ED=shortcut-scope:conflict。', '已实现 · 未实机测试'],

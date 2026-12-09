@@ -249,7 +249,7 @@ func spark(a *App, c *ui.Context, vals []float64) {
 }
 
 func launchAndWindowRows() []setRow {
-	rows := []setRow{rTog(pRestore, "恢复上次的项目与布局", "启动时打开上次的项目；记住项目布局，并在本机保留最近的未保存文本草稿。", true)}
+	rows := []setRow{rTog(pRestore, "恢复上次的项目与布局", "启动时打开上次的项目；在本机记住布局、未命名标签和未保存草稿。", true)}
 	if runtime.GOOS == "darwin" {
 		rows = append(rows, rSeg(pCloseWin, "关闭窗口时", "隐藏时可从 Dock 恢复，保留当前编辑状态", 0, "隐藏", "退出"))
 	}

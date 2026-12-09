@@ -332,7 +332,11 @@ func (a *App) extmodBanner(c *ui.Context, tb *ideTab) {
 	}
 	if state != extChanged {
 		if tb.draftRecovered {
-			ui.Text(c, "已恢复未保存草稿。保存后写入磁盘。").TextColor(t.Tx2).FontSize(theme.FsCap).
+			message := "已恢复未保存草稿。保存后写入磁盘。"
+			if tb.isUntitled() {
+				message = "已恢复未命名草稿。首次保存时请选择文件位置。"
+			}
+			ui.Text(c, message).TextColor(t.Tx2).FontSize(theme.FsCap).
 				Padding(6, 12).Background(t.WarnSoft).Shrink(0)
 		}
 		return

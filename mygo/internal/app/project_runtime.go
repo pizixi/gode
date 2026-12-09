@@ -13,12 +13,13 @@ import (
 )
 
 type savedTab struct {
-	Path     string `json:"path"`
-	Pinned   bool   `json:"pinned,omitempty"`
-	ReadOnly bool   `json:"readOnly,omitempty"`
-	Cursor   [2]int `json:"cursor,omitzero"`
-	Markdown int8   `json:"markdown,omitempty"`
-	Encoding string `json:"encoding,omitempty"`
+	Path     string         `json:"path,omitempty"`
+	Untitled *savedUntitled `json:"untitled,omitempty"`
+	Pinned   bool           `json:"pinned,omitempty"`
+	ReadOnly bool           `json:"readOnly,omitempty"`
+	Cursor   [2]int         `json:"cursor,omitzero"`
+	Markdown int8           `json:"markdown,omitempty"`
+	Encoding string         `json:"encoding,omitempty"`
 }
 
 type savedEditor struct {
@@ -49,14 +50,18 @@ type projectRuntime struct {
 }
 
 func (a *App) captureRuntime() projectRuntime {
+	return a.captureRuntimeKeeping(a.recoverableUntitled())
+}
+
+func (a *App) captureRuntimeKeeping(untitled map[*ideTab]bool) projectRuntime {
 	d := a.ide
 	st := projectRuntime{
 		Project: a.proj, Workspace: a.activeWsID(), Layout: a.captureProjectLayout(),
-		Primary: captureEditor(d.tabs, d.active), TreeOpen: openKeys(d.open), TreeParts: openKeys(d.sections),
+		Primary: captureEditor(d.tabs, d.active, untitled), TreeOpen: openKeys(d.open), TreeParts: openKeys(d.sections),
 		TreeShut: d.rootShut, TreeSel: d.sel,
 	}
 	if d.splitDir != 0 {
-		st.Secondary = captureEditor(d.tabs2, d.active2)
+		st.Secondary = captureEditor(d.tabs2, d.active2, untitled)
 		st.SplitDir, st.SplitFrac, st.Pane = d.splitDir, d.splitFrac, d.paneSel
 	}
 	if a.proj != "" {
@@ -77,13 +82,16 @@ func openKeys(open map[string]bool) []string {
 	return keys
 }
 
-func captureEditor(tabs []*ideTab, active string) savedEditor {
+func captureEditor(tabs []*ideTab, active string, untitled map[*ideTab]bool) savedEditor {
 	var group savedEditor
 	for _, tab := range tabs {
-		if !isFileTab(tab) || tab.diff {
+		if !untitled[tab] && (!isFileTab(tab) || tab.diff) {
 			continue
 		}
 		saved := savedTab{Path: tab.path, Pinned: tab.pinned, ReadOnly: tab.diskRO, Markdown: tab.mdMode}
+		if untitled[tab] {
+			saved.Untitled = tab.captureUntitled()
+		}
 		if tab.encoding.legacy() {
 			saved.Encoding = tab.encoding.name
 		}
@@ -95,7 +103,7 @@ func captureEditor(tabs []*ideTab, active string) savedEditor {
 		}
 		group.Tabs = append(group.Tabs, saved)
 		if tab.id == active {
-			group.Active = tab.path
+			group.Active = tab.id
 		}
 	}
 	return group
@@ -148,22 +156,41 @@ func (a *App) applyProjectRuntime(st projectRuntime) {
 	a.restoreEditorTabs(st.Primary, st.Secondary)
 	if tab := d.cur(); tab != nil {
 		d.revealed = tab.path
+		if tab.isUntitled() && a.screen == ScreenWork {
+			a.focusEditor = tab
+		}
 	}
 	restoreLog.Info("恢复项目会话", "project", st.Project, "workspace", st.Workspace, "tabs", len(st.Primary.Tabs)+len(st.Secondary.Tabs))
 }
 
-func (a *App) restoreEditor(group savedEditor) ([]*ideTab, string) {
+func (a *App) restoreEditor(group savedEditor, limits *untitledBudget, untitledIDs map[string]bool) ([]*ideTab, string) {
 	var tabs []*ideTab
 	active := ""
 	seen := map[string]bool{}
 	for _, saved := range group.Tabs {
 		p := strings.TrimSpace(saved.Path)
-		if p == "" || seen[p] {
+		id := p
+		if draft := saved.Untitled; draft != nil {
+			id = untitledID(draft.Number)
+			if draft.Number <= 0 || untitledIDs[id] || !limits.take(len(draft.Text)) {
+				continue
+			}
+			untitledIDs[id] = true
+		}
+		if id == "" || seen[id] {
 			continue
 		}
-		seen[p] = true
-		tab := &ideTab{id: p, path: p, pinned: saved.Pinned, diskRO: saved.ReadOnly, mdMode: saved.Markdown, encoding: fileEncoding{name: saved.Encoding}}
-		if k := viewerKind(p); k != "" {
+		seen[id] = true
+		var tab *ideTab
+		if saved.Untitled != nil {
+			tab = a.ide.restoreUntitled(saved)
+		} else {
+			tab = &ideTab{id: id, path: p, diskRO: saved.ReadOnly, mdMode: saved.Markdown, encoding: fileEncoding{name: saved.Encoding}}
+		}
+		tab.pinned = saved.Pinned
+		if tab.isUntitled() {
+			tab.st.GoTo(editor.Pos{Line: max(0, saved.Cursor[0]), Col: max(0, saved.Cursor[1])})
+		} else if k := viewerKind(p); k != "" {
 			tab.viewer, tab.vw = k, &viewerState{}
 		} else {
 			tab.restoring = true
@@ -173,8 +200,8 @@ func (a *App) restoreEditor(group savedEditor) ([]*ideTab, string) {
 			}
 		}
 		tabs = append(tabs, tab)
-		if p == group.Active {
-			active = p
+		if id == group.Active {
+			active = id
 		}
 	}
 	if active == "" && len(tabs) > 0 {
@@ -185,9 +212,11 @@ func (a *App) restoreEditor(group savedEditor) ([]*ideTab, string) {
 
 func (a *App) restoreEditorTabs(primary, secondary savedEditor) {
 	d := a.ide
-	d.tabs, d.active = a.restoreEditor(primary)
+	var limits untitledBudget
+	untitledIDs := map[string]bool{}
+	d.tabs, d.active = a.restoreEditor(primary, &limits, untitledIDs)
 	if d.splitDir != 0 {
-		d.tabs2, d.active2 = a.restoreEditor(secondary)
+		d.tabs2, d.active2 = a.restoreEditor(secondary, &limits, untitledIDs)
 	}
 	a.loadRestoringTabs()
 }

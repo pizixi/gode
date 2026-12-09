@@ -36,6 +36,7 @@ type projectSessions struct {
 	writer      sessionWriter
 	rev, saved  uint64
 	busy        bool
+	standalone  bool
 	lastChecked time.Time
 	retryAt     time.Time
 }
@@ -129,6 +130,7 @@ func (a *App) ApplySavedRuntime() bool {
 		a.SetProject(st.Project)
 		return a.proj != ""
 	}
+	a.sessions.standalone = true
 	a.applyProjectRuntime(st)
 	return true
 }
@@ -137,9 +139,15 @@ func (a *App) rememberProjectRuntime() {
 	if !a.RestoreEnabled() {
 		return
 	}
+	a.rememberRuntime(a.captureRuntime())
+}
+
+func (a *App) rememberRuntime(state projectRuntime) {
 	sessions := &a.sessions
-	state := a.captureRuntime()
 	key := runtimeKey(state.Project, state.Workspace)
+	if key == standaloneKey {
+		sessions.standalone = true
+	}
 	previous, exists := sessions.disk.Projects[key]
 	if !exists || !reflect.DeepEqual(state, previous) {
 		if sessions.disk.Projects == nil {
@@ -156,8 +164,8 @@ func (a *App) rememberProjectRuntime() {
 
 func (a *App) rememberLeavingProject() {
 	a.discardProjectDrafts()
-	if a.proj != "" || a.ws != nil || len(a.ide.tabs) != 0 || len(a.ide.tabs2) != 0 || a.sessions.disk.Last == standaloneKey {
-		a.rememberProjectRuntime()
+	if a.RestoreEnabled() && (a.proj != "" || a.ws != nil || len(a.ide.tabs) != 0 || len(a.ide.tabs2) != 0 || a.sessions.standalone) {
+		a.rememberRuntime(a.captureRuntimeKeeping(nil))
 	}
 }
 
@@ -190,7 +198,8 @@ func (a *App) autoPersist() {
 
 func (a *App) queueSessionWrite() {
 	sessions := &a.sessions
-	if sessions.writer.path == "" || sessions.busy || sessions.saved == sessions.rev || a.now().Before(sessions.retryAt) || !a.RestoreEnabled() {
+	if sessions.writer.path == "" || sessions.busy || sessions.saved == sessions.rev || a.now().Before(sessions.retryAt) || !a.RestoreEnabled() ||
+		a.pd.exitDraft != nil && a.pd.open {
 		return
 	}
 	rev, disk := sessions.rev, sessions.disk
@@ -254,6 +263,7 @@ func (writer *sessionWriter) write(rev uint64, disk sessionsDisk) (err error) {
 		return err
 	}
 	tmp := writer.path + ".tmp"
+	defer os.Remove(tmp)
 	if err := os.WriteFile(tmp, data, 0o600); err != nil {
 		return err
 	}

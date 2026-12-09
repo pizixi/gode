@@ -209,3 +209,88 @@ func TestProjectSwitchAsksBeforeDiscardingSplitEdits(t *testing.T) {
 		t.Fatal("取消切换应保留分栏和修改")
 	}
 }
+
+func TestUntitledTabsSurviveWindowClose(test *testing.T) {
+	opts := Options{SessionHome: test.TempDir()}
+	project := sessionProject(test, "已存在的文件")
+	other := test.TempDir()
+	app := New(opts)
+	app.SetProject(project)
+	app.ide.openFile("shared.txt", true)
+	app.splitEditor(2)
+	blank := app.newUntitled(0)
+	draft := app.newUntitled(1)
+	draft.buf.Set("第一行\n第二行")
+	draft.eol = eolCRLF
+	draft.st.GoTo(editor.Pos{Line: 1, Col: len("第")})
+	cursor := draft.st.CursorPos()
+	closed := false
+	app.confirmCloseWindow(func() { closed = true })
+	if !closed || app.pd.leave != nil {
+		test.Fatal("可恢复的草稿不应弹出另存确认，应在关闭前完成会话写入")
+	}
+	restarted := New(opts)
+	restarted.SetProject(other)
+	if restarted.ide.cur() != nil {
+		test.Fatal("草稿不能出现在另一个项目")
+	}
+	restarted.SetProject(project)
+	model := restarted.ide
+	if tab := model.curOn(0); !tab.isUntitled() || tab.id != blank.id || tab.hasEdits() {
+		test.Fatal("空白未命名标签应在原来的组恢复")
+	}
+	if tab := model.cur(); !tab.isUntitled() || model.splitDir != 2 || model.paneSel != 1 || tab.id != draft.id || tab.path != "" ||
+		!tab.hasEdits() || !tab.draftRecovered || tab.buf.String() != "第一行\n第二行" || tab.eolNow() != eolCRLF || tab.st.CursorPos() != cursor {
+		test.Fatal("已编辑草稿应在原组恢复为未保存标签，并保留正文、行尾和光标")
+	}
+	if tab := restarted.newUntitled(1); tab.title() != "Untitled-3" {
+		test.Fatal("恢复后继续新建时，标题不应重复")
+	}
+	if _, err := os.Stat(filepath.Join(project, draft.title())); !os.IsNotExist(err) {
+		test.Fatal("关闭应用不能把草稿写成项目文件")
+	}
+}
+
+func TestUntitledExitWriteFailureKeepsEditorOpen(test *testing.T) {
+	home := test.TempDir()
+	app := New(Options{SessionHome: home})
+	blocked := filepath.Join(home, "blocked")
+	if err := os.WriteFile(blocked, []byte("不是目录"), 0o600); err != nil {
+		test.Fatal(err)
+	}
+	app.sessions.writer.path = filepath.Join(blocked, sessionsFile)
+	tab := app.newUntitled(0)
+	tab.buf.Set("需要保留的内容")
+	closed := false
+	app.confirmCloseWindow(func() { closed = true })
+	if closed || app.pd.exitDraft == nil || app.pd.err != untitledExitError || app.ide.cur() != tab {
+		test.Fatal("写入失败必须停留在原窗口并提供重试")
+	}
+	app.sessions.writer.path = filepath.Join(home, sessionsFile)
+	app.saveExitDrafts(app.pd.exitDraft)
+	restarted := New(Options{SessionHome: home})
+	if !closed || !restarted.ApplySavedRuntime() || !restarted.ide.cur().isUntitled() || restarted.ide.cur().buf.String() != tab.buf.String() {
+		test.Fatal("重试成功后应允许退出，无项目会话也能恢复草稿")
+	}
+}
+
+func TestUntitledExitDoesNotSuppressOtherSavePrompts(test *testing.T) {
+	app := New(Options{SessionHome: test.TempDir()})
+	app.SetProject(sessionProject(test, "普通文件"))
+	app.ide.openFile("shared.txt", true)
+	file := app.ide.cur()
+	file.buf.Set("普通文件也有修改")
+	draft := app.newUntitled(0)
+	draft.buf.Set("未命名修改")
+	closed := false
+	app.confirmCloseWindow(func() { closed = true })
+	if closed || app.pd.leave == nil || len(app.pd.leave.tabs) != 1 || app.pd.leave.tabs[0] != file {
+		test.Fatal("仅可恢复的未命名标签免确认，普通文件仍需决定如何保存")
+	}
+	app.closeProjDlg()
+	app.prefs.Set(pRestore, false)
+	app.confirmCloseWindow(func() { closed = true })
+	if closed || app.pd.leave == nil || len(app.pd.leave.tabs) != 2 || app.pd.leave.tabs[1] != draft {
+		test.Fatal("关闭恢复后，退出时不能静默丢弃未命名修改")
+	}
+}

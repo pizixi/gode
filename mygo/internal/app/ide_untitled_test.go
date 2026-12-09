@@ -81,8 +81,8 @@ func TestUntitledInSplitGroupSavesInPlace(test *testing.T) {
 	if model.curOn(0) != primary || model.cur() != secondary || primary.id == secondary.id || app.focusEditor != secondary {
 		test.Fatal("应在目标组新建独立标签，并将焦点给新缓冲区")
 	}
-	if secondary.path != "" || model.canAutosave(secondary) || draftEligible(secondary) || len(captureEditor(model.tabs2, model.active2).Tabs) != 0 {
-		test.Fatal("没有保存路径的标签不应参与自动保存或会话恢复")
+	if secondary.path != "" || model.canAutosave(secondary) || draftEligible(secondary) {
+		test.Fatal("没有保存路径的标签不应走磁盘文件的自动保存或草稿逻辑")
 	}
 	buf := secondary.buf
 	app.saveCurrent()

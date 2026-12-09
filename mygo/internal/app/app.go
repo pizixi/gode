@@ -101,6 +101,7 @@ type App struct {
 	fo                                                   fileOp
 	filesFocus                                           bool
 	focusEditor                                          *ideTab
+	quitApproved                                         bool
 	editorBindings                                       []editor.Binding
 	rightPanelBinding, termFindBinding, termClearBinding keyBinding
 	shortcutBindings                                     map[string]keyBinding
