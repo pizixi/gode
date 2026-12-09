@@ -240,6 +240,7 @@ func (a *App) diffTab(c *ui.Context, tb *ideTab) {
 	view := editor.DiffView(c.Key("dv-"+tb.id), dv).Grow(1).MinHeight(0).FillWidth()
 	if a.focusEditor == tb {
 		view.Focus()
+		a.focusEditor = nil
 	}
 }
 

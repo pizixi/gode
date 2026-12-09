@@ -1,7 +1,7 @@
 (() => {
   const { ic, ib, esc, THEMES, SCHEMES } = U;
   const PAGES = [
-    ['工作台', [['work', 'code', '编辑器'], ['empty', 'folder', '编辑器空态'], ['search', 'search', '搜索与替换'], ['scm', 'branch', '源代码管理'], ['diff', 'diff', '差异'], ['merge', 'swap', '合并冲突'], ['terminal', 'terminal', '终端'], ['right-panel', 'panelR', '右侧面板'], ['problems', 'alert', '问题面板']]],
+    ['工作台', [['work', 'code', '编辑器'], ['empty', 'folder', '项目内编辑器空态'], ['welcome', 'file', '未打开项目'], ['search', 'search', '搜索与替换'], ['scm', 'branch', '源代码管理'], ['diff', 'diff', '差异'], ['merge', 'swap', '合并冲突'], ['terminal', 'terminal', '终端'], ['right-panel', 'panelR', '右侧面板'], ['problems', 'alert', '问题面板']]],
     ['设置', [['general', 'sliders', '通用 · 项目恢复'], ['appearance', 'palette', '外观 · 壁纸与窗口'], ['editor-settings', 'code', '编辑器 · 文件树'], ['shortcuts', 'kbd', '快捷键']]],
     ['规范', [['title-menus', 'layout', '顶栏菜单与弹层'], ['brand', 'palette', '应用图标']]],
   ];
@@ -9,6 +9,8 @@
   const params = new URLSearchParams(location.hash.slice(1));
   const previewPlatforms = [['mac', 'macOS'], ['win', 'Windows 11 22H2+'], ['legacy', '旧版 Windows'], ['linux', 'Linux · GTK 3'], ['opaque', '系统降低透明度']];
   const state = { page: params.get('page') || 'work', nav: 'files', panel: true, side: true, theme: params.get('theme') || 'paper', scheme: params.get('scheme') || 'a', wallpaper: '', path: '', blur: 0, opacity: 100, frost: false, platform: params.get('platform') || 'mac', frostAtLaunch: false };
+  const isEmptyPage = page => page === 'empty' || page === 'welcome';
+  if (isEmptyPage(state.page)) state.panel = false;
   const untitledTabs = [];
   let untitled = null;
   function newUntitled(mode = 'empty') {
@@ -42,11 +44,18 @@
   const action = (id) => `data-action="${id}"`;
   const buttons = () => navs.map(([id, icon, title]) => ib(icon, state.nav === id ? 'on' : '', title, action(id))).join('');
   const toolbar = () => `<div class="ide-proto-toolbar">${state.platform === 'mac' ? '<span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>' : ''}${ib('panelL', '', '切换侧栏', action('side'))}${TITLE_MENUS.historyButtons()}<span class="grow" aria-hidden="true"></span>${TITLE_MENUS.paletteButton(state.platform === 'mac' ? '⌘K' : 'Ctrl+K')}${ib('panelB', '', '切换底部面板', action('panel'))}${ib('panelR', state.rightOpen && !inSettings() ? 'on' : '', '右侧面板', `${action('right-panel')} aria-label="右侧面板" aria-expanded="${state.rightOpen && !inSettings()}"`)}${ib('gear', '', '设置', action('appearance'))}</div>`;
-  const empty = () => untitled ? IDE.editor({ empty: true, untitled, untitledTabs }) : `<div class="ws-in">${WS.tabStrip({ empty: true, untitledTabs })}<div class="ws-body ide-proto-empty"><strong>开始编辑</strong><p class="t3">打开文件或文件夹,开始在工作区中编辑。</p><button class="btn pri" ${action('work')}>打开文件夹…</button><button class="btn" ${action('work')}>打开文件…</button></div></div>`;
+  const startGroup = (title, rows) => `<section><div class="t3 fs-cap">${title}</div><div class="card">${rows.map(([icon, label, detail, id]) => `<button class="row" ${action(id)}>${ic(icon, 's16')}<span>${label}</span><span class="t3 fs-cap ell">${detail}</span></button>`).join('')}</div></section>`;
+  const welcome = () => `<div class="ws-start"><strong>开始编辑</strong><div class="t3 fs-cap">打开文件或文件夹开始编辑。</div>${startGroup('打开', [
+    ['folder', '打开文件夹…', '选择项目目录', 'empty'], ['file', '打开文件…', '编辑磁盘上的文件', 'work'],
+    ['folder', '文件', '在导航栏浏览项目文件', 'welcome-files'], ['branch', '源代码管理', '暂存、提交、图谱', 'welcome-scm'],
+    ['search', '在项目中搜索', '', 'welcome-search'], ['cmd', '命令面板', '快速打开文件与命令', 'palette-open'],
+  ])}${startGroup('终端', [['terminal', '打开终端', '打开项目文件夹后可启动终端', 'welcome-terminal']])}</div>`;
+  const empty = page => untitled ? IDE.editor({ empty: true, untitled, untitledTabs }) : `<div class="ws-in">${WS.tabStrip({ empty: true, untitledTabs })}<div class="ws-body ws-double-new">${page === 'welcome' ? welcome() : ''}</div></div>`;
   state.replacement = params.get('replace');
   state.searchIgnored = params.get('ignored') === '1';
   state.searchDetails = params.get('details') === '1' || (state.searchIgnored && params.get('details') !== '0');
-  const sidebar = () => `<aside class="ide-proto-side${params.get('side-scroll') === '1' ? ' side-scroll-preview' : ''}">${state.scheme !== 'c' ? `<div class="ide-proto-tools">${buttons()}</div>` : ''}<div class="side-title">${navs.find(([id]) => id === state.nav)[2]}</div><div class="side-body">${state.nav === 'scm' ? IDE.scm({ graph: true }) : state.nav === 'search' ? IDE.search({ rep: true, selected: editorPreview.searchHit, replacement: state.replacement, details: state.searchDetails, includeIgnored: state.searchIgnored }) : IDE.tree()}</div></aside>`;
+  const sidebarBody = page => page === 'welcome' ? '' : state.nav === 'scm' ? IDE.scm({ graph: true }) : state.nav === 'search' ? IDE.search({ rep: true, selected: editorPreview.searchHit, replacement: state.replacement, details: state.searchDetails, includeIgnored: state.searchIgnored }) : IDE.tree(true, page !== 'empty');
+  const sidebar = page => `<aside class="ide-proto-side${params.get('side-scroll') === '1' ? ' side-scroll-preview' : ''}">${state.scheme !== 'c' ? `<div class="ide-proto-tools">${buttons()}</div>` : ''}<div class="side-title">${navs.find(([id]) => id === state.nav)[2]}</div><div class="side-body">${sidebarBody(page)}</div></aside>`;
   const editorPreview = params.get('find-sticky') === '1' ? { ov: 'find', sticky: true, scroll: 17 } : {};
   editorPreview.previewTab = params.get('preview-tab');
   editorPreview.searchHit = params.get('match') === '1';
@@ -71,7 +80,7 @@
       : state.session === 'draft' ? '<div class="draft-note" role="status">已恢复未保存草稿。保存后写入磁盘。</div>' : '';
     return banner + IDE.externalChange(state.external) + (state.session === 'draft-compare' || state.external === 'diff' ? IDE.diffView() : IDE.editor({ ...editorPreview, untitledTabs }));
   };
-  const work = (page) => `<div class="ide-proto-body">${state.scheme === 'c' ? `<aside class="ide-proto-rail">${buttons()}</aside>` : ''}${state.side ? sidebar() : ''}<section class="ide-proto-main"><div class="ide-proto-editor-row" style="--right-width:${state.rightWidth}px"><div class="ide-proto-editor">${page === 'empty' ? empty() : page === 'merge' ? WS.conflict() : page === 'diff' ? IDE.diffView({ operation: state.diffOperation, sel: !!state.diffOperation }) : ['work', 'search'].includes(page) ? sessionEditor() : IDE.editor({})}</div>${state.rightOpen ? IDE.rightPanel(state) : ''}</div>${state.panel || page === 'problems' ? IDE.bpanel(page === 'problems' ? 'problems' : 'term', { history: page === 'terminal', reflow: page === 'terminal' && params.get('term') === 'reflow' }) : ''}</section></div>`;
+  const work = (page) => `<div class="ide-proto-body">${state.scheme === 'c' ? `<aside class="ide-proto-rail">${buttons()}</aside>` : ''}${state.side ? sidebar(page) : ''}<section class="ide-proto-main"><div class="ide-proto-editor-row" style="--right-width:${state.rightWidth}px"><div class="ide-proto-editor">${isEmptyPage(page) ? empty(page) : page === 'merge' ? WS.conflict() : page === 'diff' ? IDE.diffView({ operation: state.diffOperation, sel: !!state.diffOperation }) : ['work', 'search'].includes(page) ? sessionEditor() : IDE.editor({})}</div>${state.rightOpen ? IDE.rightPanel(state) : ''}</div>${state.panel || page === 'problems' ? (page === 'welcome' ? `<div class="bpanel"><div class="tabs"><span class="tab on">终端</span>${ib('x', 'sm', '关闭面板', action('panel'))}</div><div class="row t3">打开项目文件夹后可启动终端 ${U.btn('打开文件夹…', 'sm ghost', '', action('empty'))}</div></div>` : IDE.bpanel(page === 'problems' ? 'problems' : 'term', { history: page === 'terminal', reflow: page === 'terminal' && params.get('term') === 'reflow' })) : ''}</section></div>`;
   const desc = (title, detail, control) => `<div class="set-row"><div class="grow"><div class="m">${title}</div><div class="d">${detail}</div></div>${control}</div>`;
   const restoreLabel = '恢复上次的项目与布局';
   const general = () => `<div class="ide-proto-settings"><div class="f ai jb g2"><h2>通用</h2><button class="btn" ${action('work')}>关闭</button></div><div class="set-grp"><div class="gt">启动与窗口</div><div class="card">
@@ -266,6 +275,7 @@
   function show(page) {
     state.page = pages.some(([id]) => id === page) ? page : 'work';
     if (navs.some(([id]) => id === page)) state.nav = page;
+    if (isEmptyPage(page)) { state.nav = 'files'; state.panel = false; }
     if (state.page === 'right-panel') state.rightOpen = true;
     render();
   }
@@ -369,16 +379,25 @@
         break;
       case 'right-end-cancel': state.rightConfirm = false; break;
       case 'right-end-confirm': state.rightConfirm = false; closeRightTerm(); break;
-      case 'files': state.nav = id; return show('work');
-      case 'search': case 'scm': state.side = true; return show(id);
-      case 'appearance': case 'work': return show(id);
+      case 'welcome-terminal': state.panel = true; break;
+      case 'welcome-files': case 'welcome-search': case 'welcome-scm':
+        state.nav = id.slice('welcome-'.length);
+        state.side = true;
+        break;
+      case 'files': case 'search': case 'scm':
+        state.nav = id;
+        if (id !== 'files') state.side = true;
+        if (isEmptyPage(state.page)) break;
+        return show(id === 'files' ? 'work' : id);
+      case 'appearance': case 'work': case 'empty': return show(id);
       default: return;
     }
     render();
     if (['search-details', 'search-ignored', 'palette-ignored'].includes(id)) $(`[data-action="${id}"]`)?.focus();
   });
   document.addEventListener('dblclick', event => {
-    if (event.button === 0 && ['work', 'empty', 'search'].includes(state.page) && event.target.closest('.etab-blank')) {
+    const blank = event.target.closest('.etab-blank, .ws-double-new');
+    if (event.button === 0 && blank && !event.target.closest('button') && (isEmptyPage(state.page) || ['work', 'search'].includes(state.page))) {
       newUntitled();
       render();
       $('.untitled-text')?.focus();

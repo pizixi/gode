@@ -289,8 +289,11 @@ func (a *App) View(c *ui.Context) {
 	if kit.ScrollFrameActive(a.now()) {
 		a.frameSoon()
 	}
+	focusBefore := a.focusEditor
 	a.root(c)
-	a.focusEditor = nil
+	if a.focusEditor == focusBefore {
+		a.focusEditor = nil
+	}
 	a.autoPersist()
 	a.draftTick(c)
 }

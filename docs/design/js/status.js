@@ -14,10 +14,10 @@
     ['文件写入', '工作区内外的文件通过各自的临时文件写入，再替换目标文件。保存保留已有文件的权限位；打开符号链接后保存到它指向的文件。', '已实现 · 未实机测试'],
     ['外部修改与删除', '检测到磁盘版本与未保存内容冲突，或检测到文件已删除时，各分栏共享提示并暂停自动保存。手动保存须确认覆盖或重新创建；关闭有修改的标签会询问是否保存。预览：#page=work&amp;external=changed、deleted、overwrite 或 recreate。演示版：GODE_ED=extmod:dirty、deleted、overwrite 或 recreate。', '已实现 · 未实机测试'],
     ['编辑时保留预览标签', '斜体的文件预览首次修改内容后变为普通标签，并显示未保存圆点。再单击其他文件不会替换该标签；保存或撤销也不恢复预览。可编辑差异的未保存修改也不会被预览替换。自动保留不等于「固定标签」菜单的缩窄置左。预览：#page=work&amp;preview-tab=clean 或 edited；演示版：GODE_ED=filepreview:clean 或 filepreview:edited。', '已实现 · 未实机测试'],
-    ['双击标签栏空白处新建', '左键双击最后一个编辑器标签与右侧工具之间的空位，在该编辑器组打开 Untitled-1、Untitled-2… 并聚焦正文。无打开标签时也可新建；单击、右键、双击现有标签或右侧面板不新建。编辑可撤销，首次保存通过系统对话框选择文件名和位置，成功才以真实路径替换标签；取消或失败保留内容，可重试。空白未修改可直接关闭，修改后沿用保存、放弃、取消确认。未保存到路径的标签不进入会话恢复。预览：#page=work&amp;untitled=empty、edited、saving 或 error；演示版：GODE_ED=untitled:对应状态，保存只写沙盒。', '已实现 · 未实机测试'],
+    ['双击编辑区空白处新建', '左键双击标签与右侧工具之间的空位，或没有标签的编辑器组正文空白，在对应组打开 Untitled-1、Untitled-2… 并聚焦正文。单击、右键、双击已有标签、按钮、正文或右侧面板不新建。编辑可撤销，首次保存通过系统对话框选择位置，成功才以真实路径替换标签；取消或失败保留内容，可重试。空白未修改可直接关闭，修改后沿用保存、放弃、取消确认。未保存到路径的标签不进入会话恢复。预览：双击 #page=empty 或 #page=welcome 的空白区域；演示版：GODE_ED=untitled:empty、edited、saving 或 error，保存只写沙盒。', '已实现 · 未实机测试'],
     sideScroll,
     ['文件树行缓存', '未启用过滤时只构建可见行，重绘时直接比较展开状态并复用现有树行。展开、收起及目录更新后按当前目录内容刷新。', '已实现 · 未实机测试'],
-    ['无打开标签', '显示「开始编辑」和打开文件夹、打开文件入口；已有项目时可继续从文件树打开。', '已实现 · 未实机测试'],
+    ['无打开标签', '已有项目或工作区时只保留标签栏和空白编辑区，可从文件树打开文件；仅在未打开项目时显示「开始编辑」「打开」和「终端」入口。底部和右侧面板的显隐独立。预览：#page=empty、#page=welcome；演示版：GODE_ED=closeall 或 closeall:welcome。', '已实现 · 未实机测试'],
     ['按项目恢复', '文件夹按目录、工作区按 ID 独立记住打开与固定的文件标签、活动标签、分栏、光标和文件树，以及两侧与底部面板的首选尺寸和显隐。没有记录时使用默认布局。终端只恢复标签，下次显示时重新启动 Shell，不恢复进程和输出。原有记录仅迁移到它所属的项目。开发版：GODE_ED=projectsession:restored。', '已实现 · 未实机测试'],
     ['恢复未保存草稿', '随「恢复上次的项目与布局」启用。最近打开项目的普通文本缓冲区只在有变化时写入本机草稿，最多 64 个文件和 8 MiB 文本。重开时恢复成未保存内容；磁盘版本不同可比较差异。预览：#page=work&amp;project-session=draft 或 draft-conflict。演示版：GODE_ED=projectsession:对应状态。', '已实现 · 未实机测试'],
     saveBefore,
@@ -113,7 +113,7 @@
     ['Windows 状态栏图标', '表盘、时钟等 Nerd Font 图标按实际可见轮廓优先平移，放不下时保持长宽比等比缩小，不切掉边缘，也不改变状态栏底色或下一格的位置。没有覆盖的字形仍沿用字体回退。开发版：GODE_ED=termstate:grid。', '已实现 · 未实机测试'],
   ];
   window.STATUS_BLOCK = (page) => {
-    const rows = page === 'appearance' ? appearance : page === 'general' ? general : page === 'editor-settings' ? editorSettings : page === 'shortcuts' ? shortcuts : page === 'title-menus' ? titleMenus : page === 'brand' ? brand : page === 'terminal' ? terminal : page === 'right-panel' ? rightPanel : page === 'search' ? search : page === 'diff' ? diff : ['work', 'empty'].includes(page) ? work : [['编辑器能力', '沿用原有编辑器实现；此页只展示界面参考。', '未实机测试'], ...(page === 'scm' ? [sideScroll] : [])];
+    const rows = page === 'appearance' ? appearance : page === 'general' ? general : page === 'editor-settings' ? editorSettings : page === 'shortcuts' ? shortcuts : page === 'title-menus' ? titleMenus : page === 'brand' ? brand : page === 'terminal' ? terminal : page === 'right-panel' ? rightPanel : page === 'search' ? search : page === 'diff' ? diff : ['work', 'empty', 'welcome'].includes(page) ? work : [['编辑器能力', '沿用原有编辑器实现；此页只展示界面参考。', '未实机测试'], ...(page === 'scm' ? [sideScroll] : [])];
     return `<section class="ds"><h2>实现状态</h2><table><thead><tr><th>功能</th><th>行为</th><th>状态</th></tr></thead><tbody>${rows.map(row => `<tr>${row.map(text => `<td>${text}</td>`).join('')}</tr>`).join('')}</tbody></table></section>`;
   };
 })();

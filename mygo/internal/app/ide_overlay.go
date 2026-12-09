@@ -103,6 +103,7 @@ func (a *App) codeView(c *ui.Context, tb *ideTab) {
 			ev := editor.View(c.Key("ed-"+tb.id), st).Grow(1).MinWidth(0).FillHeight()
 			if a.focusEditor == tb {
 				ev.Focus()
+				a.focusEditor = nil
 			}
 			if h := ev.Bounds().H; h > 0 {
 				a.ide.edViewH = h

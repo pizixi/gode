@@ -115,7 +115,7 @@ func (a *App) wsSplit(c *ui.Context, cur *ideTab) {
 		a.etabsPane(c, pane)
 		pcur := d.curOn(pane)
 		if pcur == nil {
-			a.wsEmpty(c)
+			a.emptyEditor(c, pane)
 			return
 		}
 		if !pcur.isVirt() && !pcur.diff {

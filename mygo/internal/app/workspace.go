@@ -106,7 +106,7 @@ func (a *App) workspaceEditor(c *ui.Context) {
 func (a *App) workspaceBody(c *ui.Context, cur *ideTab) {
 	switch {
 	case cur == nil && a.ide.splitDir == 0:
-		a.wsEmpty(c)
+		a.emptyEditor(c, 0)
 	case a.ide.splitDir != 0 && !cur.isVirt(): // 拆分后焦点组可能没有标签(cur 为 nil),两个组各自显示空态
 		a.wsSplit(c, cur) // 面包屑在各组里自己画
 	case cur.isVirt():
@@ -126,6 +126,17 @@ func (a *App) workspaceBody(c *ui.Context, cur *ideTab) {
 		} else {
 			a.codeView(c, cur)
 		}
+	}
+}
+
+func (a *App) emptyEditor(c *ui.Context, pane int8) {
+	area := ui.Column(c.Key("empty-editor")).Grow(1).Basis(0).MinHeight(0).MinWidth(0).AlignSelf(ui.Stretch)
+	if area.DoubleClicked() {
+		a.newUntitled(pane)
+		c.Invalidate()
+	}
+	if !a.hasEditorProject() {
+		area.Children(func() { a.wsEmpty(c) })
 	}
 }
 

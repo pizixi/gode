@@ -39,6 +39,37 @@ func TestEmptyTabStripDoubleClickCreatesUntitled(test *testing.T) {
 	}
 }
 
+func TestEmptyEditorDoubleClickCreatesAndFocusesUntitled(test *testing.T) {
+	for _, mode := range []string{"项目", "未打开项目", "拆分组"} {
+		test.Run(mode, func(test *testing.T) {
+			app := newFilterApp()
+			app.ide.bottomOpen = false
+			var primary *ideTab
+			switch mode {
+			case "未打开项目":
+				app.EditorDemo("closeall:welcome")
+			case "拆分组":
+				primary = app.newUntitled(0)
+				app.splitEditor(1)
+			}
+			tester := ui.NewTester(app.View, 1000, 640)
+			tester.ClickAt(840, 550)
+			if app.ide.cur() != nil {
+				test.Fatal("单击空白编辑区不应新建")
+			}
+			tester.ClickAt(840, 550)
+			tab := app.ide.cur()
+			if !tab.isUntitled() || (primary != nil && (app.ide.curOn(0) != primary || app.ide.paneSel != 1)) {
+				test.Fatal("双击应在被点击的空白编辑器组中新建标签")
+			}
+			tester.Type("正文")
+			if tab.buf.String() != "正文" {
+				test.Fatal("新建标签后应直接聚焦正文")
+			}
+		})
+	}
+}
+
 func TestUntitledInSplitGroupSavesInPlace(test *testing.T) {
 	app := newFilterApp()
 	model := app.ide

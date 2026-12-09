@@ -191,7 +191,7 @@ func (a *App) terminal(c *ui.Context) {
 		}
 		return
 	}
-	if !a.runDemo {
+	if !a.runDemo || !a.hasEditorProject() {
 		a.paneActionState(c, "打开项目文件夹后可启动终端", "打开文件夹…", a.openAddProject)
 		return
 	}

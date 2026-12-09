@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/richtext"
 	"gode/internal/vcs"
+	"gode/internal/workspace"
 )
 
 // EditorDemo 用逗号分隔的「动作:参数」直达编辑器演示状态。
@@ -42,10 +43,19 @@ func (a *App) EditorDemo(spec string) {
 			a.openSettings("motion")
 			a.openMotionCatalog()
 			continue
-		case "closeall": // 关掉全部标签(看工作区起始页)
+		case "closeall":
+			if arg == "welcome" && a.runDemo && a.proj == "" && a.ws == nil {
+				a.switchProjectFS(workspace.NewWithExternal(workspace.NewMem("", nil)), nil, nil)
+				a.SetRepo(nil)
+				a.applyProjectLayout(projectLayout{})
+			}
 			for len(a.ide.tabs) > 0 {
 				a.ide.closeTab(a.ide.tabs[0].id)
 			}
+			for len(a.ide.tabs2) > 0 {
+				a.ide.closeTab(a.ide.tabs2[0].id)
+			}
+			a.ensureWorkspace()
 			continue
 		case "panelmax":
 			a.togglePanelMax()

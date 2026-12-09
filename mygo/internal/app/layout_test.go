@@ -77,17 +77,6 @@ func TestPanelMax(t *testing.T) {
 	}
 }
 
-func TestWorkspaceStartPage(t *testing.T) {
-	a, tt := demoIDE(t)
-	for len(a.ide.tabs) > 0 {
-		a.ide.closeTab(a.ide.tabs[0].id)
-	}
-	tt.Frame()
-	if !tt.HasText("开始编辑") || !tt.HasText("打开文件夹…") {
-		t.Fatal("空工作区应显示起始页")
-	}
-}
-
 // 面板上缘向上拖到头会吸附成最大化;最大化时从上缘向下拖一段还原。
 func TestPanelDragSnapMax(t *testing.T) {
 	a, tt := demoIDE(t)

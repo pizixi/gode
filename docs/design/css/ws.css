@@ -5,6 +5,12 @@
 .ws-in { width: 100%; height: 100%; display: flex; flex-direction: column; min-width: 0; }
 .ws-body { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
 .ws-empty { flex: 1; display: grid; place-items: center; color: var(--tx-3); text-align: center; gap: 6px; }
+.ws-double-new { overflow: auto; user-select: none; }
+.ws-start { width: 100%; max-width: 560px; margin-inline: auto; padding: 22px 20px; }
+.ws-start section { margin-top: 16px; }
+.ws-start .card { margin-top: 5px; border: 1px solid var(--bd-1); overflow: hidden; }
+.ws-start .row { width: 100%; height: 36px; padding-inline: 12px; gap: 10px; text-align: start; border-radius: 0; }
+.ws-start .row + .row { border-top: 1px solid var(--bd-1); }
 /* 底部面板:开合是工作区自己的状态,收起时高度归零 */
 /* 透明度与高度同时长同曲线(原先 opacity 只有 --dur-fast,内容 120ms 就淡没,只剩一条空底色再收,看起来像「突然消失」) */
 .bpanel { transition: height var(--dur-slow) var(--ease-io), opacity var(--dur-slow) var(--ease-io); overflow: hidden; }
