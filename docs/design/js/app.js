@@ -359,6 +359,7 @@
     if (treeContext) closeTreeMenu();
     document.body.dataset.theme = state.theme;
     document.body.dataset.scheme = state.scheme;
+    document.body.toggleAttribute('data-reduced-transparency', state.platform === 'opaque');
     $('#vbar').innerHTML = `<strong class="ttl">gode · 编辑器设计稿</strong><span class="grow"></span>${state.page === 'appearance' ? `<label>窗口预览 <select data-pick="platform">${previewPlatforms.map(([id, label]) => `<option value="${id}" ${id === state.platform ? 'selected' : ''}>${label}</option>`).join('')}</select></label>` : ''}<label>布局 <select data-pick="scheme">${SCHEMES.map(s => `<option value="${s.id}" ${s.id === state.scheme ? 'selected' : ''}>${s.name}</option>`).join('')}</select></label><label>主题 <select data-pick="theme">${THEMES.map(t => `<option value="${t.id}" ${t.id === state.theme ? 'selected' : ''}>${t.name}</option>`).join('')}</select></label>`;
     $('#vlist').innerHTML = PAGES.map(([group, items]) => `<div class="grp-h">${group}</div>${items.map(([id, icon, title]) => `<button class="row ${id === state.page ? 'on' : ''}" data-page="${id}">${ic(icon, 's12')}<span>${title}</span></button>`).join('')}`).join('');
     if (state.page === 'title-menus') {

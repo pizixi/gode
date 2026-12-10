@@ -236,6 +236,31 @@ func (a *App) etabFades(c *ui.Context, left, right bool) {
 
 func (a *App) etab(c *ui.Context, tb *ideTab) { a.etabPane(c, tb, 0) }
 
+func (a *App) tabPathTooltip(c *ui.Context, tab ui.Element, path string) {
+	if path == "" {
+		return
+	}
+	ui.TooltipBase(c, tab.Description(path), func(tip ui.Element) {
+		tokens := a.tk
+		width, _ := c.Size()
+		inset := theme.Px(8)
+		tip.AttachTo(tab, ui.AnchorBottom, ui.AnchorTop).AttachEdgeMargin(inset).Margin(theme.Px(6), 0, 0, 0).
+			MaxWidth(min(theme.Px(480), max(1, width-2*inset))).Padding(theme.Px(4), inset).
+			Radius(tokens.RSm()).Background(tokens.Raised).Border(1, tokens.Bd2)
+		if a.look.contrast {
+			tip.BorderColor(tokens.Tx1)
+		} else {
+			if tokens.Glass() && !tokens.ReduceTransp {
+				tip.Material(kit.GlassPane(kit.ClarityContent, tokens.Raised.Alpha(.84)))
+			}
+			for _, shadow := range tokens.Shadow1() {
+				tip.Shadow(shadow.X, shadow.Y, shadow.Blur, shadow.Spread, shadow.Color)
+			}
+		}
+		tip.Children(func() { ui.Text(c, path).FontSize(theme.FsCap).LineHeight(theme.LhUI).TextColor(tokens.Tx1) })
+	})
+}
+
 func (a *App) etabPane(c *ui.Context, tb *ideTab, pane int8) {
 	tb.keepEditedPreview()
 	t := a.tk
@@ -254,7 +279,7 @@ func (a *App) etabPane(c *ui.Context, tb *ideTab, pane int8) {
 		}
 	}
 	if isFileTab(tb) {
-		el.Tooltip(d.fs.Abs(tb.path))
+		a.tabPathTooltip(c, el, d.fs.Abs(tb.path))
 		dragRef(el, tb.path, false)
 	} else if tb.pinned && !on {
 		el.Tooltip(a.tabTitle(tb))

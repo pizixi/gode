@@ -1,12 +1,14 @@
 package app
 
 import (
+	"image/color"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"gode/internal/theme"
 	"gode/internal/workspace"
 )
 
@@ -63,6 +65,46 @@ func TestFileTabsShowFullPathOnlyOnHover(test *testing.T) {
 		tester.ClickAt(x, y)
 		if model.active != sample.path {
 			test.Fatalf("同名标签应按各自路径切换：得到 %q，希望 %q", model.active, sample.path)
+		}
+	}
+}
+
+func TestTabPathTooltipFollowsTheme(test *testing.T) {
+	const width = 240
+	path := "/示例/" + strings.Repeat("很长的目录名", 12) + "/router.rs"
+	scheme := theme.FindScheme("a")
+	app := &App{tk: theme.Resolve(theme.Find("paper"), scheme, "")}
+	tester := ui.NewTester(func(context *ui.Context) {
+		context.SetTheme(app.tk.UITheme())
+		ui.Column(context).Fill().Background(app.tk.Tx1).Children(func() {
+			tab := ui.ButtonBase(context.Key("tab")).Size(96, 30)
+			app.tabPathTooltip(context, tab, path)
+		})
+	}, width, 200)
+	tester.Move(32, 15)
+	tester.Advance(time.Second)
+	tipColor := func() color.RGBA {
+		test.Helper()
+		text, ok := tester.Find(path)
+		if !ok || text.H < 2*theme.FsCap || text.X < 0 || text.X+text.W > width {
+			test.Fatalf("%s：长路径应在可见窗口内换行：%v", app.tk.Palette.Name, text)
+		}
+		return tester.Image().RGBAAt(int(text.X)-2, int(text.Y+text.H/2))
+	}
+	for _, palette := range theme.Palettes {
+		app.tk = theme.Resolve(palette, scheme, "")
+		tester.Frame()
+		fill := app.tk.Raised
+		want := color.RGBA{R: fill.R, G: fill.G, B: fill.B, A: fill.A}
+		if palette.Glass {
+			if tipColor() == want {
+				test.Fatalf("%s：启用玻璃时应能透出背景", palette.Name)
+			}
+			app.tk.ReduceTransp = true
+			tester.Frame()
+		}
+		if got := tipColor(); got != want {
+			test.Fatalf("%s：提示框内边距底色为 %v，应为当前主题的浮层色 %v", palette.Name, got, want)
 		}
 	}
 }
