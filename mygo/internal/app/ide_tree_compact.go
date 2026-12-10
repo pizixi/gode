@@ -1,48 +1,30 @@
 package app
 
 import (
-	"path"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 
 	"gode/internal/kit"
-	"gode/internal/workspace"
 )
 
 // compactFolderTail 若从 start 起只有单子文件夹链,返回链尾路径与合并标签 a/b/c。
-func (d *ide) compactFolderTail(start string) (tail, label string, ok bool) {
+func (d *ide) compactFolderTail(start, stop string) (tail, label string, ok bool) {
 	if d.fltActive() { // 过滤时展开结构,不合并
 		return start, "", false
 	}
 	cur := start
-	parts := []string{path.Base(start)}
-	for {
-		es := d.listing(cur)
-		var only *workspace.Entry
-		files := 0
-		for i := range es {
-			e := es[i]
-			if e.Dir {
-				if only != nil {
-					only = nil
-					break
-				}
-				only = &e
-			} else {
-				files++
-			}
-		}
-		if only == nil || files > 0 {
+	for cur != stop {
+		entries := d.listing(cur)
+		if len(entries) != 1 || !entries[0].Dir {
 			break
 		}
-		parts = append(parts, only.Name)
-		cur = only.Path
+		cur = entries[0].Path
 	}
-	if len(parts) < 2 {
+	if cur == start {
 		return start, "", false
 	}
-	return cur, strings.Join(parts, "/"), true
+	return cur, cur[strings.LastIndexByte(start, '/')+1:], true
 }
 
 func (a *App) treeCompactRow(c *ui.Context, tail, label string, depth, row int) {

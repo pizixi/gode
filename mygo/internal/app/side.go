@@ -75,7 +75,11 @@ func (a *App) sideContent(c *ui.Context) {
 			case "scm":
 				a.scmView(c)
 			default:
-				a.filesView(c)
+				if a.hasEditorProject() {
+					a.filesView(c)
+				} else {
+					a.openedEditorsSection(c)
+				}
 			}
 		})
 	})

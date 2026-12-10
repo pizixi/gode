@@ -15,6 +15,14 @@ import (
 
 // filesView 是 IDE 左栏的「文件」:区块标题 + 文件树 + 折叠的「大纲 / 时间线」。
 func (a *App) filesView(c *ui.Context) {
+	if !a.fo.demoEnd.IsZero() {
+		if wait := a.fo.demoEnd.Sub(a.now()); wait > 0 {
+			c.After(wait)
+		} else {
+			a.fo.demoEnd = time.Time{}
+			a.commitFileOp()
+		}
+	}
 	if a.proj != "" {
 		a.scmTick() // 真实项目:树上的 Git 状态色靠它定时刷新
 	}
@@ -31,7 +39,7 @@ func (a *App) filesView(c *ui.Context) {
 	outer.OnShortcut(0, ui.KeyUp, func() { a.treeFilterStep(-1) })
 	outer.OnShortcut(0, ui.KeyDown, func() { a.treeFilterStep(1) })
 	outer.OnShortcut(0, ui.KeyF2, func() {
-		if a.ide.sel == "" {
+		if a.fo.active() || a.ide.sel == "" {
 			return
 		}
 		a.filesFocus = true
@@ -46,20 +54,14 @@ func (a *App) filesView(c *ui.Context) {
 			{
 				{
 					hdr := ui.Row(c).Key("tree-hdr").Height(theme.Px(26)).PaddingX(8).Gap(5).AlignItems(ui.Center).TextColor(t.Tx3).FontSize(theme.Px(11.5)).FontWeight(600)
-					hdrHot := hdr.Hovered() || a.popup != ""
 					hdr.Children(func() {
 						title := strings.ToUpper(d.fs.Name())
 						if a.multiRoot() {
 							title = strings.ToUpper(a.ws.Name) // 工作区用图标表达,不再拼「(工作区)」后缀
 						}
 						// 标题 + 箭头整块可点,点一下折叠 / 展开整棵文件树(与「大纲 / 时间线」区块一致)
-						head := ui.ButtonBase(c).Key("tree-root-head").Grow(1).Height(theme.Px(26)).Justify(ui.Start).Gap(5).AlignItems(ui.Center).
+						head := ui.ButtonBase(c.Key("tree-root-head")).Grow(1).MinWidth(0).Clip().Height(theme.Px(26)).Justify(ui.Start).Gap(5).AlignItems(ui.Center).
 							TextColor(t.Tx3).FontSize(theme.Px(11.5)).FontWeight(500).Cursor(ui.CursorDefault)
-						if hdrHot {
-							// 工具按钮叠在行尾且没有底色(导航栏底色随主题 / 方案不同,垫一块纯色会露出色差):
-							// 显示时给标题让出同样宽的位置,让标题自己截断,而不是被按钮压住
-							head.PaddingEnd(6*theme.Px(20) + 5 + 10 + 4)
-						}
 						if head.Clicked() {
 							d.rootShut = !d.rootShut
 							diag.L("ide").Info("折叠文件树根", "折叠", d.rootShut)
@@ -82,34 +84,23 @@ func (a *App) filesView(c *ui.Context) {
 						// 图标各有各的含义:添加文件夹 / 新建文件夹 = 带加号的文件夹,新建文件 = 带加号的文件,
 						// 全部收起 = 两枚相对的箭头夹一条线;多根时「新建文件夹」只留在 ··· 菜单(顶层要先选文件夹)
 						_, ro := a.mutable()
-						// 工具按钮默认隐藏,鼠标移到标题行上才淡入(叠在行尾,标题文字平时完整显示);按钮始终存在,
-						// 所以从 ··· 打开菜单后鼠标移走也不会丢掉菜单的锚点
-						tools := ui.Row(c).Key("tree-tools").Absolute().Right(0).Top(0).Bottom(0).PaddingStart(10).PaddingEnd(4).Gap(1).AlignItems(ui.Center).
-							Transition(kit.Fade)
-						if hdrHot {
-							tools.Opacity(1)
-						} else {
-							tools.Opacity(0)
-						}
+						tools := ui.Row(c.Key("tree-tools")).Shrink(0).Gap(1).AlignItems(ui.Center)
 						tools.Children(func() {
 							if a.multiRoot() {
 								kit.Ib(c, "folderPlus", kit.IbOpt{Small: true, Tip: "添加文件夹到工作区"}).OnClick(func() {
 									a.pickFolders(true, func(ps []string) { a.wsAddFolders(a.ws.ID, ps) })
 								})
 							}
-							newFile := kit.Ib(c, "filePlus", kit.IbOpt{Small: true, Tip: map[bool]string{true: "新建文件", false: ro}[ro == ""]})
-							if ro == "" {
-								newFile.OnClick(func() { a.beginNew(a.newTargetDir(), false) })
-							} else {
-								newFile.Opacity(0.4).Cursor(ui.CursorDefault)
-							}
-							if !a.multiRoot() {
-								newDir := kit.Ib(c, "folderPlus", kit.IbOpt{Small: true, Tip: map[bool]string{true: "新建文件夹", false: ro}[ro == ""]})
-								if ro == "" {
-									newDir.OnClick(func() { a.beginNew(a.newTargetDir(), true) })
-								} else {
-									newDir.Opacity(0.4).Cursor(ui.CursorDefault)
+							newButton := func(key, icon, tip string, directory bool) {
+								if ro != "" {
+									tip = ro
 								}
+								kit.Ib(c.Key(key), icon, kit.IbOpt{Small: true, Tip: tip, Disabled: ro != "" || a.fo.creating()}).
+									OnClick(func() { a.beginNew(a.newTargetDir(), directory) })
+							}
+							newButton("tree-new-file", "filePlus", "新建文件", false)
+							if !a.multiRoot() {
+								newButton("tree-new-folder", "folderPlus", "新建文件夹", true)
 							}
 							flt := kit.Ib(c, "filter", kit.IbOpt{Small: true, Tip: map[bool]string{true: "关闭过滤", false: "过滤文件(⌘F)"}[d.fltOpen]})
 							flt.OnClick(a.toggleTreeFilter)
@@ -135,8 +126,16 @@ func (a *App) filesView(c *ui.Context) {
 							})
 						} else {
 							lines := a.treeLineCache()
+							d.treeList.Key = func(index int) any { return treeLinePath(lines[index]) }
 							d.treeHit = -1
-							if d.revealTo != "" {
+							if a.fo.focus {
+								if d.treeOpRow >= 0 {
+									d.treeList.ScrollIntoView(d.treeOpRow)
+								} else if len(d.listPend) == 0 {
+									a.fo = fileOp{}
+									a.toast = "无法在文件树中定位目标，请选择可见的文件夹后重试"
+								}
+							} else if d.revealTo != "" {
 								for i, ln := range lines {
 									if treeLinePath(ln) == d.revealTo {
 										d.treeHit = i
@@ -247,11 +246,11 @@ func (d *ide) listing(dir string) []workspace.Entry {
 	}
 	if d.listAsync != nil {
 		// 缓存没有:界面线程不读盘,交给后台读;读完回主线程写入缓存并重绘。这期间先返回上一次读到的列表(没有则为空)
-		if !d.listPend[dir] {
+		if d.listPend[dir] == nil {
 			if d.listPend == nil {
-				d.listPend = map[string]bool{}
+				d.listPend = map[string]*treeDirRead{}
 			}
-			d.listPend[dir] = true
+			d.listPend[dir] = &treeDirRead{}
 			d.listAsync(dir)
 			if es, ok := d.listCache[dir]; ok { // 无窗口时 a.bg 同步执行,这里已经有结果
 				return es
@@ -281,33 +280,6 @@ func (d *ide) visible(es []workspace.Entry) []workspace.Entry {
 		}
 	}
 	return out
-}
-
-func (a *App) treeDir(c *ui.Context, dir string, depth int) {
-	d := a.ide
-	if o := a.fo; (o.kind == "new" || o.kind == "newdir") && o.dir == dir && !(dir == "" && a.multiRoot()) {
-		a.fileOpInput(c, depth, o.kind == "newdir", "file") // 新建:输入行插在这个文件夹子项的最前
-	}
-	for _, e := range a.ide.listing(dir) {
-		if e.Dir && a.fo.kind != "rename" && a.fo.path != e.Path {
-			if tail, label, compact := a.ide.compactFolderTail(e.Path); compact {
-				a.treeCompactRow(c, tail, label, depth, d.treeIdx)
-				d.treeIdx++
-				continue
-			}
-		}
-		if a.fo.kind == "rename" && a.fo.path == e.Path { // 重命名:这一行换成输入框
-			a.fileOpInput(c, depth, e.Dir, fileIcon(e.Name))
-			if e.Dir && a.ide.open[e.Path] {
-				a.treeDir(c, e.Path, depth+1)
-			}
-			continue
-		}
-		a.treeRow(c, e, depth, 0)
-		if e.Dir && a.ide.open[e.Path] {
-			a.treeDir(c, e.Path, depth+1)
-		}
-	}
 }
 
 func (a *App) treeRow(c *ui.Context, e workspace.Entry, depth, row int) {

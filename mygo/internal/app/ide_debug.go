@@ -2,6 +2,7 @@ package app
 
 import (
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/richtext"
@@ -63,6 +64,18 @@ func (a *App) EditorDemo(spec string) {
 				a.ide.openFile("src/router.rs", true)
 				if arg == "closed" {
 					a.closeCurTab()
+				}
+			}
+			continue
+		case "tree-create":
+			if a.runDemo && a.proj == "" && a.ws == nil && a.hasEditorProject() && !a.fo.creating() && (arg == "pending" || arg == "error") {
+				a.screen = ScreenWork
+				a.beginNew("src", false)
+				if arg == "pending" {
+					a.fo.buf, a.fo.demoEnd = "routes.rs", a.now().Add(3*time.Second)
+				} else {
+					a.fo.buf = "main.rs"
+					a.fo.err = opErrText(workspace.ErrExist, a.fo.buf)
 				}
 			}
 			continue

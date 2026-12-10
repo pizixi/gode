@@ -5,6 +5,7 @@ import (
 	"os"
 	"path"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
@@ -18,19 +19,26 @@ import (
 
 // fileOp 是文件树行内输入的状态。
 type fileOp struct {
-	kind   string // "new" | "newdir" | "rename" | ""(没有)
-	dir    string // 新建:放在哪个文件夹里(相对项目根,"" = 根)
-	path   string // 重命名:被改名的路径
-	buf    string
-	ext    string // 重命名时保留的扩展名
-	err    string // 失败原因(不关闭输入行,显示在行下面)
-	frames int    // 已渲染帧数:拿到焦点之前不判「点别处取消」
+	kind    string // "new" | "newdir" | "rename" | ""(没有)
+	dir     string // 新建:放在哪个文件夹里(相对项目根,"" = 根)
+	path    string // 重命名:被改名的路径
+	buf     string
+	ext     string // 重命名时保留的扩展名
+	err     string // 失败原因(不关闭输入行,显示在行下面)
+	focus   bool
+	create  *treeCreation
+	demoEnd time.Time
 }
 
 func (o fileOp) active() bool { return o.kind != "" }
 
+func (o fileOp) creating() bool { return o.create != nil || !o.demoEnd.IsZero() }
+
 // mutable 当前文件系统能不能改;不能返回原因。
 func (a *App) mutable() (workspace.Mutable, string) {
+	if !a.hasEditorProject() {
+		return nil, "请先打开项目文件夹"
+	}
 	if m, ok := workspace.Unwrap(a.ide.fs).(workspace.Mutable); ok { // 先拆掉 WithExternal 包装,否则会被判成只读
 		return m, ""
 	}
@@ -50,31 +58,37 @@ func (a *App) beginNew(dir string, isDir bool) {
 	if a.multiRoot() && dir == "" { // 多根:顶层不是真实目录,建在第一个文件夹里
 		dir = a.repos[0].name
 	}
-	if _, why := a.mutable(); why != "" {
-		a.toast = why
-		return
-	}
-	a.nav, a.sideOpen = "files", true
-	for p := dir; p != ""; p = parentDir(p) {
-		a.ide.open[p] = true
-	}
-	k := "new"
+	kind := "new"
 	if isDir {
-		k = "newdir"
+		kind = "newdir"
 	}
-	a.fo = fileOp{kind: k, dir: dir}
+	a.beginFileOp(fileOp{kind: kind, dir: dir}, dir)
 }
 
 // beginRenameFile 开始重命名一个文件 / 文件夹。
 func (a *App) beginRenameFile(p string) {
+	base := path.Base(p)
+	a.beginFileOp(fileOp{kind: "rename", path: p, buf: base, ext: path.Ext(base)}, parentDir(p))
+}
+
+func (a *App) beginFileOp(operation fileOp, parent string) {
+	if a.fo.creating() {
+		a.toast = "正在创建，请稍候"
+		return
+	}
 	if _, why := a.mutable(); why != "" {
 		a.toast = why
 		return
 	}
-	a.nav, a.sideOpen = "files", true
-	base := path.Base(p)
-	ext := path.Ext(base)
-	a.fo = fileOp{kind: "rename", path: p, buf: base, ext: ext}
+	a.nav, a.sideOpen, a.filesFocus, a.focusEditor = "files", true, true, nil
+	d := a.ide
+	d.rootShut, d.fltOpen, d.flt, d.revealTo = false, false, "", ""
+	for dir := parent; dir != ""; dir = parentDir(dir) {
+		d.open[dir] = true
+	}
+	operation.focus = true
+	a.fo = operation
+	uxLog.Info("文件树开始命名", "操作", operation.kind, "目录", parent)
 }
 
 // opErrText 把文件系统的错误翻成界面上的一句话。
@@ -99,32 +113,9 @@ func (a *App) commitFileOp() {
 		return
 	}
 	name := strings.TrimSpace(o.buf)
-	d := a.ide
 	switch o.kind {
 	case "new", "newdir":
-		if err := workspace.ValidPath(name); err != nil {
-			a.fo.err = opErrText(err, name)
-			return
-		}
-		target := path.Join(o.dir, strings.TrimSuffix(name, "/"))
-		if err := mu.Create(target, o.kind == "newdir"); err != nil {
-			a.fo.err = opErrText(err, name)
-			uxLog.Warn("新建失败", "path", target, "err", err)
-			return
-		}
-		uxLog.Info("新建", "path", target, "dir", o.kind == "newdir")
-		a.fo = fileOp{}
-		a.afterFileChange()
-		for p := parentDir(target); p != ""; p = parentDir(p) {
-			d.open[p] = true
-		}
-		if o.kind == "new" {
-			d.openFile(target, true)
-			d.sel = target
-		} else {
-			d.open[target] = true
-		}
-		a.toast = "已新建 " + target
+		a.createTreeEntry(mu, name)
 	case "rename":
 		if err := workspace.ValidName(name); err != nil {
 			a.fo.err = opErrText(err, name)
@@ -319,54 +310,60 @@ func filterOut(list []string, p string) []string {
 // 重命名时输入框显示完整文件名,默认只选中不含扩展名的主名部分。
 func (a *App) fileOpInput(c *ui.Context, depth int, isDir bool, icon string) {
 	t := a.tk
-	a.fo.frames++
+	requestFocus := a.fo.focus
 	key := "fo-" + a.fo.kind + "-" + a.fo.dir + a.fo.path
-	ui.Column(c).Key(key + "-col").Shrink(0).Children(func() {
-		ui.Row(c).Key(key + "-row").Height(theme.Px(24)).PaddingStart(6 + float32(depth)*12).PaddingEnd(6).Gap(5).AlignItems(ui.Center).Children(func() {
+	column := ui.Column(c.Key(key + "-col")).FillWidth().Shrink(0)
+	column.Children(func() {
+		ui.Row(c).Key(key + "-row").Height(theme.Px(24)).PaddingStart(6 + float32(depth)*14).PaddingEnd(6).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Size(12, 12).Shrink(0)
+			label := "文件名"
 			if isDir {
 				kit.Ic(c, "folder", kit.S12)
+				label = "文件夹名"
 			} else {
 				kit.Ic(c, icon, kit.S12)
+			}
+			if a.fo.creating() {
+				a.fo.focus = false
+				ui.Text(c, a.fo.buf).Grow(1).SingleLine()
+				ui.Text(c, "正在创建…").FontSize(theme.FsCap).TextColor(t.Tx3).Shrink(0)
+				return
 			}
 			box := ui.Row(c).Key(key+"-box").Grow(1).MinWidth(0).Height(theme.Px(20)).PaddingX(6).AlignItems(ui.Center).
 				Background(t.Fill1).Radius(t.RSm()).Border(1, t.Ac)
 			box.Children(func() {
-				in := ui.TextInputBase(c.Key(key), &a.fo.buf).Grow(1).MinWidth(0).FontSize(theme.FsBody).
-					Background(ui.Transparent).BorderWidth(0).Padding(0).FocusRing(false).AutoFocus()
-				if a.fo.kind == "rename" && a.fo.frames <= 2 {
-					stem := a.fo.buf
-					if a.fo.ext != "" && strings.HasSuffix(a.fo.buf, a.fo.ext) {
-						stem = strings.TrimSuffix(a.fo.buf, a.fo.ext)
-					}
-					if n := utf8.RuneCountInString(stem); n > 0 {
-						end := n
-						if a.fo.ext == "" {
-							end = utf8.RuneCountInString(a.fo.buf)
+				in := ui.TextInputBase(c.Key(key), &a.fo.buf).Grow(1).MinWidth(0).Label(label).Placeholder(label).FontSize(theme.FsBody).
+					Background(ui.Transparent).BorderWidth(0).Padding(0).FocusRing(false)
+				if requestFocus {
+					in.Focus(ui.FocusOptions{PreventScroll: true})
+					a.fo.focus = false
+					if a.fo.kind == "rename" {
+						if length := utf8.RuneCountInString(strings.TrimSuffix(a.fo.buf, a.fo.ext)); length > 0 {
+							in.SetTextSelection(0, length)
 						}
-						in = in.SetTextSelection(0, end)
 					}
 				}
+				in.OnChange(func() { a.fo.err = "" })
 				in.OnSubmit(a.commitFileOp)
 				in.OnShortcut(0, ui.KeyEscape, func() { a.fo = fileOp{} })
 			})
-			if a.fo.frames > 3 && !box.FocusWithin() { // 点了别处:取消
-				a.fo = fileOp{}
-			}
 		})
 		if a.fo.err != "" {
-			ui.Text(c, a.fo.err).FontSize(theme.FsCap).TextColor(t.Err).PaddingStart(6+float32(depth)*12+29).Margin(1, 0, 3, 0)
+			ui.Text(c, a.fo.err).FontSize(theme.FsCap).TextColor(t.Err).PaddingStart(6+float32(depth)*14+29).Margin(1, 0, 3, 0)
 		}
 	})
+	if !a.fo.creating() && !requestFocus && (column.FocusLeft() || column.PressedOutside()) {
+		a.fo = fileOp{}
+	}
 }
 
 // newTargetDir 顶部「新建文件」按钮放在哪:选中文件夹里;选中文件则在它旁边;都没有就是根。
 func (a *App) newTargetDir() string {
 	d := a.ide
-	if d.sel == "" {
+	if d.sel == "" || workspace.IsExternalPath(d.sel) {
 		return ""
 	}
-	if _, ok := d.open[d.sel]; ok || d.open[d.sel] {
+	if _, ok := d.open[d.sel]; ok {
 		return d.sel
 	}
 	for _, e := range d.listing(parentDir(d.sel)) {

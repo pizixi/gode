@@ -262,6 +262,7 @@ type ide struct {
 	treeList    ui.ListState    // 文件树虚拟列表(只构建视口内行)
 	treeLineBuf []treeLine      // 拍平的树行(见 ide_tree_flat.go)
 	treeLineKey treeLineKey     // 拍平时的项目、过滤与文件操作状态
+	treeOpRow   int
 	treeOpenSet map[string]bool // 拍平时展开的目录
 	treeIdx     int             // 本帧已画的树行数(算目标行的内容位置)
 	treeHit     int             // 目标行的行序号(-1 = 本帧没画到)
@@ -298,7 +299,7 @@ type ide struct {
 	listCache     map[string][]workspace.Entry // 目录列表缓存
 	// 目录列表的后台读取(见 ide_tree_async.go):缓存失效后不在界面线程同步读盘,否则磁盘慢 / 系统弹权限提示时整个界面冻住,
 	listLast  map[string][]workspace.Entry // 每个目录最近一次读到的列表:重读期间继续显示它,树不闪空
-	listPend  map[string]bool              // 正在后台读的目录
+	listPend  map[string]*treeDirRead      // 正在后台读的目录
 	listAsync func(dir string)             // 由 App 接上;为 nil(测试 / 无窗口)时同步读
 	hideDot   func() bool                  // 由 App 接上:true = 文件树不显示以 . 开头的文件 / 目录(偏好 explorer.showHidden 关);nil = 都显示
 
@@ -335,13 +336,21 @@ func newIDE() *ide {
 // 树行缓存不会逐帧检查目录列表，必须一并清 treeLineBuf，下一帧才会重新读取并拍平。
 func (d *ide) dropLists() {
 	d.dropProjectRules()
+	d.dropFileCatalog()
+	d.listCache, d.treeLineBuf = nil, nil
+	for _, read := range d.listPend {
+		read.obsolete = true
+	}
+}
+
+func (d *ide) dropFileCatalog() {
 	if d.filesScan != nil {
 		d.filesScan.cancel()
 		d.filesScan = nil
 	}
 	d.filesEpoch++
 	d.pickerCatalog = searchCatalog{}
-	d.listCache, d.filesCache, d.treeLineBuf = nil, nil, nil
+	d.filesCache, d.fltVis = nil, nil
 }
 
 func (d *ide) useFS(fs workspace.FS, git map[string]string, head func(string) (string, bool)) {

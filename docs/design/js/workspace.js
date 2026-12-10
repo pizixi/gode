@@ -1,6 +1,8 @@
 (() => {
   const { ic, btn, ib, tag, rust, esc } = U;
   const tabs = [['router.rs', 'code'], ['router_test.rs', 'code'], ['Cargo.toml', 'gear']];
+  const createdTab = path => `<div class="etab on">${ic('file', 's12')}<span class="nm">${esc(path.split('/').pop())}</span><button class="x" type="button" data-action="tree-created-close" aria-label="关闭新建文件">${ic('x', 's12')}</button></div>`;
+  const createdView = path => `<div class="crumbs">${ic('file', 's12')}<b>${esc(path)}</b></div><div class="code"><div class="gut"><div>1</div></div><div class="src"></div></div>`;
   const conflictLines = (kind, lines) => lines.map(line => `<div class="${kind}">${rust(line)}</div>`).join('');
   const conflict = () => `<div class="cf-head">${ic('merge', 's16 c-err')}<b class="grow ell">router.rs</b>${tag('2 处冲突 · 已解决 0', 'err')}${btn('标记为已解决', 'sm', 'check')}</div>
     <div class="cf-wrap"><div class="cf-act">${ib('chevL', 'sm', '上一处')}${ib('chevR', 'sm', '下一处')}<span class="grow t2">冲突 1 / 2 · 第 17–20 行</span>${btn('接受当前', 'ghost')}${btn('接受传入', 'ghost')}${btn('接受双方', 'ghost')}${btn('比较', 'ghost', 'diff')}</div>
@@ -11,10 +13,10 @@
   const tabStrip = (opts = {}) => `<div class="etabs">${(opts.empty ? [] : opts.treeClosePreview ? tabs.slice(0, 1) : tabs).map(([name, icon], index) => {
     const state = index === 0 ? opts.previewTab : '';
     const close = opts.treeClosePreview ? `<button type="button" class="x" aria-label="关闭 ${name}" data-action="tree-file-close">${ic('x', 's12')}</button>` : `<span class="x">${state === 'edited' ? '<span class="mod" title="未保存修改"></span>' : ic('x', 's12')}</span>`;
-    return `<div class="etab${index === 0 && !opts.untitled ? ' on' : ''}${state === 'clean' ? ' pv' : ''}" data-action="untitled-back">${ic(icon, 's12')}<span class="nm">${name}</span>${close}</div>`;
-  }).join('')}${(opts.untitledTabs || []).map(tab => `<div class="etab${tab === opts.untitled ? ' on' : ''}" data-untitled-tab="${tab.number}">${ic('file', 's12')}<span class="nm">Untitled-${tab.number}</span><span class="x">${tab.text ? '<span class="mod" title="未保存修改"></span>' : ic('x', 's12')}</span></div>`).join('')}<div class="etab-blank" title="双击新建未命名文件"></div><div class="etab-tools">${ib('cols', 'sm', '向右拆分')}${ib('more', 'sm', '更多')}</div></div>`;
+    return `<div class="etab${index === 0 && !opts.untitled && !opts.createdFile ? ' on' : ''}${state === 'clean' ? ' pv' : ''}" data-action="untitled-back">${ic(icon, 's12')}<span class="nm">${name}</span>${close}</div>`;
+  }).join('')}${opts.createdFile ? createdTab(opts.createdFile) : ''}${(opts.untitledTabs || []).map(tab => `<div class="etab${tab === opts.untitled ? ' on' : ''}" data-untitled-tab="${tab.number}">${ic('file', 's12')}<span class="nm">Untitled-${tab.number}</span><span class="x">${tab.text ? '<span class="mod" title="未保存修改"></span>' : ic('x', 's12')}</span></div>`).join('')}<div class="etab-blank" title="双击新建未命名文件"></div><div class="etab-tools">${ib('cols', 'sm', '向右拆分')}${ib('more', 'sm', '更多')}</div></div>`;
   const untitledNotice = tab => tab.mode === 'saving' ? '<div class="untitled-status" role="status">正在保存…</div>' : tab.mode === 'error' ? '<div class="untitled-status" role="alert"><span class="c-err grow">保存失败：没有写入权限</span><button class="btn sm ghost" data-action="untitled-retry">重试</button></div>' : tab.mode === 'restored' ? '<div class="draft-note" role="status">已恢复未命名草稿。首次保存时请选择文件位置。</div>' : '';
   const untitledView = tab => `<div class="crumbs">${ic('file', 's12')}<b>Untitled-${tab.number}</b></div>${untitledNotice(tab)}<div class="code"><div class="gut"><div>1</div></div><textarea class="src untitled-text" aria-label="未命名文件正文" spellcheck="false">${esc(tab.text)}</textarea></div>`;
-  const html = (opts = {}) => `<div class="ws-in">${tabStrip(opts)}<div class="ws-body">${opts.untitled ? untitledView(opts.untitled) : IDE.fileView(Object.assign({ file: tabs[0][0] }, opts))}</div>${opts.panel ? IDE.bpanel(opts.panel) : ''}</div>`;
+  const html = (opts = {}) => `<div class="ws-in">${tabStrip(opts)}<div class="ws-body">${opts.untitled ? untitledView(opts.untitled) : opts.createdFile ? createdView(opts.createdFile) : IDE.fileView(Object.assign({ file: tabs[0][0] }, opts))}</div>${opts.panel ? IDE.bpanel(opts.panel) : ''}</div>`;
   window.WS = { html, conflict, tabStrip };
 })();

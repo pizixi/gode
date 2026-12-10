@@ -333,6 +333,12 @@ func (a *App) shortcuts(c *ui.Context) {
 	if a.screen == ScreenSettings && a.set.recID != "" {
 		return
 	}
+	if a.fo.active() && !a.fo.creating() {
+		if a.screen == ScreenWork && a.sideOpen && a.nav == "files" && !a.ide.rootShut && !a.ide.fltOpen {
+			return
+		}
+		a.fo = fileOp{}
+	}
 	if a.shortcutHit(c, "rightPanel") {
 		if !c.ShortcutRepeated() {
 			a.toggleRightPanel()

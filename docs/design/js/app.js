@@ -13,6 +13,25 @@
   if (isEmptyPage(state.page)) state.panel = false;
   const treeClosePreview = params.has('tree-close');
   state.treeFileOpen = params.get('tree-close') !== 'closed';
+  const tree = { items: new Map([
+    ['src', 'folder'], ['src/handlers', 'folder'], ['src/main.rs', 'code'], ['src/router.rs', 'code', 'M'], ['src/server.rs', 'code'],
+    ['tests', 'folder'], ['tests/router_test.rs', 'code', 'M'], ['tests/case_test.rs', 'code', 'A'], ['docs', 'folder'], ['Cargo.toml', 'gear'], ['README.md', 'fileText'],
+  ].map(([path, icon, g]) => [path, { icon, g }])), open: new Set(['src', 'tests']), shut: false, selected: null, draft: null, opened: '' };
+  const treeParent = path => path.slice(0, Math.max(0, path.lastIndexOf('/')));
+  const treeSelection = page => tree.selected ?? (page !== 'empty' && state.treeFileOpen ? 'src/router.rs' : '');
+  function beginTreeCreate(folder) {
+    const selected = treeSelection(state.page);
+    const parent = tree.items.get(selected)?.icon === 'folder' ? selected : treeParent(selected);
+    for (let dir = parent; dir; dir = treeParent(dir)) tree.open.add(dir);
+    tree.shut = false;
+    tree.draft = { parent, folder, value: '', error: '', pending: false };
+  }
+  const createPreview = params.get('tree-create');
+  if (state.page === 'work' && ['file', 'folder', 'pending', 'error'].includes(createPreview)) {
+    beginTreeCreate(createPreview === 'folder');
+    if (createPreview === 'pending') tree.draft.value = 'routes.rs';
+    if (createPreview === 'error') Object.assign(tree.draft, { value: 'main.rs', error: '已存在同名文件「main.rs」' });
+  }
   const untitledTabs = [];
   let untitled = null;
   function newUntitled(mode = 'empty') {
@@ -59,7 +78,7 @@
   state.replacement = params.get('replace');
   state.searchIgnored = params.get('ignored') === '1';
   state.searchDetails = params.get('details') === '1' || (state.searchIgnored && params.get('details') !== '0');
-  const sidebarBody = page => page === 'welcome' ? '' : state.nav === 'scm' ? IDE.scm({ graph: true }) : state.nav === 'search' ? IDE.search({ rep: true, selected: editorPreview.searchHit, replacement: state.replacement, details: state.searchDetails, includeIgnored: state.searchIgnored }) : IDE.tree(true, page !== 'empty' && state.treeFileOpen, page === 'work' && treeClosePreview);
+  const sidebarBody = page => page === 'welcome' ? '' : state.nav === 'scm' ? IDE.scm({ graph: true }) : state.nav === 'search' ? IDE.search({ rep: true, selected: editorPreview.searchHit, replacement: state.replacement, details: state.searchDetails, includeIgnored: state.searchIgnored }) : IDE.tree(tree, treeSelection(page), page === 'work' && treeClosePreview);
   const sidebar = page => `<aside class="ide-proto-side${params.get('side-scroll') === '1' ? ' side-scroll-preview' : ''}">${state.scheme !== 'c' ? `<div class="ide-proto-tools">${buttons()}</div>` : ''}<div class="side-title">${navs.find(([id]) => id === state.nav)[2]}</div><div class="side-body">${sidebarBody(page)}</div></aside>`;
   const editorPreview = params.get('find-sticky') === '1' ? { ov: 'find', sticky: true, scroll: 17 } : {};
   editorPreview.previewTab = params.get('preview-tab');
@@ -75,6 +94,7 @@
   state.paletteIgnored = params.get('palette-ignored') === '1';
   state.restore = params.get('restore') !== '0';
   const sessionEditor = () => {
+    if (tree.opened && !untitled) return IDE.editor({ empty: !state.treeFileOpen, createdFile: tree.opened, untitledTabs });
     if (state.page === 'work' && treeClosePreview) {
       if (!state.treeFileOpen) return empty('empty');
       return IDE.editor({ ...editorPreview, untitled, untitledTabs, treeClosePreview });
@@ -195,6 +215,43 @@
     tabs.forEach((tab, index) => { tab.hidden = index < end - count || index >= end; });
     strip.toggleAttribute('data-multiple', Math.min(count, tabs.length) > 1);
   }
+  function submitTreeCreate(delay = 250) {
+    const draft = tree.draft;
+    if (!draft || draft.pending) return;
+    const parts = draft.value.trim().replace(/\/$/, '').split('/');
+    if (parts.some(part => !part.trim() || part === '.' || part === '..' || /[\\\x00-\x1f\x7f]/.test(part))) {
+      draft.error = '请输入有效的相对名称';
+      return render();
+    }
+    let path = draft.parent;
+    const paths = parts.map(name => (path = path ? `${path}/${name}` : name));
+    if (tree.items.has(path) || paths.some(part => tree.items.has(part) && tree.items.get(part).icon !== 'folder')) {
+      draft.error = `已存在同名文件「${draft.value}」`;
+      return render();
+    }
+    draft.pending = true;
+    draft.error = '';
+    render();
+    setTimeout(() => {
+      if (tree.draft !== draft) return;
+      for (const part of paths) {
+        const folder = part !== path || draft.folder;
+        if (!tree.items.has(part)) tree.items.set(part, { icon: folder ? 'folder' : 'fileText', created: true });
+        if (folder) tree.open.add(part);
+      }
+      tree.draft = null;
+      tree.selected = path;
+      tree.shut = false;
+      for (let dir = draft.parent; dir; dir = treeParent(dir)) tree.open.add(dir);
+      if (!draft.folder) {
+        tree.opened = path;
+        untitled = null;
+        if (state.page === 'empty') state.treeFileOpen = false;
+        show('work');
+      } else render();
+      $(`.tr[data-path="${encodeURIComponent(path)}"]`)?.scrollIntoView({ block: 'nearest' });
+    }, delay);
+  }
   function closePalettePreview() {
     state.paletteLoad = false;
     const dialog = $('#palette-loading');
@@ -283,11 +340,18 @@
     }
     for (const input of $('#vmain').querySelectorAll('[data-search-value]')) input.value = state[input.dataset.searchValue] || '';
     fitRightTabs();
+    const nameInput = $('#tree-name');
+    if (nameInput && tree.draft) {
+      nameInput.value = tree.draft.value;
+      nameInput.focus({ preventScroll: true });
+      nameInput.scrollIntoView({ block: 'nearest' });
+    }
     const rename = $('.right-term-rename input');
     if (rename) { rename.focus(); rename.select(); }
     filterPages();
   }
   function show(page) {
+    if (page !== state.page) tree.draft = null;
     state.page = pages.some(([id]) => id === page) ? page : 'work';
     if (navs.some(([id]) => id === page)) state.nav = page;
     if (isEmptyPage(page)) { state.nav = 'files'; state.panel = false; }
@@ -322,9 +386,20 @@
       $('[data-action="right-more"]')?.setAttribute('aria-expanded', 'false');
     }
     switch (id) {
-      case 'tree-file-open': state.treeFileOpen = true; untitled = null; break;
-      case 'tree-file-close': state.treeFileOpen = false; break;
-      case 'untitled-back': if (!untitled) return; untitled = null; break;
+      case 'tree-new-file': case 'tree-new-folder': beginTreeCreate(id === 'tree-new-folder'); break;
+      case 'tree-root': tree.selected = ''; tree.shut = !tree.shut; break;
+      case 'tree-select': {
+        const path = decodeURIComponent(control.dataset.path);
+        tree.selected = path;
+        if (tree.items.get(path)?.icon === 'folder') {
+          if (tree.open.has(path)) tree.open.delete(path); else tree.open.add(path);
+        } else if (tree.items.get(path)?.created) { tree.opened = path; untitled = null; return show('work'); }
+        break;
+      }
+      case 'tree-created-close': tree.opened = ''; tree.selected = null; if (!state.treeFileOpen) return show('empty'); break;
+      case 'tree-file-open': state.treeFileOpen = true; tree.selected = 'src/router.rs'; tree.opened = ''; untitled = null; break;
+      case 'tree-file-close': state.treeFileOpen = false; tree.selected = ''; break;
+      case 'untitled-back': if (!untitled && !tree.opened) return; untitled = null; tree.opened = ''; tree.selected = null; break;
       case 'untitled-retry': untitled.mode = 'edited'; break;
       case 'untitled-exit-cancel': state.untitledExit = ''; break;
       case 'untitled-exit-retry': state.untitledExit = 'exit-saving'; break;
@@ -429,6 +504,7 @@
     }
   });
   document.addEventListener('submit', event => {
+    if (event.target.matches('.tree-create')) { event.preventDefault(); return submitTreeCreate(); }
     if (!event.target.matches('.right-term-rename')) return;
     event.preventDefault();
     rightCurrent().label = event.target.elements.title.value.trim();
@@ -436,11 +512,28 @@
     render();
   });
   document.addEventListener('keydown', event => {
+    if (event.target.id === 'tree-name' && event.key === 'Escape' && !event.isComposing) {
+      const folder = tree.draft.folder;
+      tree.draft = null;
+      render();
+      $(`[data-action="tree-new-${folder ? 'folder' : 'file'}"]`)?.focus();
+      return;
+    }
     if (event.key !== 'Escape' || !state.rightMenu && !state.rightRename) return;
     state.rightMenu = state.rightRename = false;
     render();
   });
   window.addEventListener('resize', fitRightTabs);
+  document.addEventListener('focusout', event => {
+    if (event.target.id !== 'tree-name') return;
+    const draft = tree.draft;
+    queueMicrotask(() => {
+      if (event.target.isConnected && tree.draft === draft && !draft?.pending) {
+        tree.draft = null;
+        event.target.closest('.tree-create')?.remove();
+      }
+    });
+  });
   document.addEventListener('pointerdown', event => {
     const handle = event.target.closest('.right-sash');
     if (!handle || event.button !== 0) return;
@@ -459,6 +552,16 @@
     handle.onlostpointercapture = () => { handle.onpointermove = null; handle.classList.remove('dragging'); };
   });
   document.addEventListener('input', event => {
+    if (event.target.id === 'tree-name' && tree.draft) {
+      tree.draft.value = event.target.value;
+      if (tree.draft.error) {
+        tree.draft.error = '';
+        event.target.removeAttribute('aria-invalid');
+        event.target.removeAttribute('aria-describedby');
+        $('#tree-error')?.remove();
+      }
+      return;
+    }
     if (untitled && event.target.matches('.untitled-text')) {
       untitled.text = event.target.value;
       $(`[data-untitled-tab="${untitled.number}"] .x`).innerHTML = untitled.text ? '<span class="mod" title="未保存修改"></span>' : ic('x', 's12');
@@ -511,4 +614,5 @@
   filter.addEventListener('input', filterPages);
   $('#vsearch').append(filter);
   show(state.page);
+  if (tree.draft && createPreview === 'pending') submitTreeCreate(3000);
 })();

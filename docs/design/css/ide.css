@@ -107,6 +107,11 @@ button.tr { width: 100%; text-align: start; }
 .tr .car { color: var(--tx-4); } .tr .g { margin-left: auto; font-size: 10px; font-weight: var(--fw-bold); flex: none; }
 .tr.gm { color: var(--warn); } .tr.ga { color: var(--ok); }
 .tr.dir { color: var(--tx-1); }
+.tree-tools { display: inline-flex; flex: none; }
+.tree-create { margin: 0; }
+.tree-create .tr { min-height: 24px; }
+.tree-create input { height: 20px; color: var(--tx-1); box-shadow: inset 0 0 0 1px var(--ac); }
+.tree-create [role="alert"] { padding-inline-start: calc(35px + var(--d) * 12px); }
 
 /* 源代码管理 */
 .commit-box { margin: 0 2px 8px; border-radius: var(--r-md); background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--bd-2); padding: 7px 9px; color: var(--tx-3); min-height: 54px; position: relative; white-space: normal; }

@@ -111,6 +111,19 @@ func TestOSMutate(t *testing.T) {
 	}
 }
 
+func TestCreateRejectsImplicitEmptyParent(t *testing.T) {
+	for _, fs := range []Mutable{NewMem("空项目", nil), NewOS(t.TempDir())} {
+		if err := fs.Create("parent/child", true); err != nil {
+			t.Fatal(err)
+		}
+		for _, folder := range []bool{false, true} {
+			if err := fs.Create("parent", folder); !errors.Is(err, ErrExist) {
+				t.Fatalf("%T 应保留已有的父目录，创建目录=%t，结果=%v", fs, folder, err)
+			}
+		}
+	}
+}
+
 func TestMultiMutate(t *testing.T) {
 	a := NewMem("a", map[string]string{"x.txt": "1"})
 	b := NewMem("b", map[string]string{"y.txt": "2"})

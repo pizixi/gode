@@ -5,11 +5,101 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"gode/internal/workspace"
 )
 
 func hasPath(a *App, p string) bool {
 	_, err := a.ide.fs.Read(p)
 	return err == nil
+}
+
+func clickTreeTool(t *testing.T, app *App, tester *ui.Tester, name string) {
+	t.Helper()
+	header, found := tester.Find(strings.ToUpper(app.ide.fs.Name()))
+	if !found {
+		t.Fatal("找不到文件树标题")
+	}
+	tester.Move(header.X+1, header.Y+header.H/2)
+	button, found := tester.Find(name)
+	if !found {
+		t.Fatalf("悬停文件树标题后找不到「%s」", name)
+	}
+	tester.Move(button.X+button.W/2, button.Y+button.H/2)
+	if err := tester.Click(name); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestFileTreeToolbarNewFileFromCollapsedTree(t *testing.T) {
+	app, tester := demoIDE(t)
+	app.nav, app.sideOpen = "files", true
+	app.ide.sel, app.ide.rootShut = "src/router.rs", true
+	tester.Frame()
+	clickTreeTool(t, app, tester, "新建文件")
+	if app.ide.rootShut || app.fo.dir != "src" {
+		t.Fatalf("应展开根目录，在所选文件旁新建：%+v", app.fo)
+	}
+	tester.Type("main.rs")
+	tester.Key(0, ui.KeyEnter)
+	if !app.fo.active() || !tester.HasText("已存在同名") {
+		t.Fatalf("重名应保留输入并显示原因：%+v", app.fo)
+	}
+	tester.Command("selectAll")
+	tester.Type("工具/路由.go")
+	tester.Key(0, ui.KeyEnter)
+	const target = "src/工具/路由.go"
+	tab := app.ide.cur()
+	if app.fo.active() || !hasPath(app, target) || app.ide.sel != target || tab == nil || tab.path != target || tab.preview {
+		t.Fatalf("确认后应创建、选中并固定打开 %s", target)
+	}
+}
+
+func TestFileTreeToolbarNewFolderFromFilteredTree(t *testing.T) {
+	app, tester := demoIDE(t)
+	app.nav, app.sideOpen = "files", true
+	app.ide.sel, app.ide.flt, app.ide.fltOpen = "src", "router", true
+	tester.Frame()
+	clickTreeTool(t, app, tester, "新建文件夹")
+	if app.ide.fltActive() || app.fo.dir != "src" {
+		t.Fatalf("应在选中文件夹内显示输入行，不被过滤隐藏：%+v", app.fo)
+	}
+	tester.Type("空目录")
+	tester.Key(0, ui.KeyEnter)
+	if entries, err := app.ide.fs.List("src/空目录"); app.fo.active() || err != nil || len(entries) != 0 {
+		t.Fatalf("确认后应创建空文件夹：%v，%v", entries, err)
+	}
+}
+
+func TestFileTreeToolbarRevealsOffscreenInput(t *testing.T) {
+	app, tester := demoIDE(t)
+	files := make(map[string]string)
+	for index := range 160 {
+		files["条目"+itoa(index)+".txt"] = ""
+	}
+	app.switchProjectFS(workspace.NewWithExternal(workspace.NewMem("长列表", files)), nil, nil)
+	app.nav, app.sideOpen = "files", true
+	app.ide.sel = "/外部/资料/说明.md"
+	tester.Frame()
+	firstRow, found := tester.Find("条目0.txt")
+	if !found {
+		t.Fatal("找不到长列表首项")
+	}
+	tester.Scroll(firstRow.X+1, firstRow.Y+firstRow.H/2, 0, 3000)
+	if first, _ := app.ide.treeList.Visible(); first <= 0 {
+		t.Fatal("新建前列表首行应已滚出视口")
+	}
+	clickTreeTool(t, app, tester, "新建文件")
+	if first, _ := app.ide.treeList.Visible(); first != 0 || app.fo.dir != "" {
+		t.Fatalf("选中项目外文件时应把根目录输入行滚进视口，首行=%d，目标=%q", first, app.fo.dir)
+	}
+	tester.Type("不应创建.txt")
+	if app.fo.buf != "不应创建.txt" {
+		t.Fatalf("滚入后应直接接收键盘输入，得到 %q", app.fo.buf)
+	}
+	tester.Key(0, ui.KeyEscape)
+	if app.fo.active() || hasPath(app, "不应创建.txt") {
+		t.Fatal("Esc 应关闭输入行且不创建文件")
+	}
 }
 
 // 新建文件:右键菜单 → 行内输入 → ⏎;已存在时留着输入行并给原因,改名后成功,新文件在编辑器里打开。

@@ -241,13 +241,23 @@ ${Array.from({ length: 24 }, (_, index) => `${String(index + 1).padStart(2, '0')
 
   const tr = (d, name, o = {}) => {
     const tag = o.action ? 'button' : 'div';
-    return `<${tag} class="row tr ${o.dir ? 'dir' : ''} ${o.on ? 'on' : ''} ${o.g ? 'g' + o.g.toLowerCase() : ''}" style="--d:${d}" ${o.action ? `type="button" data-action="${o.action}"` : ''}>${o.dir ? ic(o.open ? 'chevD' : 'chevR', 's12 car') : '<span style="width:12px"></span>'}${ic(o.dir ? 'folder' : o.icon || 'fileText', 's12')}<span class="ell">${name}</span>${o.g ? `<span class="g">${o.g}</span>` : ''}</${tag}>`;
+    return `<${tag} class="row tr ${o.dir ? 'dir' : ''} ${o.on ? 'on' : ''} ${o.g ? 'g' + o.g.toLowerCase() : ''}" style="--d:${d}" ${o.action ? `type="button" data-action="${o.action}" data-path="${encodeURIComponent(o.path)}"` : ''}>${o.dir ? ic(o.open ? 'chevD' : 'chevR', 's12 car') : '<span style="width:12px"></span>'}${ic(o.dir ? 'folder' : o.icon || 'fileText', 's12')}<span class="ell">${esc(name)}</span>${o.g ? `<span class="g">${o.g}</span>` : ''}</${tag}>`;
+  };
+  const treeInput = (depth, draft) => `<form class="tree-create" style="--d:${depth}"><div class="tr f ai"><span style="width:12px"></span>${ic(draft.folder ? 'folder' : 'file', 's12')}${draft.pending ? `<span class="ell">${esc(draft.value)}</span><span class="t3 fs-cap" role="status">正在创建…</span>` : `<input class="inp grow" id="tree-name" aria-label="${draft.folder ? '文件夹名' : '文件名'}" placeholder="${draft.folder ? '文件夹名' : '文件名'}" autocomplete="off" spellcheck="false" ${draft.error ? 'aria-invalid="true" aria-describedby="tree-error"' : ''}>`}</div>${draft.error ? `<div class="c-err fs-cap" role="alert" id="tree-error">${esc(draft.error)}</div>` : ''}</form>`;
+  const treeRows = (tree, selected, closePreview, parent = '', depth = 0) => {
+    let rows = tree.draft?.parent === parent ? treeInput(depth, tree.draft) : '';
+    for (const [path, item] of tree.items) {
+      const slash = path.lastIndexOf('/');
+      if (path.slice(0, Math.max(0, slash)) !== parent) continue;
+      const dir = item.icon === 'folder', open = tree.open.has(path);
+      rows += tr(depth, path.slice(slash + 1), { ...item, path, dir, open, on: selected === path, action: closePreview && path === 'src/router.rs' ? 'tree-file-open' : 'tree-select' });
+      if (dir && open) rows += treeRows(tree, selected, closePreview, path, depth + 1);
+    }
+    return rows;
   };
   /** 文件树。head:是否带区块标题 */
-  IDE.tree = (head = true, selected = true, treeClosePreview = false) => `${head ? `<div class="grp-h tree-h">${ic('chevD', 's12')}<span class="grow">ROUTER-DEMO</span><span class="tree-tools">${ib('filePlus', 'sm', '新建文件')}${ib('folderPlus', 'sm', '新建文件夹')}${ib('collapseAll', 'sm', '全部收起')}${ib('refresh', 'sm', '刷新')}${ib('more', 'sm', '更多操作')}</span></div>` : ''}
-    <div class="stagger side-scroll">${tr(0, 'src', { dir: 1, open: 1 })}${tr(1, 'handlers', { dir: 1 })}${tr(1, 'main.rs', { icon: 'code' })}${tr(1, 'router.rs', { icon: 'code', on: selected, g: 'M', action: treeClosePreview ? 'tree-file-open' : '' })}${tr(1, 'server.rs', { icon: 'code' })}
-    ${tr(0, 'tests', { dir: 1, open: 1 })}${tr(1, 'router_test.rs', { icon: 'code', g: 'M' })}${tr(1, 'case_test.rs', { icon: 'code', g: 'A' })}
-    ${tr(0, 'docs', { dir: 1 })}${tr(0, 'Cargo.toml', { icon: 'gear' })}${tr(0, 'README.md')}</div>
+  IDE.tree = (tree, selected, treeClosePreview = false, head = true) => `${head ? `<div class="grp-h tree-h"><button type="button" class="f ai g1 grow" data-action="tree-root" aria-expanded="${!tree.shut}">${ic(tree.shut ? 'chevR' : 'chevD', 's12')}ROUTER-DEMO</button><span class="tree-tools">${ib('filePlus', 'sm', '新建文件', `type="button" data-action="tree-new-file" aria-label="新建文件" ${tree.draft?.pending ? 'disabled' : ''}`)}${ib('folderPlus', 'sm', '新建文件夹', `type="button" data-action="tree-new-folder" aria-label="新建文件夹" ${tree.draft?.pending ? 'disabled' : ''}`)}${ib('collapseAll', 'sm', '全部收起')}${ib('refresh', 'sm', '刷新')}${ib('more', 'sm', '更多操作')}</span></div>` : ''}
+    <div class="stagger side-scroll">${tree.shut ? '' : treeRows(tree, selected, treeClosePreview)}</div>
     ${head ? `<div class="sep" style="margin:8px 2px"></div><div class="grp-h">${ic('chevD', 's12')}大纲<span class="grow"></span></div><div style="height:72px;margin:0 4px;border:1px solid var(--bd-1);border-radius:6px;overflow:hidden"><div class="sash" style="height:3px;background:var(--ac-line);opacity:.6"></div><div style="padding:4px 8px;font-size:11px" class="t2">fn match_path …</div></div><div class="grp-h" style="border-top:1px solid var(--bd-soft)">${ic('chevD', 's12')}时间线<span class="grow"></span>${ib('refresh', 'sm', '刷新')}</div><div style="height:64px;margin:0 4px 4px;border:1px solid var(--bd-1);border-radius:6px;overflow:hidden">${[['fix(router)…', 1], ['test: …', 0]].map(([m, on]) => `<div class="row ${on ? 'on' : ''}" style="height:26px;padding:0 6px">${ic('commit', 's12')}<span class="ell grow">${m}</span></div>`).join('')}</div>` : ''}`;
 
   /** 搜索命中行。rep:替换预览(红色删除线旧文 + 绿色新文) */

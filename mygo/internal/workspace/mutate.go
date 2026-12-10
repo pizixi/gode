@@ -93,8 +93,14 @@ func (m *Mem) existsLocked(p string) bool {
 	if m.dirs[p] {
 		return true
 	}
+	prefix := p + "/"
 	for f := range m.files {
-		if strings.HasPrefix(f, p+"/") {
+		if strings.HasPrefix(f, prefix) {
+			return true
+		}
+	}
+	for dir := range m.dirs {
+		if strings.HasPrefix(dir, prefix) {
 			return true
 		}
 	}
@@ -210,14 +216,11 @@ func (o *OS) Create(p string, dir bool) error {
 	if err != nil {
 		return err
 	}
-	if _, err := os.Lstat(abs); err == nil {
-		return ErrExist
-	}
-	if dir {
-		return os.MkdirAll(abs, 0o755)
-	}
 	if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
 		return err
+	}
+	if dir {
+		return os.Mkdir(abs, 0o755)
 	}
 	f, err := os.OpenFile(abs, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {

@@ -5,7 +5,7 @@ import (
 	"gode/internal/workspace"
 )
 
-// treeLine 是文件树虚拟列表的一行(与 treeDir 递归展开结果一致)。
+// treeLine 是文件树虚拟列表的一行。
 type treeLine struct {
 	entry   workspace.Entry
 	compact bool
@@ -61,26 +61,29 @@ func (a *App) treeLineCache() []treeLine {
 
 func (a *App) buildTreeLines() []treeLine {
 	d := a.ide
+	d.treeOpRow = -1
 	if d.rootShut {
 		return nil
 	}
-	var out []treeLine
+	out := []treeLine{}
 	var walk func(dir string, depth int)
 	walk = func(dir string, depth int) {
 		if o := a.fo; (o.kind == "new" || o.kind == "newdir") && o.dir == dir && !(dir == "" && a.multiRoot()) {
+			d.treeOpRow = len(out)
 			out = append(out, treeLine{depth: depth, newKind: o.kind})
 		}
 		for _, e := range d.listing(dir) {
-			if e.Dir && a.fo.kind != "rename" && a.fo.path != e.Path {
-				if tail, label, compact := d.compactFolderTail(e.Path); compact {
+			if e.Dir && a.fo.kind != "rename" {
+				if tail, label, compact := d.compactFolderTail(e.Path, a.fo.dir); compact {
 					out = append(out, treeLine{entry: e, compact: true, tail: tail, label: label, depth: depth})
 					if d.open[tail] {
-						walk(tail, depth)
+						walk(tail, depth+1)
 					}
 					continue
 				}
 			}
 			if a.fo.kind == "rename" && a.fo.path == e.Path {
+				d.treeOpRow = len(out)
 				out = append(out, treeLine{entry: e, depth: depth, newKind: "rename"})
 				if e.Dir && d.open[e.Path] {
 					walk(e.Path, depth+1)
