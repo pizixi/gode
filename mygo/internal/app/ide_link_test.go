@@ -1,32 +1,59 @@
 package app
 
 import (
+	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"gode/internal/workspace"
 )
 
-func TestDisplayColsAndByteAtCell(t *testing.T) {
-	// 行首一个 Tab(宽 4)+ "foo(" ,单词 foo 的字节区间 [1,4)
-	line := "\tfoo(x)"
-	c0, c1 := displayCols(line, 1, 4, 4)
-	if c0 != 4 || c1 != 7 {
-		t.Fatalf("Tab 行显示列 = %d,%d,想要 4,7", c0, c1)
+func TestDefinitionHoverUsesCursorWithoutLinkDecoration(test *testing.T) {
+	const source = "package demo\n\nfunc New() {}\n\nfunc example() {\n\t名字 := New()\n}\n"
+	app := New(Options{Demo: true})
+	app.ide.useFS(workspace.NewMem("项目", map[string]string{"main.go": source}), nil, nil)
+	app.ide.openFile("main.go", true)
+	tab := app.ide.cur()
+	app.attachEditor(tab)
+	tester := ui.NewTester(func(ctx *ui.Context) {
+		view := editor.View(ctx, tab.st).Fill()
+		app.linkHover(ctx, tab, view)
+	}, 380, 240)
+	tester.Frame()
+	if !tab.st.NoDefinitionLink || tab.st.NoDefinitionClick || tab.st.OnDefinition == nil {
+		test.Fatal("只应关闭原生链接装饰，保留定义导航")
 	}
-	if b := byteAtCell(line, 5, 4); b != 2 {
-		t.Fatalf("显示列 5 应落在字节 2,实际 %d", b)
+	point := func(offset int) (float32, float32) {
+		test.Helper()
+		caret, ok := tab.st.Rect(offset)
+		if !ok {
+			test.Fatalf("字节 %d 应可见", offset)
+		}
+		return caret.X + 1, caret.Y + caret.H/2
 	}
-	// 宽字符占两格:"中a" 里 a 的显示列是 2
-	c0, c1 = displayCols("中a", 3, 4, 4)
-	if c0 != 2 || c1 != 3 {
-		t.Fatalf("宽字符行显示列 = %d,%d,想要 2,3", c0, c1)
+	start := strings.LastIndex(source, "New")
+	x, y := point(start + 1)
+	if word, off := definitionWordAt(tab, x, y); word != "New" || off != start {
+		test.Fatalf("Tab 和宽字符后的方法应按实际位置命中：%q，%d", word, off)
 	}
-	if b := byteAtCell("中a", 1, 4); b != 0 {
-		t.Fatalf("落在宽字符后半格应算该字符,实际 %d", b)
+	tester.Move(x, y)
+	tester.HoldModifiers(ui.Cmd)
+	if !tab.definitionHover || tester.Cursor() != ui.CursorPointer {
+		test.Fatal("按住跳转键悬停应只显示手型")
 	}
-	// 指针在行尾之外 → 行长
-	if b := byteAtCell("ab", 9, 4); b != 2 {
-		t.Fatalf("行尾之外应返回行长,实际 %d", b)
+	tester.Move(point(start + len("New")))
+	if tab.definitionHover || tester.Cursor() == ui.CursorPointer {
+		test.Fatal("移到方法名后的括号不应保留手型")
+	}
+	tester.Move(x, y)
+	tester.HoldModifiers(0)
+	if tab.definitionHover || tester.Cursor() == ui.CursorPointer {
+		test.Fatal("松开修饰键应恢复文本指针")
+	}
+	tester.ClickAtWith(ui.Cmd, x, y)
+	if tab.reveal == nil || tab.reveal[0] != 2 {
+		test.Fatal("不画下划线也应能点击跳转到 New 的定义")
 	}
 }
 

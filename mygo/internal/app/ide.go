@@ -57,21 +57,21 @@ type ideTab struct {
 	draftRev, draftVersion uint64
 	draftEOL               string
 
-	lay     int8      // 差异视图:0 跟随偏好 scm.diff,1 左右,2 统一(用户在标签上点过的选择,窄档只是临时强制统一、不改它)
-	dk      string    // 差异来源:head / work / staged / timeline(空 = 其它提交差异)
-	revHash string    // 时间线预览对比对应的提交(完整哈希)
-	hooked  bool      // 已接上悬停 / 转到定义 / 补全
-	link    *edLink   // ⌘ 悬停时指针下可跳转的单词(ide_link.go)
-	diagSet bool      // 演示诊断已装
-	diagGen int       // 已铺到编辑器的语言服务诊断代数(+1)
-	fq      *string   // 编辑器查找条的查询词(迷你地图画命中刻度)
-	fcs     *bool     // 查找是否区分大小写
-	mm      *mmInfo   // 迷你地图叠加数据缓存
-	mmY     float64   // 上次看到的滚动位置(变了 = 正在滚动)
-	mmAt    time.Time // 最近一次滚动的时刻:其后 3 秒内迷你地图显示视口滑块与行范围
-	mmInit  bool      // mmY 已初始化(打开标签时恢复的滚动位置不算「滚动」)
-	mmDrag  bool      // 正在按住迷你地图拖动(抓取偏移已记下)
-	mmGrab  float32   // 按下时指针距滑块顶的距离;点在空白处时为滑块高的一半(把滑块中心移到指针)
+	lay             int8   // 差异视图:0 跟随偏好 scm.diff,1 左右,2 统一(用户在标签上点过的选择,窄档只是临时强制统一、不改它)
+	dk              string // 差异来源:head / work / staged / timeline(空 = 其它提交差异)
+	revHash         string // 时间线预览对比对应的提交(完整哈希)
+	hooked          bool   // 已接上悬停 / 转到定义 / 补全
+	definitionHover bool
+	diagSet         bool      // 演示诊断已装
+	diagGen         int       // 已铺到编辑器的语言服务诊断代数(+1)
+	fq              *string   // 编辑器查找条的查询词(迷你地图画命中刻度)
+	fcs             *bool     // 查找是否区分大小写
+	mm              *mmInfo   // 迷你地图叠加数据缓存
+	mmY             float64   // 上次看到的滚动位置(变了 = 正在滚动)
+	mmAt            time.Time // 最近一次滚动的时刻:其后 3 秒内迷你地图显示视口滑块与行范围
+	mmInit          bool      // mmY 已初始化(打开标签时恢复的滚动位置不算「滚动」)
+	mmDrag          bool      // 正在按住迷你地图拖动(抓取偏移已记下)
+	mmGrab          float32   // 按下时指针距滑块顶的距离;点在空白处时为滑块高的一半(把滑块中心移到指针)
 
 	asVer      uint64    // 自动保存:上次看到的缓冲区版本
 	asAt       time.Time // 自动保存:版本变化的时间

@@ -2,8 +2,10 @@ package main
 
 import (
 	"flag"
+	"fmt"
 	"image/png"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -36,6 +38,7 @@ func render() error {
 	quick := flag.String("quick", "", "快速选择器: branch 或 symbols，可带 :查询")
 	command := flag.String("palette", "", "命令面板查询，_ 表示空查询")
 	contextMenu := flag.String("context", "", "右键打开指定可见控件的菜单，如 src 或 ROUTER-DEMO")
+	definitionHover := flag.String("definition-hover", "", "按住 Ctrl/⌘ 悬停在窗口坐标 x,y（逻辑像素）")
 	workspace := flag.Bool("ws", false, "使用演示的多根工作区")
 	repository := flag.Int("repo", -1, "多根时指定活动仓库序号")
 	stress := flag.Bool("stress", false, "使用演示的边界数据")
@@ -90,6 +93,16 @@ func render() error {
 		workbench.OpenPalette(query)
 	}
 	tester.Advance(800 * time.Millisecond)
+	if *definitionHover != "" {
+		horizontal, vertical, found := strings.Cut(*definitionHover, ",")
+		x, xErr := strconv.Atoi(strings.TrimSpace(horizontal))
+		y, yErr := strconv.Atoi(strings.TrimSpace(vertical))
+		if !found || xErr != nil || yErr != nil || x < 0 || y < 0 || x >= *width || y >= *height {
+			return fmt.Errorf("-definition-hover 需要窗口内的整数坐标 x,y，当前窗口为 %d×%d", *width, *height)
+		}
+		tester.HoldModifiers(ui.Cmd)
+		tester.Move(float32(x), float32(y))
+	}
 	if *contextMenu != "" {
 		if err := tester.RightClick(*contextMenu); err != nil {
 			return err

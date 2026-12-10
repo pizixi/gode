@@ -4,6 +4,7 @@
   const compactToolbar = ['精简工作台顶栏', '前进与后退沿用原有行为，不在按钮后重复显示项目目录；中间留空以便拖动窗口。在右侧工具组用同尺寸的放大镜打开命令面板，悬停显示用途和当前快捷键，窄窗保留该入口。目录仍可在文件树与系统窗口标题查看。预览：#page=title-menus&amp;menu=none，可加 &amp;narrow=1；演示版：GODE_ED=palette-mode:all。', '已实现 · 未实机测试'];
   const saveBefore = ['保存后关闭或切换', '关闭标签、编辑器组、窗口或切换项目时，列出需要确认的未保存文件，可取消、丢弃或保存后继续。正常退出时，可随会话恢复的未命名标签不列入确认。后台逐个保存，保存失败停在原处，显示路径和原因。预览：#page=work&amp;project-session=confirm、confirm-tab、confirm-group、confirm-saving 或 confirm-error。演示版：GODE_ED=projectsession:对应状态。', '已实现 · 未实机测试'];
   const work = [
+    ['转到定义的悬停提示', '按住 Ctrl（macOS 为 ⌘）悬停在可跳转的标识符上，只把指针变为手型，保留原语法色，不画横线。松开修饰键或移出符号即恢复。Ctrl/⌘+单击和 F12 仍转到定义；诊断波浪线与普通悬停说明不受影响。预览：#page=work&amp;definition-hover=1，在第 18 行的 normalize 上查看模拟手型。演示版：GODE_ED=open:src/router.rs；辅助工具：cmd/shot -definition-hover x,y（窗口逻辑坐标）。', '已实现 · 未实机测试'],
     ['补全与自动导入', '输入标识符、成员访问符、按 Ctrl+Space 或从命令面板选择「触发代码补全」。单光标下，按语言服务器提供的编辑替换正文并导入；支持在接受时解析附加编辑，不执行服务器命令。↑↓ 选择，点击、回车或 Tab 接受，一次撤销。Esc、移动光标或继续编辑会丢弃过期结果。无语言服务或多光标时退回本地符号和单词，不猜测导入。预览：#page=work&amp;completion=import、loading、resolving、empty 或 error；演示版：GODE_ED=completion:对应状态（模拟候选）。', '已实现 · 未实机测试'],
     ['改名后立即更新语法高亮', '以「跟随文件名」打开新建的无后缀文件 1，输入的代码先按纯文本显示。改名为 main.go 后，不必关闭标签或重读文件：同一缓冲区各分栏的路径、语言和语法着色一起切换到 Go，不丢失修改。手动指定的语言优先，未知扩展名仍是纯文本。预览：#page=work&amp;rename-syntax=before 或 after；演示版：GODE_ED=rename-syntax:before 或 rename-syntax:after。', '已实现 · 未实机测试'],
     ['项目 EditorConfig', '后台读取并缓存项目规则，支持缩进方式、缩进宽度、行尾和文件末尾换行。状态栏菜单显示规则来源并提供重新读取；行尾和末尾换行在保存时应用。预览：#page=work&amp;editorconfig=project、global、auto、loading 或 error；演示版：GODE_ED=editorconfig:对应状态。', '已实现 · 未实机测试'],

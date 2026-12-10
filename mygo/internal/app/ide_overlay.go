@@ -119,7 +119,6 @@ func (a *App) codeView(c *ui.Context, tb *ideTab) {
 				ui.Box(c).Key("code-inline-overlays").Absolute().Left(0).Right(0).Top(0).Bottom(0).PassThrough().
 					HandleInput(func(ui.InputEvent) bool { return false }).Children(func() {
 					a.scopeOverlay(c, tb, ev)
-					a.linkUnderline(c, tb)
 					a.stickyScroll(c, tb)
 				})
 				a.completionOverlay(c, tb, ev)
