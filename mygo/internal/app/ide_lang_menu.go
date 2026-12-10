@@ -1,7 +1,8 @@
 package app
 
 import (
-	"path"
+	"path/filepath"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -60,11 +61,34 @@ func (a *App) applyLangPick(tb *ideTab) {
 	if tb == nil || tb.buf == nil {
 		return
 	}
-	suf := tb.langPick
-	if suf == "" {
-		suf = path.Base(tb.path)
+	for _, group := range [][]*ideTab{a.ide.tabs, a.ide.tabs2} {
+		for _, tab := range group {
+			if tab.buf == tb.buf {
+				tab.langPick = tb.langPick
+			}
+		}
 	}
-	tb.buf.SetLanguage(editor.LanguageFor(suf))
+	tb.syncFileLanguage()
+}
+
+func (tab *ideTab) syncFileLanguage() {
+	if tab.buf == nil {
+		return
+	}
+	var language *editor.Language
+	if tab.langPick != "" {
+		language = editor.LanguageFor(tab.langPick)
+	} else {
+		filename := filepath.Base(tab.path)
+		var sample string
+		if strings.EqualFold(filepath.Ext(filename), ".csv") {
+			sample = tab.buf.Slice(0, min(tab.buf.Len(), csvSampleLimit))
+		}
+		language = langForFile(filename, sample)
+	}
+	if current := tab.buf.Language(); current != language && unwrapBracketLang(current) != language {
+		tab.buf.SetLanguage(language)
+	}
 }
 
 // langLabel 状态栏显示的语言名。

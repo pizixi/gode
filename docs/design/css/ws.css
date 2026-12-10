@@ -4,6 +4,9 @@
 .ide-proto-main, .win .ws { container: ws / inline-size; }
 .ws-in { width: 100%; height: 100%; display: flex; flex-direction: column; min-width: 0; }
 .ws-body { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
+.rename-example { display: flex; flex: 1; min-height: 0; }
+.rename-example > .ws-in { flex: 1; }
+.rename-example > .ws-in + .ws-in { border-inline-start: 1px solid var(--bd-2); }
 .ws-empty { flex: 1; display: grid; place-items: center; color: var(--tx-3); text-align: center; gap: 6px; }
 .ws-double-new { overflow: auto; user-select: none; }
 .ws-start { width: 100%; max-width: 560px; margin-inline: auto; padding: 22px 20px; }

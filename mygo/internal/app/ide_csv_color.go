@@ -116,14 +116,16 @@ func isCSVLang(l *editor.Language) bool {
 	return ok
 }
 
+const csvSampleLimit = 8192
+
 // csvSep 按扩展名与开头几行猜分隔符:tsv 是制表符;csv 在逗号 / 分号 / 制表符 / 竖线里取出现最多的。
 func csvSep(p, text string) byte {
 	if strings.EqualFold(path.Ext(p), ".tsv") {
 		return '\t'
 	}
 	head := text
-	if len(head) > 8192 {
-		head = head[:8192]
+	if len(head) > csvSampleLimit {
+		head = head[:csvSampleLimit]
 	}
 	lines := strings.SplitN(head, "\n", 6)
 	best, bestN := byte(','), 0

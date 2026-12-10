@@ -3,6 +3,7 @@
   const compactToolbar = ['精简工作台顶栏', '前进与后退沿用原有行为，不在按钮后重复显示项目目录；中间留空以便拖动窗口。在右侧工具组用同尺寸的放大镜打开命令面板，悬停显示用途和当前快捷键，窄窗保留该入口。目录仍可在文件树与系统窗口标题查看。预览：#page=title-menus&amp;menu=none，可加 &amp;narrow=1；演示版：GODE_ED=palette-mode:all。', '已实现 · 未实机测试'];
   const saveBefore = ['保存后关闭或切换', '关闭标签、编辑器组、窗口或切换项目时，列出需要确认的未保存文件，可取消、丢弃或保存后继续。正常退出时，可随会话恢复的未命名标签不列入确认。后台逐个保存，保存失败停在原处，显示路径和原因。预览：#page=work&amp;project-session=confirm、confirm-tab、confirm-group、confirm-saving 或 confirm-error。演示版：GODE_ED=projectsession:对应状态。', '已实现 · 未实机测试'];
   const work = [
+    ['改名后立即更新语法高亮', '以「跟随文件名」打开新建的无后缀文件 1，输入的代码先按纯文本显示。改名为 main.go 后，不必关闭标签或重读文件：同一缓冲区各分栏的路径、语言和语法着色一起切换到 Go，不丢失修改。手动指定的语言优先，未知扩展名仍是纯文本。预览：#page=work&amp;rename-syntax=before 或 after；演示版：GODE_ED=rename-syntax:before 或 rename-syntax:after。', '已实现 · 未实机测试'],
     ['项目 EditorConfig', '后台读取并缓存项目规则，支持缩进方式、缩进宽度、行尾和文件末尾换行。状态栏菜单显示规则来源并提供重新读取；行尾和末尾换行在保存时应用。预览：#page=work&amp;editorconfig=project、global、auto、loading 或 error；演示版：GODE_ED=editorconfig:对应状态。', '已实现 · 未实机测试'],
     ['按编码重新打开', '识别 UTF-8 和 UTF-16 的字节顺序标记。编码无效时提供重开菜单，支持 UTF-8、UTF-16 LE/BE 和 GB18030。切换前确认未保存的修改，正常保存保留所选文件编码。预览：#page=work&amp;encoding=invalid 或 loading；演示版：GODE_ED=file-encoding:invalid、loading 或 gb18030。', '已实现 · 未实机测试'],
     ['大文本只读查看', '普通编辑上限 8 MiB。可后台分页读 UTF-8 日志和文本，每页最多 256 KiB 或 512 行。分页、按行跳转和跨页查找统一识别 LF、CRLF 和 CR，支持复制。演示版从内存沙盒分页读取。预览：#page=work&amp;large-text=entry、loading、ready 或 error；演示版：GODE_ED=large-text:对应状态。', '已实现 · 未实机测试'],

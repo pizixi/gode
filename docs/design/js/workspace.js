@@ -18,5 +18,12 @@
   const untitledNotice = tab => tab.mode === 'saving' ? '<div class="untitled-status" role="status">正在保存…</div>' : tab.mode === 'error' ? '<div class="untitled-status" role="alert"><span class="c-err grow">保存失败：没有写入权限</span><button class="btn sm ghost" data-action="untitled-retry">重试</button></div>' : tab.mode === 'restored' ? '<div class="draft-note" role="status">已恢复未命名草稿。首次保存时请选择文件位置。</div>' : '';
   const untitledView = tab => `<div class="crumbs">${ic('file', 's12')}<b>Untitled-${tab.number}</b></div>${untitledNotice(tab)}<div class="code"><div class="gut"><div>1</div></div><textarea class="src untitled-text" aria-label="未命名文件正文" spellcheck="false">${esc(tab.text)}</textarea></div>`;
   const html = (opts = {}) => `<div class="ws-in">${tabStrip(opts)}<div class="ws-body">${opts.untitled ? untitledView(opts.untitled) : opts.createdFile ? createdView(opts.createdFile) : IDE.fileView(Object.assign({ file: tabs[0][0] }, opts))}</div>${opts.panel ? IDE.bpanel(opts.panel) : ''}</div>`;
-  window.WS = { html, conflict, tabStrip };
+  const renameExample = name => {
+    const go = name.endsWith('.go');
+    const word = (token, text) => go ? `<span style="color:var(--syn-${token})">${text}</span>` : text;
+    const lines = [`${word('kw', 'package')} main`, '', `${word('kw', 'func')} ${word('fn', 'main')}() {`, `    ${word('fn', 'println')}(${word('str', '"你好"')})`, '}'];
+    const pane = `<div class="ws-in">${tabStrip({ empty: true, createdFile: name })}<div class="ws-body"><div class="crumbs">${ic('file', 's12')}<b>${esc(name)}</b><span class="grow"></span>${go ? 'Go' : '纯文本'}</div><div class="code"><div class="gut">${lines.map((_, index) => `<div>${index + 1}</div>`).join('')}</div><div class="src">${lines.map(line => `<div>${line}</div>`).join('')}</div></div></div></div>`;
+    return `<div class="rename-example">${pane}${pane}</div>`;
+  };
+  window.WS = { html, conflict, tabStrip, renameExample };
 })();

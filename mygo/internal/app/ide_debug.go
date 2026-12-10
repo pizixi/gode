@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/richtext"
+	"gode/internal/demo"
 	"gode/internal/vcs"
 	"gode/internal/workspace"
 )
@@ -57,6 +58,9 @@ func (a *App) EditorDemo(spec string) {
 				a.ide.closeTab(a.ide.tabs2[0].id)
 			}
 			a.ensureWorkspace()
+			continue
+		case "rename-syntax":
+			a.demoRenameSyntax(arg)
 			continue
 		case "tree-close":
 			if a.runDemo {
@@ -562,5 +566,31 @@ func (a *App) dbgSCM() {
 	a.OpenSCM()
 	if !a.sc.loaded {
 		a.scmRefresh()
+	}
+}
+
+func (a *App) demoRenameSyntax(mode string) {
+	if !a.runDemo || a.proj != "" || a.ws != nil || (mode != "before" && mode != "after") {
+		return
+	}
+	fs, ok := workspace.Unwrap(a.ide.fs).(*workspace.Mem)
+	if !ok {
+		return
+	}
+	if err := fs.Create("1", false); err != nil {
+		a.toast = opErrText(err, "1")
+		return
+	}
+	a.screen, a.nav, a.sideOpen, a.ide.paneSel = ScreenWork, "files", true, 0
+	a.ide.dropLists()
+	a.openCreatedFile("1", nil)
+	tab := a.ide.cur()
+	tab.st.Insert(demo.RenameSyntaxText)
+	a.splitEditor(1)
+	a.openSharedInPane(1, tab)
+	if mode == "after" {
+		a.beginRenameFile("1")
+		a.fo.buf = "main.go"
+		a.commitFileOp()
 	}
 }

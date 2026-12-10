@@ -51,6 +51,7 @@ func (a *App) openSharedInPane(pane int8, src *ideTab) {
 		}
 	}
 	t := &ideTab{id: src.path, path: src.path, buf: src.buf, saved: src.saved, eol: src.eol, eolDisk: src.eolDisk, diskRO: src.diskRO, encoding: src.encoding, draftRecovered: src.draftRecovered}
+	t.langPick = src.langPick
 	t.eolManual = src.eolManual
 	t.rules, t.rulesCache, t.rulesError = src.rules, src.rulesCache, src.rulesError
 	if src.rulesLoading {

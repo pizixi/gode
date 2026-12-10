@@ -191,9 +191,7 @@ func (a *App) finishUntitledSave(tab *ideTab, dest, text, eol string, version ui
 		}
 	}
 	delete(d.tabW, oldID)
-	if tab.langPick == "" {
-		tab.buf.SetLanguage(langForFile(dest, text))
-	}
+	tab.syncFileLanguage()
 	if isMarkdownFile(dest) {
 		tab.mdMode = mdSource
 	}

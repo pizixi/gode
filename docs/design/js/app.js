@@ -100,6 +100,7 @@
   state.paletteIgnored = params.get('palette-ignored') === '1';
   state.restore = params.get('restore') !== '0';
   const sessionEditor = () => {
+    if (tree.items.get(tree.opened)?.renameExample && !untitled) return WS.renameExample(tree.opened);
     if (tree.opened && !untitled) return IDE.editor({ empty: !state.treeFileOpen, createdFile: tree.opened, untitledTabs });
     if (state.page === 'work' && treeClosePreview) {
       if (!state.treeFileOpen) return empty('empty');
@@ -684,6 +685,12 @@
     image.src = url;
   });
   const filter = document.createElement('input');
+  const renameExample = params.get('rename-syntax');
+  if (state.page === 'work' && ['before', 'after'].includes(renameExample)) {
+    const name = renameExample === 'before' ? '1' : 'main.go';
+    tree.items.set(name, { icon: renameExample === 'before' ? 'fileText' : 'code', created: true, renameExample: true });
+    tree.selected = tree.opened = name;
+  }
   filter.placeholder = '搜索页面';
   function filterPages() { for (const row of $('#vlist').querySelectorAll('button')) row.hidden = !row.textContent.includes(filter.value.trim()); }
   filter.addEventListener('input', filterPages);

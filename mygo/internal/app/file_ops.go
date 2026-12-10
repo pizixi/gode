@@ -194,7 +194,7 @@ func (a *App) renameTabs(from, to string) {
 	}
 	var drop []string
 	reload := false
-	for _, tb := range append(d.tabs, d.tabs2...) {
+	for _, tb := range a.allFileTabs() {
 		if tb.virt != "" {
 			continue
 		}
@@ -206,13 +206,14 @@ func (a *App) renameTabs(from, to string) {
 			drop = append(drop, tb.id)
 			continue
 		}
-		switch tb.id {
-		case d.active:
+		if tb.id == d.active {
 			d.active = np
-		case d.active2:
+		}
+		if tb.id == d.active2 {
 			d.active2 = np
 		}
 		tb.id, tb.path, tb.hooked = np, np, false
+		tb.syncFileLanguage()
 		reload = reload || tb.restoring
 	}
 	for _, id := range drop {

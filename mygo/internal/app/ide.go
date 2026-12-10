@@ -510,11 +510,7 @@ func (d *ide) loadText(t *ideTab) {
 func (d *ide) initFileText(t *ideTab, text string, format fileEncoding) {
 	t.err, t.encodingIssue, t.encoding = "", false, format
 	t.buf = editor.NewBuffer(text)
-	if t.langPick != "" {
-		t.buf.SetLanguage(editor.LanguageFor(t.langPick))
-	} else {
-		t.buf.SetLanguage(langForFile(t.path, text))
-	}
+	t.syncFileLanguage()
 	t.saved = normEOL(text)
 	t.eol = detectEOL(text)
 	t.eolDisk = t.eol
