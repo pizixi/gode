@@ -165,26 +165,45 @@ func (a *App) beforeSave(tb *ideTab) {
 		return
 	}
 	a.ensureProjectRules(tb)
-	fmtOn, trimOn := a.prefs.Bool(pFmtSave, false), a.prefs.Bool(pTrimSave, false)
-	if isMarkdownFile(tb.path) && !a.mdSource(tb) {
-		fmtOn, trimOn = false, false
-	}
-	if !fmtOn && !trimOn && tb.rules.final == 0 {
+	rules := a.rulesForSave(tb, tb.path)
+	if !rules.format && !rules.trim && rules.final == 0 {
 		return
 	}
 	src := tb.buf.String()
-	out := src
-	if fmtOn {
-		if o, _, err := builtinFormat(tb.path, src, a.formatIndentWidth(tb)); err == nil {
-			out = o
-		}
-	} else if trimOn {
-		out = formatText(src)
-	}
-	out = applyFinalNewline(out, tb.rules.final)
+	out := rules.apply(tb.path, src)
 	if out != src {
 		setKeepCursor(tb, out)
 	}
+}
+
+type saveTextRules struct {
+	format, trim bool
+	width        int
+	final        int8
+}
+
+func (a *App) rulesForSave(tab *ideTab, destination string) saveTextRules {
+	rules := saveTextRules{final: tab.rules.final}
+	if isMarkdownFile(tab.path) && !a.mdSource(tab) {
+		return rules
+	}
+	rules.trim = a.prefs.Bool(pTrimSave, false)
+	rules.format = a.prefs.Bool(pFmtSave, false) && a.prefs.Bool(formatTypeForFile(destination).prefKey(), true)
+	if rules.format {
+		rules.width = a.formatIndentWidth(tab)
+	}
+	return rules
+}
+
+func (rules saveTextRules) apply(filename, text string) string {
+	if rules.format {
+		if formatted, _, err := builtinFormat(filename, text, rules.width); err == nil {
+			text = formatted
+		}
+	} else if rules.trim {
+		text = formatText(text)
+	}
+	return applyFinalNewline(text, rules.final)
 }
 
 func (a *App) formatIndentWidth(tab *ideTab) int {

@@ -70,12 +70,14 @@ var setNavGroups = []struct {
 
 // settingsState 是设置页自己的临时状态。
 type settingsState struct {
-	query      string
-	bufs       map[string]*string // 输入框的编辑缓冲(键 → 文本)
-	fieldShake map[string]time.Time
-	restart    map[string]bool // 改过且需要重启的项
-	mainSt     ui.ScrollState
-	lastTab    string
+	query                  string
+	formatType             saveFormatType
+	formatRev, formatSaved uint64
+	bufs                   map[string]*string // 输入框的编辑缓冲(键 → 文本)
+	fieldShake             map[string]time.Time
+	restart                map[string]bool // 改过且需要重启的项
+	mainSt                 ui.ScrollState
+	lastTab                string
 	// 搜索跳转高亮
 	jumpKey    string
 	flashKey   string
@@ -145,6 +147,11 @@ func (a *App) setPref(r setRow, v any) {
 	if !a.persistPrefs() {
 		return
 	}
+	if r.key == pFmtSave {
+		enabled, _ := v.(bool)
+		a.writeFormatPref(pFmtSave, enabled, false)
+		return
+	}
 	if v == r.def {
 		a.prefs.Reset(r.key)
 	} else {
@@ -182,6 +189,10 @@ func (a *App) rowChanged(r setRow) bool {
 }
 
 func (a *App) resetPref(r setRow) {
+	if r.key == pFmtSave {
+		a.setPref(r, false)
+		return
+	}
 	a.prefs.Reset(r.key)
 	delete(a.set.restart, r.key)
 	delete(a.set.bufs, r.key)

@@ -151,6 +151,7 @@ func Seg(c *ui.Context, items []SegItem, on int, o ...SegOpt) int {
 // TogOpt 是开关的可选项。
 type TogOpt struct {
 	Disabled bool // 半透明、保持当前开/关、不响应点击
+	Label    string
 }
 
 // Tog 是开关(设计稿 .tog:26×15,圆点滑动带回弹)。返回是否被点击。
@@ -169,7 +170,10 @@ func Tog(c *ui.Context, on bool, key string, o ...TogOpt) bool {
 	} else {
 		b.Cursor(ui.CursorPointer)
 	}
-	b.Label("开关")
+	if op.Label == "" {
+		op.Label = "开关"
+	}
+	b.Label(op.Label)
 	if T.Glass() {
 		// 流光:打开是着色玻璃(顶部内高光 + 强调色光晕),关闭是略深的凹槽(内阴影),与设计稿 .tog 一致
 		if on {

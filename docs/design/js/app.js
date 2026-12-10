@@ -124,8 +124,21 @@
   const filePreviewLabel = '单击打开预览标签';
   state.filePreview = params.get('file-preview') !== '0';
   state.autosave = params.get('autosave') === 'focus' ? 2 : 1;
+  const formatPreview = params.get('format-save');
+  const formatTypes = ['Go', 'JSON', 'Markdown', 'JavaScript', 'TypeScript', 'Python', 'HTML', 'CSS', 'Rust', 'Java', 'C/C++', 'Shell', 'YAML', 'TOML', '纯文本', '无扩展名'];
+  const formatSkipped = new Set(formatPreview === 'python-off' ? ['Python'] : []);
+  let formatSave = ['on', 'python-off', 'error'].includes(formatPreview), formatType = formatPreview === 'python-off' ? 'Python' : 'Go';
+  let formatSaveError = formatPreview === 'error';
+  const formatSettings = () => {
+    const toggle = (id, label, on, disabled = false) => `<button class="tog${on ? ' on' : ''}" type="button" role="switch" aria-label="${label}" aria-checked="${on}" ${action(id)} ${disabled ? 'disabled' : ''}></button>`;
+    return `<div class="set-grp"><div class="gt">Markdown 与格式化</div><div class="card">
+      ${desc('保存时格式化', '保存时使用内置格式化。关闭总开关会保留各类型的选择。', toggle('format-save', '保存时格式化', formatSave))}
+      ${desc('文件类型', 'Go、JSON、Markdown 使用对应规则，其他文本仅整理空白。打开的其他扩展名也可单独设置。', `<select aria-label="文件类型" data-format-type>${formatTypes.map(type => `<option${type === formatType ? ' selected' : ''}>${type}</option>`).join('')}</select>${toggle('format-type', `${formatType} 保存时格式化`, !formatSkipped.has(formatType), !formatSave)}`)}
+    </div></div>`;
+  };
   const editorSettings = () => `<div class="ide-proto-settings"><div class="f ai jb g2"><h2>编辑器</h2><button class="btn" ${action('work')}>关闭</button></div>
     <div class="set-grp"><div class="gt">字号与缩进</div><div class="card">${desc('自动保存', '', U.seg(['关', '延时', '失焦'], state.autosave, '', 'editor-autosave'))}</div></div>
+    ${formatSettings()}
     <div class="set-grp"><div class="gt">文件树</div><div class="card">
     ${desc(filePreviewLabel, '开启时单击预览、双击保留；关闭时单击直接保留。修改预览文件时会自动保留标签。', `<button type="button" class="tog${state.filePreview ? ' on' : ''}" role="switch" aria-label="${filePreviewLabel}" aria-checked="${state.filePreview}" ${action('toggle-file-preview')}></button>`)}
     </div></div></div>`;
@@ -337,6 +350,9 @@
     if (state.page === 'shortcuts' && state.shortcutSaveError) {
       $('.ide-proto-content').insertAdjacentHTML('beforeend', `<div class="pop" role="status" style="position:absolute;right:12px;bottom:35px;padding:10px"><strong>快捷键未保存</strong><p class="t3">请检查设置目录权限后重试。</p><button class="btn" ${action('shortcut-retry')}>重试保存</button></div>`);
     }
+    if (state.page === 'editor-settings' && formatSaveError) {
+      $('.ide-proto-content').insertAdjacentHTML('beforeend', `<div class="pop" role="status" style="position:absolute;right:12px;bottom:35px;padding:10px"><strong>格式化设置未保存</strong><p class="t3">请检查设置目录权限后重试。</p><button class="btn" ${action('format-retry')}>重试保存</button></div>`);
+    }
     if (state.page === 'work' && ['overwrite', 'recreate'].includes(state.external)) {
       $('#vmain').insertAdjacentHTML('beforeend', IDE.externalSave(state.external));
       const dialog = $('#external-save');
@@ -462,6 +478,12 @@
       case 'terminal-command': state.commandNavigation = false; break;
       case 'read-editor-rules': state.editorRules = 'project'; break;
       case 'draft-compare': state.session = 'draft-compare'; break;
+      case 'format-save': formatSave = !formatSave; break;
+      case 'format-retry': formatSaveError = false; break;
+      case 'format-type':
+        if (!formatSave) return;
+        if (formatSkipped.has(formatType)) formatSkipped.delete(formatType); else formatSkipped.add(formatType);
+        break;
       case 'toggle-file-preview':
         state.filePreview = !state.filePreview;
         control.classList.toggle('on', state.filePreview);
@@ -630,6 +652,7 @@
     $('[data-action="reset"]').disabled = !changed();
   });
   document.addEventListener('change', event => {
+    if (event.target.matches('[data-format-type]')) { formatType = event.target.value; return render(); }
     const pick = event.target.dataset.pick;
     if (pick) { state[pick] = event.target.value; render(); return; }
     const file = event.target.id === 'wallpaper-file' && event.target.files[0];

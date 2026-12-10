@@ -166,6 +166,24 @@ func (a *App) EditorDemo(spec string) {
 				a.confirmCloseWindow(func() {})
 			}
 			continue
+		case "format-save":
+			if a.runDemo && (arg == "on" || arg == "python-off" || arg == "error") {
+				a.openSettings("editor")
+				a.set.formatType = saveFormatTypes[0]
+				patch := map[string]any{pFmtSave: true}
+				if arg == "python-off" {
+					a.set.formatType = formatTypeForFile("sample.py")
+					patch[a.set.formatType.prefKey()] = false
+				} else {
+					patch[a.set.formatType.prefKey()] = nil
+				}
+				a.prefs.Update(patch)
+				a.jumpSettingRow("editor", setRow{title: "文件类型"})
+				if arg == "error" {
+					a.formatTypeSaveWarning()
+				}
+			}
+			continue
 		case "filepreview":
 			if !a.runDemo {
 				continue

@@ -26,6 +26,7 @@
 .ide-proto-load:not(:empty){padding:8px 12px}
 .ide-proto-appearance-note{border-top:1px solid var(--bd-1);padding:8px 12px;line-height:1.6;overflow-wrap:anywhere}
 .ide-proto-settings .btn:disabled{opacity:.48}
+.ide-proto-settings .tog:disabled{opacity:.42;cursor:default}
 #vlist button.row{width:100%;text-align:left}
 #vlist button[hidden]{display:none}
 #vsearch input{width:100%;min-width:0}

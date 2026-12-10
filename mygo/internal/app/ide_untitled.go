@@ -97,38 +97,7 @@ func (a *App) saveUntitled(tab *ideTab, done func(saved bool, err error)) {
 	}
 	current := func() bool { return a.ide == d && d.fs == fs && d.tab(tab.id) == tab && tab.untitled == draft }
 	write := func(dest string) {
-		for _, open := range a.allFileTabs() {
-			if open.path == dest && (!open.diff || open.hasEdits()) {
-				finish(false, errors.New("目标文件已在编辑器中打开，请选择其他位置"))
-				return
-			}
-		}
-		text, version, eol, encoding := tab.buf.String(), tab.buf.Version(), tab.targetEOL(), tab.encoding
-		a.bg("写入未命名文件", func() func() {
-			defer diag.SpanSlow("ide", "写入未命名文件", 100*time.Millisecond, "path", dest)()
-			written, err := encoding.encode(withEOL(text, eol))
-			if err == nil {
-				err = fs.Write(dest, written)
-			}
-			var snap diskSnap
-			if err == nil && diskBacked(fs, dest) {
-				if info, statErr := os.Stat(fs.Abs(dest)); statErr == nil {
-					snap = diskSnap{mod: info.ModTime(), size: info.Size()}
-				}
-			}
-			return func() {
-				if !current() {
-					finish(false, nil)
-					return
-				}
-				if err != nil {
-					finish(false, err)
-					return
-				}
-				a.finishUntitledSave(tab, dest, text, eol, version, snap)
-				finish(true, nil)
-			}
-		})
+		a.writeUntitled(tab, fs, dest, current, finish)
 	}
 	if fs == nil {
 		finish(false, errors.New("没有可用的文件系统"))
@@ -168,6 +137,47 @@ func (a *App) saveUntitled(tab *ideTab, done func(saved bool, err error)) {
 				return
 			}
 			write(dest)
+		}
+	})
+}
+
+func (a *App) writeUntitled(tab *ideTab, fs workspace.FS, dest string, current func() bool, finish func(bool, error)) {
+	for _, open := range a.allFileTabs() {
+		if open.path == dest && (!open.diff || open.hasEdits()) {
+			finish(false, errors.New("目标文件已在编辑器中打开，请选择其他位置"))
+			return
+		}
+	}
+	text, version, eol, encoding := tab.buf.String(), tab.buf.Version(), tab.targetEOL(), tab.encoding
+	rules := a.rulesForSave(tab, dest)
+	a.bg("写入未命名文件", func() func() {
+		defer diag.SpanSlow("ide", "写入未命名文件", 100*time.Millisecond, "path", dest)()
+		saved := rules.apply(dest, text)
+		written, err := encoding.encode(withEOL(saved, eol))
+		if err == nil {
+			err = fs.Write(dest, written)
+		}
+		var snap diskSnap
+		if err == nil && diskBacked(fs, dest) {
+			if info, statErr := os.Stat(fs.Abs(dest)); statErr == nil {
+				snap = diskSnap{mod: info.ModTime(), size: info.Size()}
+			}
+		}
+		return func() {
+			if !current() {
+				finish(false, nil)
+				return
+			}
+			if err != nil {
+				finish(false, err)
+				return
+			}
+			if saved != text && tab.buf.Version() == version {
+				setKeepCursor(tab, saved)
+				version = tab.buf.Version()
+			}
+			a.finishUntitledSave(tab, dest, saved, eol, version, snap)
+			finish(true, nil)
 		}
 	})
 }
