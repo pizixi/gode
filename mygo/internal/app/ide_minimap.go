@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 	"gode/internal/diff"
 	"gode/internal/kit"
 	"gode/internal/symbols"
@@ -111,13 +112,14 @@ func gitMarks(head, cur string) map[int]byte {
 
 // mmInfo 是一个文件标签的地图叠加数据(随缓冲区版本 / 光标词 / 查找词缓存)。
 type mmInfo struct {
-	ver   uint64
-	word  string
-	query string
-	cs    bool
-	git   map[int]byte
-	word_ []int // 同词出现的行
-	found []int // 搜索命中的行
+	source, base *editor.Buffer
+	ver          uint64
+	word         string
+	query        string
+	cs           bool
+	git          map[int]byte
+	word_        []int // 同词出现的行
+	found        []int // 搜索命中的行
 }
 
 // overlayInfo 取(或重算)标签的地图叠加数据。
@@ -126,17 +128,22 @@ func (a *App) overlayInfo(tb *ideTab) *mmInfo {
 	word := a.tabWord(tb)
 	q, cs := tb.findQuery()
 	prev := tb.mm
-	sameVersion := prev != nil && prev.ver == ver
+	var base *editor.Buffer
+	if tb.baseline != nil {
+		base = tb.baseline.buffer
+	}
+	sameVersion := prev != nil && prev.source == tb.buf && prev.ver == ver
+	sameGit := sameVersion && prev.base == base
 	sameWord := sameVersion && prev.word == word
 	sameQuery := sameVersion && prev.query == q && prev.cs == cs
-	if sameWord && sameQuery {
+	if sameGit && sameWord && sameQuery {
 		return prev
 	}
-	m := &mmInfo{ver: ver, word: word, query: q, cs: cs}
-	if sameVersion {
+	m := &mmInfo{source: tb.buf, base: base, ver: ver, word: word, query: q, cs: cs}
+	if sameGit {
 		m.git = prev.git
-	} else if head, ok := a.ide.headOf(tb.path); ok {
-		m.git = gitMarks(head, tb.buf.String())
+	} else if base != nil {
+		m.git = gitMarks(tb.baseline.text, tb.buf.String())
 	}
 	if sameWord {
 		m.word_ = prev.word_

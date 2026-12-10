@@ -56,13 +56,8 @@ func (a *App) openSharedInPane(pane int8, src *ideTab) {
 	if src.rulesLoading {
 		t.rulesCache = nil
 	}
-	t.st = &editor.State{Buffer: src.buf, ReadOnly: src.diskRO}
-	if d.headOf != nil && !src.diskRO {
-		if head, ok := d.headOf(src.path); ok {
-			t.st.DiffBase = editor.NewBuffer(head)
-			t.headKey = src.headKey
-		}
-	}
+	t.baseline = src.sharedBaseline()
+	t.st = &editor.State{Buffer: src.buf, ReadOnly: src.diskRO, DiffBase: t.baseline.buffer}
 	d.addTabTo(pane, t)
 	d.paneSel = pane
 }

@@ -48,7 +48,7 @@ type ideTab struct {
 	err             string  // 读取失败 / 太大时的提示
 	reveal          *[3]int // 待选中的范围:行、起止列(下一次渲染时应用)
 	searchMark      uint64
-	headKey         string // 上次用于 DiffBase 的 HEAD 文本摘要(ide_gutter.go)
+	baseline        *gitBaseline
 	virt            string // 虚拟标签种类，空值表示文件或对比
 	ref             string // 虚拟标签关联的路径或标识
 
@@ -502,11 +502,6 @@ func (d *ide) loadText(t *ideTab) {
 		return
 	}
 	d.initFileText(t, text, format)
-	if d.headOf != nil && !t.st.ReadOnly && !format.legacy() {
-		if head, ok := d.headOf(p); ok {
-			t.st.DiffBase = editor.NewBuffer(head)
-		}
-	}
 	d.restoreFolds(t)
 }
 

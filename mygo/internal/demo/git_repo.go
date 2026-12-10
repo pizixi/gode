@@ -2,6 +2,7 @@ package demo
 
 import (
 	"fmt"
+	"maps"
 	"os"
 
 	"gode/internal/vcs"
@@ -35,16 +36,8 @@ func buildRouterRepo() *vcs.Mem {
 		changes = append(changes, gitExtraChanges()...)
 		log = gitExtendLog(log, files)
 	}
-	head := gitRouterHeadContent()
-	for p := range GitStatusLite() {
-		if _, ok := head[p]; !ok {
-			if s, ok2 := HeadOf(p); ok2 {
-				head[p] = s
-			}
-		}
-	}
 	m := vcs.NewMem()
-	m.SetState(changes, log, files, head, 3)
+	m.SetState(changes, log, files, maps.Clone(routerHeadSnapshot()), 3)
 	m.SetAheadBehind(3, 2)
 	m.SetBranches(gitRouterBranches())
 	stashes := gitRouterStashes()
