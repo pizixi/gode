@@ -44,7 +44,7 @@ func (a *App) recheckProblems() {
 	a.redraw()
 }
 
-// lspTouchDoc 对未打开 / 已打开文档发 didOpen(强制刷新诊断)。
+// lspTouchDoc 同步文档以刷新诊断，已打开的文档保留未保存的编辑。
 func (a *App) lspTouchDoc(rel string) {
 	s := a.lspFor(rel)
 	if s == nil || s.state != lspReady {
@@ -55,13 +55,7 @@ func (a *App) lspTouchDoc(rel string) {
 		return
 	}
 	uri := lsp.PathToURI(filepath.Join(a.proj, rel))
-	ver := 1
-	if d := s.docs[rel]; d != nil {
-		ver = d.ver + 1
-	} else {
-		s.docs[rel] = &lspDoc{ver: ver}
-	}
-	s.do(func() { _ = s.c.DidOpen(uri, s.spec.LangID(rel), ver, text) })
+	s.syncDiagnosticText(rel, uri, text, nil)
 }
 
 func problemSeverityPass(sev int, errorsOnly bool) bool {

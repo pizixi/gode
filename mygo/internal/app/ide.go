@@ -79,6 +79,8 @@ type ideTab struct {
 	blameShown bool
 	inlayVer   uint64 // 内联提示已应用到哪一版缓冲区
 
+	languageSession *lspSess
+
 	viewer                      string       // 非文本查看器的种类:image / table(空 = 文本标签),见 ide_viewer.go
 	vw                          *viewerState // 查看器状态(载入结果、缩放、当前工作表)
 	large                       *largeText
@@ -292,6 +294,7 @@ type ide struct {
 	blameLeaveAt   time.Time           // 鼠标离开追溯文字 / 提交卡的起始时刻(满 250ms 才收起)
 	textCache      map[string]string   // 读盘缓存(引用 / 定义索引用)
 	symCache       map[string]symEntry // 符号缓存
+	symEpoch       uint64
 
 	filesCache    []string // allFiles 的缓存
 	filesScan     *fileListScan

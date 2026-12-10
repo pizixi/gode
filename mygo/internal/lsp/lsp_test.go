@@ -139,13 +139,25 @@ func TestClientWithFakeServer(t *testing.T) {
 				// 先问客户端一个配置(服务器请求),再答握手
 				req, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 900, "method": "workspace/configuration", "params": map[string]any{"items": []any{1, 2}}})
 				_ = WriteFrame(sw, req)
-				reply(map[string]any{"capabilities": map[string]any{"hoverProvider": true, "renameProvider": false}, "serverInfo": map[string]any{"name": "fake"}})
+				reply(map[string]any{"capabilities": map[string]any{"hoverProvider": true, "renameProvider": false, "completionProvider": map[string]any{"resolveProvider": true, "triggerCharacters": []string{"."}}}, "serverInfo": map[string]any{"name": "fake"}})
 			case m.Method == "initialized":
 				note, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "textDocument/publishDiagnostics",
 					"params": PublishDiagnostics{URI: "file:///a.go", Diagnostics: []Diagnostic{{Severity: 1, Message: "boom"}}}})
 				_ = WriteFrame(sw, note)
 			case m.Method == "textDocument/hover":
 				reply(map[string]any{"contents": map[string]any{"kind": "markdown", "value": "hi"}})
+			case m.Method == "textDocument/completion":
+				if strings.Contains(string(m.Params), `"triggerKind":2`) && strings.Contains(string(m.Params), `"triggerCharacter":"."`) {
+					reply(json.RawMessage(`{"items":[{"label":"Println","data":{"id":9007199254740993},"vendorExtra":true}]}`))
+				} else {
+					reply(nil)
+				}
+			case m.Method == "completionItem/resolve":
+				if strings.Contains(string(m.Params), `"id":9007199254740993`) && strings.Contains(string(m.Params), `"vendorExtra":true`) {
+					reply(json.RawMessage(`{"label":"Println","additionalTextEdits":[{"range":{"start":{"line":1,"character":0},"end":{"line":1,"character":0}},"newText":"import \"fmt\"\n"}]}`))
+				} else {
+					reply(nil)
+				}
 			case m.Method == "textDocument/definition": // 故意不回,测超时
 			case len(m.ID) > 0 && m.Method == "" && string(m.ID) == "900":
 				answered <- string(m.Result)
@@ -177,6 +189,14 @@ func TestClientWithFakeServer(t *testing.T) {
 	}
 	if s, err := c.Hover("file:///a.go", Position{}); err != nil || s != "hi" {
 		t.Fatalf("悬停 %q %v", s, err)
+	}
+	items, err := c.CompleteAt(t.Context(), "file:///a.go", Position{Line: 3}, ".")
+	if err != nil || len(items) != 1 || !items[0].NeedsResolve() {
+		t.Fatalf("未能保留需延迟解析的补全项：%v %v", items, err)
+	}
+	resolved, err := c.ResolveCompletion(t.Context(), items[0])
+	if err != nil || resolved.NeedsResolve() || len(resolved.AdditionalTextEdits) != 1 || resolved.AdditionalTextEdits[0].NewText != "import \"fmt\"\n" {
+		t.Fatalf("未能按原始候选解析出导入：%+v %v", resolved, err)
 	}
 	c.h = Handlers{}
 	start := time.Now()

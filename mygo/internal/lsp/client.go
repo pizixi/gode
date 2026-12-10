@@ -6,6 +6,7 @@ package lsp
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -48,24 +49,6 @@ type PublishDiagnostics struct {
 	URI         string       `json:"uri"`
 	Diagnostics []Diagnostic `json:"diagnostics"`
 }
-
-// CompletionItem 是补全项(只取用得到的字段)。
-type CompletionItem struct {
-	Label            string `json:"label"`
-	Kind             int    `json:"kind"`
-	Detail           string `json:"detail"`
-	Documentation    any    `json:"documentation"`
-	InsertText       string `json:"insertText"`
-	InsertTextFormat int    `json:"insertTextFormat"` // 2 = 代码片段
-	FilterText       string `json:"filterText"`
-	SortText         string `json:"sortText"`
-	TextEdit         *struct {
-		NewText string `json:"newText"`
-	} `json:"textEdit"`
-}
-
-// Doc 取补全项文档的纯文本(字符串或 MarkupContent)。
-func (c CompletionItem) Doc() string { return markupText(c.Documentation) }
 
 // DocSymbol 是文档符号(层级的 DocumentSymbol 或平铺的 SymbolInformation 统一成这个)。
 type DocSymbol struct {
@@ -206,7 +189,8 @@ type Client struct {
 	done    chan struct{}
 
 	// 初始化后得到的能力(只记录有没有)
-	Caps map[string]bool
+	Caps              map[string]bool
+	CompletionOptions CompletionOptions
 	// 服务器名(initialize 响应里的 serverInfo.name)
 	ServerName string
 	// 工作区诊断 pull 能力(initialize 的 diagnosticProvider)
@@ -338,6 +322,13 @@ func (c *Client) send(b []byte) error {
 
 // Call 发请求并等响应(最多 timeout)。result 非 nil 时解码进去。
 func (c *Client) Call(method string, params, result any, timeout time.Duration) error {
+	return c.callContext(context.Background(), method, params, result, timeout)
+}
+
+func (c *Client) callContext(ctx context.Context, method string, params, result any, timeout time.Duration) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	id := c.next.Add(1)
 	c.lastReq.Store(id)
 	ch := make(chan rpcMsg, 1)
@@ -348,6 +339,11 @@ func (c *Client) Call(method string, params, result any, timeout time.Duration) 
 	}
 	c.pending[id] = ch
 	c.mu.Unlock()
+	defer func() {
+		c.mu.Lock()
+		delete(c.pending, id)
+		c.mu.Unlock()
+	}()
 	b, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params})
 	if err != nil {
 		return err
@@ -364,11 +360,11 @@ func (c *Client) Call(method string, params, result any, timeout time.Duration) 
 			return json.Unmarshal(m.Result, result)
 		}
 		return nil
+	case <-ctx.Done():
+		c.CancelRequest(id)
+		return ctx.Err()
 	case <-time.After(timeout):
-		c.mu.Lock()
-		delete(c.pending, id)
-		c.mu.Unlock()
-		_ = c.Notify("$/cancelRequest", map[string]any{"id": id})
+		c.CancelRequest(id)
 		return fmt.Errorf("%s 超时(%v)", method, timeout)
 	}
 }
@@ -418,8 +414,10 @@ func (c *Client) Initialize(rootURI, rootName string, timeout time.Duration) err
 				"references":     map[string]any{},
 				"documentSymbol": map[string]any{"hierarchicalDocumentSymbolSupport": true},
 				"inlayHint":      map[string]any{},
-				"completion": map[string]any{"completionItem": map[string]any{
-					"snippetSupport": false, "documentationFormat": []string{"markdown", "plaintext"},
+				"completion": map[string]any{"contextSupport": true, "completionItem": map[string]any{
+					"snippetSupport": false, "insertReplaceSupport": true, "labelDetailsSupport": true,
+					"documentationFormat": []string{"markdown", "plaintext"},
+					"resolveSupport":      map[string]any{"properties": []string{"additionalTextEdits"}},
 				}},
 			},
 		},
@@ -437,6 +435,9 @@ func (c *Client) Initialize(rootURI, rootName string, timeout time.Duration) err
 		c.Caps[k] = string(v) != "false" && string(v) != "null"
 		if k == "diagnosticProvider" {
 			c.Diag = ParseDiagnosticCaps(v)
+		}
+		if k == "completionProvider" {
+			_ = json.Unmarshal(v, &c.CompletionOptions)
 		}
 	}
 	c.ServerName = res.ServerInfo.Name
@@ -582,23 +583,6 @@ func (c *Client) References(uri string, p Position) ([]Location, error) {
 	params := docPos(uri, p)
 	params["context"] = map[string]any{"includeDeclaration": true}
 	return c.locCall("textDocument/references", params)
-}
-
-// Completion 返回补全项(CompletionList 与数组两种形态都认)。
-func (c *Client) Completion(uri string, p Position) ([]CompletionItem, error) {
-	var raw json.RawMessage
-	if err := c.Call("textDocument/completion", docPos(uri, p), &raw, 10*time.Second); err != nil {
-		return nil, err
-	}
-	var list struct {
-		Items []CompletionItem `json:"items"`
-	}
-	if json.Unmarshal(raw, &list) == nil && list.Items != nil {
-		return list.Items, nil
-	}
-	var arr []CompletionItem
-	_ = json.Unmarshal(raw, &arr)
-	return arr, nil
 }
 
 type rawSym struct {

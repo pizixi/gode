@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"weak"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -36,6 +37,7 @@ const (
 type lspDoc struct {
 	ver       int
 	bufVer    uint64
+	buffer    weak.Pointer[editor.Buffer]
 	changedAt time.Time
 }
 
@@ -48,17 +50,18 @@ type lspSess struct {
 	c        *lsp.Client
 	cmd      *exec.Cmd
 	docs     map[string]*lspDoc // 项目相对路径 → 同步状态
-	work     string             // 服务器正在做的事(索引进度)
-	restarts int                // 自动重启次数
-	uiAt     time.Time          // 安装卡入场动画起点
-	wsPrevID string             // 工作区拉取增量 id
+	docsMu   sync.Mutex
+	work     string    // 服务器正在做的事(索引进度)
+	restarts int       // 自动重启次数
+	uiAt     time.Time // 安装卡入场动画起点
+	wsPrevID string    // 工作区拉取增量 id
 
 	qmu sync.Mutex
 	q   chan func() // 串行发送通道:保证 didOpen / didChange / 请求按序
 }
 
 // do 把一件事排进该会话的串行队列。
-func (s *lspSess) do(f func()) {
+func (s *lspSess) do(f func()) bool {
 	s.qmu.Lock()
 	if s.q == nil {
 		s.q = make(chan func(), 512)
@@ -73,17 +76,23 @@ func (s *lspSess) do(f func()) {
 	s.qmu.Unlock()
 	select {
 	case q <- f:
+		return true
 	default: // 队列满了(服务器卡死):丢弃,免得拖住界面
+		return false
 	}
 }
 
 // barrier 等队列里此前排的事都做完。
-func (s *lspSess) barrier() {
+func (s *lspSess) barrier() bool {
 	done := make(chan struct{})
-	s.do(func() { close(done) })
+	if !s.do(func() { close(done) }) {
+		return false
+	}
 	select {
 	case <-done:
+		return true
 	case <-time.After(3 * time.Second):
+		return false
 	}
 }
 
@@ -142,6 +151,7 @@ func lspStop(c *lsp.Client, cmd *exec.Cmd) {
 
 // lspReset 项目切换 / 退出时结束所有服务器。
 func (a *App) lspReset() {
+	a.closeCompletion()
 	for _, s := range a.lspH.sess {
 		lspStop(s.c, s.cmd)
 	}
@@ -233,7 +243,10 @@ func (a *App) lspStart(key string, s *lspSess) {
 				a.outAppend(outLSP, s.spec.Name+" 启动失败:"+err.Error())
 				return
 			}
+			s.docsMu.Lock()
 			s.c, s.cmd, s.state = c, cmd, lspReady
+			s.docs = make(map[string]*lspDoc)
+			s.docsMu.Unlock()
 			a.outAppend(outLSP, s.spec.Name+" 已启动("+s.root+")")
 			go func() { // 服务器退出:自动重启(带退避)
 				defer diag.Recover("lsp.watch")
@@ -269,6 +282,7 @@ func (a *App) lspTick(tb *ideTab) {
 		return
 	}
 	s := a.lspFor(tb.path)
+	tb.languageSession = s
 	if s == nil {
 		return
 	}
@@ -280,29 +294,73 @@ func (a *App) lspTick(tb *ideTab) {
 		return
 	}
 	uri := lsp.PathToURI(a.absPath(tb.path))
-	v := tb.buf.Version()
-	d := s.docs[tb.path]
-	switch {
-	case d == nil:
-		d = &lspDoc{ver: 1, bufVer: v}
-		s.docs[tb.path] = d
-		text, lang, ver := tb.buf.String(), s.spec.LangID(tb.path), d.ver
-		s.do(func() { _ = s.c.DidOpen(uri, lang, ver, text) })
-	case v != d.bufVer:
-		if d.changedAt.IsZero() {
-			d.changedAt = time.Now()
-		}
-		if time.Since(d.changedAt) >= 250*time.Millisecond {
-			d.ver++
-			d.bufVer, d.changedAt = v, time.Time{}
-			text, ver := tb.buf.String(), d.ver
-			s.do(func() { _ = s.c.DidChange(uri, ver, text) })
-		} else {
-			a.frameSoon()
-		}
+	if !s.syncBuffer(tb, uri, true) {
+		a.frameSoon()
 	}
 	a.lspApplyDiags(tb)
 	a.lspInlayTick(tb)
+}
+
+func (s *lspSess) tracks(path string) bool {
+	s.docsMu.Lock()
+	defer s.docsMu.Unlock()
+	return s.docs[path] != nil
+}
+
+func (s *lspSess) syncBuffer(tab *ideTab, uri string, debounce bool) bool {
+	s.docsMu.Lock()
+	defer s.docsMu.Unlock()
+	snapshot := tab.buf.Snapshot()
+	doc := s.docs[tab.path]
+	if doc != nil && doc.buffer.Value() == tab.buf {
+		if doc.bufVer == snapshot.Version() {
+			return true
+		}
+		if debounce {
+			if doc.changedAt.IsZero() {
+				doc.changedAt = time.Now()
+			}
+			if time.Since(doc.changedAt) < 250*time.Millisecond {
+				return false
+			}
+		}
+	}
+	return s.queueDocumentLocked(tab.path, uri, lspDoc{bufVer: snapshot.Version(), buffer: weak.Make(tab.buf)}, snapshot.String, nil)
+}
+
+func (s *lspSess) syncDiagnosticText(path, uri, text string, done chan struct{}) bool {
+	s.docsMu.Lock()
+	defer s.docsMu.Unlock()
+	if doc := s.docs[path]; doc != nil {
+		if buffer := doc.buffer.Value(); buffer != nil {
+			snapshot := buffer.Snapshot()
+			return s.queueDocumentLocked(path, uri, lspDoc{bufVer: snapshot.Version(), buffer: doc.buffer}, snapshot.String, done)
+		}
+	}
+	return s.queueDocumentLocked(path, uri, lspDoc{}, func() string { return text }, done)
+}
+
+func (s *lspSess) queueDocumentLocked(path, uri string, next lspDoc, text func() string, done chan struct{}) bool {
+	previous, client := s.docs[path], s.c
+	next.ver = 1
+	if previous != nil {
+		next.ver = previous.ver + 1
+	}
+	lang, version := s.spec.LangID(path), next.ver
+	if client == nil || !s.do(func() {
+		if done != nil {
+			defer close(done)
+		}
+		if previous == nil {
+			_ = client.DidOpen(uri, lang, version, text())
+		} else {
+			_ = client.DidChange(uri, version, text())
+		}
+	}) {
+		return false
+	}
+	s.docs[path] = &next
+	return true
 }
 
 // lspSaved 文件保存后通知服务器(先把挂起的修改发出去)。
@@ -311,12 +369,13 @@ func (a *App) lspSaved(rel string) {
 	if s == nil || s.state != lspReady {
 		return
 	}
-	if tb := a.ide.tab(rel); tb != nil && tb.buf != nil {
-		a.lspTick(tb)
-	}
 	uri := lsp.PathToURI(a.absPath(rel))
-	if s.docs[rel] != nil {
-		s.do(func() { _ = s.c.DidSave(uri) })
+	if tab := a.ide.tab(rel); tab != nil && tab.buf != nil && !s.syncBuffer(tab, uri, false) {
+		return
+	}
+	if s.tracks(rel) {
+		client := s.c
+		s.do(func() { _ = client.DidSave(uri) })
 	}
 }
 
@@ -419,7 +478,7 @@ func (a *App) lspReadyFor(rel string) *lspSess {
 	if !a.lspOn() {
 		return nil
 	}
-	if s := a.lspFor(rel); s != nil && s.state == lspReady && s.docs[rel] != nil {
+	if s := a.lspFor(rel); s != nil && s.state == lspReady && s.tracks(rel) {
 		return s
 	}
 	return nil
@@ -567,54 +626,6 @@ func (a *App) lspHover(tb *ideTab, req editor.HoverRequest, start, end int, fall
 					})
 				})
 			})
-		}
-	})
-	return true
-}
-
-// lspCompletion 补全:服务器的结果优先,空 / 失败时 fallback(本地符号 + 文件单词)。
-func (a *App) lspCompletion(tb *ideTab, req editor.CompletionRequest, fallback func()) bool {
-	s := a.lspReadyFor(tb.path)
-	if s == nil {
-		return false
-	}
-	uri := lsp.PathToURI(a.absPath(tb.path))
-	pos := lspPos(tb, req.Offset)
-	a.lspJob("complete", s, func() func() {
-		list, err := s.c.Completion(uri, pos)
-		sort.SliceStable(list, func(i, j int) bool {
-			ki, kj := list[i].SortText, list[j].SortText
-			if ki == "" {
-				ki = list[i].Label
-			}
-			if kj == "" {
-				kj = list[j].Label
-			}
-			return ki < kj
-		})
-		if len(list) > 300 {
-			list = list[:300]
-		}
-		return func() {
-			if err != nil || len(list) == 0 {
-				fallback()
-				return
-			}
-			items := make([]editor.Completion, 0, len(list))
-			for _, it := range list {
-				ins := it.InsertText
-				if it.TextEdit != nil && it.TextEdit.NewText != "" {
-					ins = it.TextEdit.NewText
-				}
-				if it.InsertTextFormat == 2 { // 代码片段:我们不支持,退回标签
-					ins = ""
-				}
-				if ins == it.Label {
-					ins = ""
-				}
-				items = append(items, editor.Completion{Label: strings.TrimSpace(it.Label), Detail: it.Detail, Kind: lspKind(it.Kind), Insert: ins, Documentation: it.Doc(), FilterText: it.FilterText})
-			}
-			tb.st.ShowCompletions(req.Offset-len(req.Prefix), items)
 		}
 	})
 	return true

@@ -93,6 +93,7 @@ type App struct {
 	graphTab                                             graphTabState
 	gi                                                   map[string]*gitInfo
 	lspH                                                 lspHub
+	completion                                           *completionSession
 	lspJobs                                              map[string]*lspJob
 	lspJobOrder                                          []string
 	wsDiagDemo                                           string
@@ -292,6 +293,9 @@ func (a *App) View(c *ui.Context) {
 	}
 	focusBefore := a.focusEditor
 	a.root(c)
+	if session := a.completion; session != nil && (!a.currentCompletion(session) || a.win != nil && focusBefore != session.tab && !session.tab.st.Focused()) {
+		a.closeCompletion()
+	}
 	if a.focusEditor == focusBefore {
 		a.focusEditor = nil
 	}

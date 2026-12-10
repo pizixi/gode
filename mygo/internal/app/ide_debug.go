@@ -11,6 +11,49 @@ import (
 	"gode/internal/workspace"
 )
 
+func (a *App) demoCompletionCandidates(session *completionSession) bool {
+	if !a.runDemo || a.proj != "" || a.ws != nil || session.path != demo.CompletionPath || session.req.Prefix != "Prin" || session.buffer.Len() != len(demo.CompletionSource) || session.buffer.String() != demo.CompletionSource {
+		return false
+	}
+	session.items, session.message = demo.CompletionItems(), ""
+	return true
+}
+
+func (a *App) demoCompletion(mode string) {
+	if !a.runDemo || a.proj != "" || a.ws != nil {
+		return
+	}
+	a.screen, a.ide.paneSel = ScreenWork, 0
+	a.ide.openFile(demo.CompletionPath, true)
+	tab := a.ide.cur()
+	if tab == nil || tab.buf == nil || tab.buf.String() != demo.CompletionSource {
+		return
+	}
+	offset := strings.Index(demo.CompletionSource, "fmt.Prin") + len("fmt.Prin")
+	tab.st.Select(offset, offset)
+	a.focusEditor = tab
+	session := a.beginCompletion(tab, editor.CompletionRequest{Offset: offset, Prefix: "Prin", Version: tab.buf.Version(), Explicit: true})
+	switch mode {
+	case "loading", "resolving":
+		session.message = "正在获取补全…"
+		if mode == "resolving" {
+			session.message = "正在准备补全…"
+		}
+		session.due = a.now().Add(2 * time.Second)
+		session.onDue = func() {
+			if a.demoCompletionCandidates(session) && mode == "resolving" {
+				a.acceptCompletion(session, 0)
+			}
+		}
+	case "empty":
+		session.message = "没有匹配的补全项"
+	case "error":
+		session.message, session.failed = "未能应用补全，文本未修改。", true
+	default:
+		a.demoCompletionCandidates(session)
+	}
+}
+
 // EditorDemo 用逗号分隔的「动作:参数」直达编辑器演示状态。
 func (a *App) EditorDemo(spec string) {
 	for _, act := range strings.Split(spec, ",") {
@@ -61,6 +104,9 @@ func (a *App) EditorDemo(spec string) {
 			continue
 		case "rename-syntax":
 			a.demoRenameSyntax(arg)
+			continue
+		case "completion":
+			a.demoCompletion(arg)
 			continue
 		case "tree-close":
 			if a.runDemo {

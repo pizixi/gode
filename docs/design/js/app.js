@@ -94,12 +94,15 @@
   state.largeText = params.get('large-text');
   state.encoding = params.get('encoding');
   state.editorRules = params.get('editorconfig');
+  state.completion = params.get('completion');
+  state.completionChoice = 0;
   state.commandNavigation = params.get('term') === 'commands' || params.get('right') === 'commands';
   state.diffOperation = params.get('operation');
   state.paletteLoad = params.get('palette');
   state.paletteIgnored = params.get('palette-ignored') === '1';
   state.restore = params.get('restore') !== '0';
   const sessionEditor = () => {
+    if (state.page === 'work' && state.completion) return IDE.completionExample(state.completion, state.completionChoice);
     if (tree.items.get(tree.opened)?.renameExample && !untitled) return WS.renameExample(tree.opened);
     if (tree.opened && !untitled) return IDE.editor({ empty: !state.treeFileOpen, createdFile: tree.opened, untitledTabs });
     if (state.page === 'work' && treeClosePreview) {
@@ -295,7 +298,7 @@
   }
   function showPalettePreview() {
     const mode = state.paletteLoad === 'files' ? '快速打开文件' : state.paletteLoad === 'commands' ? '执行命令' : '搜索命令与文件';
-    const items = state.paletteLoad === 'files' ? '<div class="row"><span class="grow">router.rs</span><span class="t3">api/src</span></div><div class="row"><span class="grow">router.rs</span><span class="t3">web/src</span></div>' : '<div class="row">Git：打开提交图谱</div>';
+    const items = state.paletteLoad === 'files' ? '<div class="row"><span class="grow">router.rs</span><span class="t3">api/src</span></div><div class="row"><span class="grow">router.rs</span><span class="t3">web/src</span></div>' : '<div class="row">Git：打开提交图谱</div>' + (state.page === 'work' ? `<button class="row" ${action('completion-open')}>触发代码补全 <kbd>Ctrl+Space</kbd></button>` : '');
     const extra = state.paletteLoad === 'loading' ? '<div class="row t3" role="status">正在查找文件…</div>' : '';
     const rules = state.paletteLoad === 'files' ? IDE.ignoreRulesToggle(state.paletteIgnored, 'palette-ignored') : '';
     $('#vmain').insertAdjacentHTML('beforeend', `<dialog id="palette-loading" aria-label="${mode}"><div class="dlg save-before"><div class="inp search-field">${ic('search', 's16')}<input class="grow" aria-label="${mode}" placeholder="${mode}" data-search-value="paletteQuery" autofocus>${rules}</div>${items}${extra}<button class="btn ghost" ${action('palette-close')}>关闭</button></div></dialog>`);
@@ -425,6 +428,9 @@
       $('[data-action="right-more"]')?.setAttribute('aria-expanded', 'false');
     }
     switch (id) {
+      case 'completion-pick': state.completionChoice = Number(control.dataset.index); state.completion = 'accepted'; break;
+      case 'completion-retry': state.completion = 'import'; break;
+      case 'completion-open': closePalettePreview(); state.completion = 'import'; break;
       case 'tree-new-file': case 'tree-new-folder': beginTreeCreate(id === 'tree-new-folder'); break;
       case 'tree-more':
         tree.menu = !tree.menu;
@@ -569,6 +575,15 @@
   });
   document.addEventListener('keydown', event => {
     if (event.isComposing) return;
+    if (state.page === 'work' && state.completion && !state.paletteLoad && !event.target.closest('input, textarea, select')) {
+      if (state.completion === 'import' && ['ArrowDown', 'ArrowUp'].includes(event.key)) state.completionChoice = 1 - state.completionChoice;
+      else if (state.completion === 'import' && ['Enter', 'Tab'].includes(event.key)) state.completion = 'accepted';
+      else if (event.key === 'Escape') state.completion = 'closed';
+      else if (event.ctrlKey && event.code === 'Space') state.completion = 'import';
+      else if (state.completion === 'accepted' && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') state.completion = 'closed';
+      else return;
+      event.preventDefault(); render(); return;
+    }
     if (tree.menu && event.key === 'Escape') { closeTreeMenu(); $('[data-action="tree-more"]')?.focus(); return; }
     if (event.target.closest('.tree-menu') && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
       event.preventDefault();

@@ -168,6 +168,14 @@ fn normalize(path: &str) -> String {
   /** 兼容旧调用:整个编辑区 = 工作区 */
   IDE.editor = (o = {}) => WS.html(o);
 
+  IDE.completionExample = (mode, choice) => {
+    const labels = ['Println', 'Printf'], accepted = mode === 'accepted';
+    const lines = ['package main', '', ...(accepted ? ['import "fmt"', ''] : []), 'func main() {', `    fmt.${accepted ? labels[choice] : 'Prin'}`, '}'];
+    const message = { loading: '正在获取补全…', resolving: '正在准备补全…', empty: '没有匹配的补全项', error: '未能应用补全，文本未修改。' }[mode];
+    const menu = mode === 'import' ? `${labels.map((name, index) => `<button class="it${index === choice ? ' on' : ''}" role="option" aria-selected="${index === choice}" data-action="completion-pick" data-index="${index}"><span class="ik f">ƒ</span><span class="grow">${name}</span><span class="k">附加编辑 · fmt</span></button>`).join('')}<div class="det">↑ ↓ 选择 · 回车 / Tab 接受 · Esc 取消</div>` : message ? `<div class="det" role="status">${message} ${mode === 'error' ? '<button class="btn sm" data-action="completion-retry">重新补全</button>' : ''}</div>` : '';
+    return `<div class="ws-in">${WS.tabStrip({ empty: true, createdFile: 'completion.go' })}<div class="ws-body"><div class="crumbs">docs / examples / completion.go</div><div class="code"><div class="gut">${lines.map((_, index) => `<div class="ln">${index + 1}</div>`).join('')}</div><div class="src-wrap"><div class="src">${lines.map(line => `<div class="ln">${esc(line)}</div>`).join('')}</div>${menu ? `<div class="ov comp pop" role="listbox" aria-label="代码补全" style="top:80px;left:55px">${menu}</div>` : ''}</div></div></div></div>`;
+  };
+
   IDE.termLines = () => `<span class="p">➜</span> <b>router-demo</b> <span class="d">git:(</span><span class="e">main</span><span class="d">)</span> cargo test router
 <span class="d">    Finished</span> test profile in 1.92s
 test matches_ignoring_case ... <span class="p">ok</span>

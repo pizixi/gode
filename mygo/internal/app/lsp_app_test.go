@@ -86,14 +86,42 @@ func TestLSPRealGopls(t *testing.T) {
 	// 补全:fmt. 之后
 	src := goDemoSrc
 	at := strings.Index(src, "fmt.Println") + len("fmt.")
-	got := make(chan int, 1)
-	_ = got
+	tb.st.Select(at, at)
 	a.completeAt(tb, editor.CompletionRequest{Offset: at, Prefix: "", Version: tb.buf.Version(), Explicit: true})
-	a.drainUI()
+	pump(func() bool {
+		if session := a.completion; session != nil {
+			for _, item := range session.items {
+				if item.Label == "Println" {
+					return true
+				}
+			}
+		}
+		return false
+	}, "fmt 的成员补全")
 	// 悬停:不报错即可(内容在弹层里),这里只验证请求链路不崩
 	w := strings.Index(goDemoSrc, "Greet(\"x\")") + 1
 	a.hoverAt(tb, editor.HoverRequest{Offset: w, Version: tb.buf.Version()})
 	a.drainUI()
+	const missingImport = "package main\n\nfunc main() {\n\tfmt.Prin\n}\n"
+	tb.buf.Set(missingImport)
+	at = strings.Index(missingImport, ".Prin") + len(".Prin")
+	tb.st.Select(at, at)
+	a.completeAt(tb, editor.CompletionRequest{Offset: at, Prefix: "Prin", Version: tb.buf.Version(), Explicit: true})
+	pump(func() bool {
+		if session := a.completion; session != nil {
+			for index, item := range session.items {
+				if item.Label == "Println" {
+					a.acceptCompletion(session, index)
+					break
+				}
+			}
+		}
+		text := tb.buf.String()
+		return strings.Contains(text, `"fmt"`) && strings.Contains(text, "fmt.Println")
+	}, "未保存文档的补全与自动导入")
+	if !tb.buf.Undo() || tb.buf.String() != missingImport {
+		t.Fatal("gopls 的补全和导入应一并撤销")
+	}
 }
 
 func TestLSPMissingServerShowsInstall(t *testing.T) {

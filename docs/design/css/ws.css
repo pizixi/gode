@@ -127,6 +127,7 @@
 .hover-card .doc { color: var(--tx-2); font-size: 12px; line-height: 1.55; }
 .hover-card .act { display: flex; gap: 10px; color: var(--ac-tx); font-size: var(--fs-ctl); padding-top: 5px; box-shadow: inset 0 1px var(--bd-1); }
 .comp { width: 300px; border-radius: var(--r-md); padding: 3px; }
+.comp button.it { width: 100%; text-align: left; }
 .comp .it { height: 22px; display: flex; align-items: center; gap: 7px; padding: 0 7px; border-radius: var(--r-sm); font: 12px var(--font-mono); }
 .comp .it.on { background: var(--ac-soft); color: var(--ac-tx); } .comp .it .k { font: 10px var(--font-ui); color: var(--tx-4); margin-left: auto; }
 .comp .it .ik { width: 14px; height: 14px; border-radius: 3px; display: grid; place-items: center; font: 700 9px var(--font-ui); color: var(--on-ac); background: var(--c-vio); flex: none; }

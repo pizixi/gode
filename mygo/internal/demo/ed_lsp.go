@@ -6,3 +6,19 @@
 //
 // 若日后要在演示中模拟 InlayHint / 真实 LSP 格式化,可在此包实现 FakeLSP Client 并在 lsp_app 里对 proj=="" 分支接线。
 package demo
+
+import "gode/internal/lsp"
+
+const CompletionPath = "docs/examples/completion.go"
+const CompletionSource = "package main\n\nfunc main() {\n\tfmt.Prin\n}\n"
+
+func CompletionItems() []lsp.CompletionItem {
+	var items []lsp.CompletionItem
+	for _, name := range []string{"Println", "Printf"} {
+		span := lsp.Range{Start: lsp.Position{Line: 3, Character: 5}, End: lsp.Position{Line: 3, Character: 9}}
+		at := lsp.Position{Line: 1}
+		item := lsp.CompletionItem{Label: name, Kind: 3, Detail: "fmt", TextEdit: &lsp.CompletionEdit{Range: &span, NewText: name}, AdditionalTextEdits: []lsp.TextEdit{{Range: lsp.Range{Start: at, End: at}, NewText: "\nimport \"fmt\"\n"}}}
+		items = append(items, item)
+	}
+	return items
+}

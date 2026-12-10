@@ -60,6 +60,7 @@ fn normalize(path: &str) -> String {
 // Sandbox 返回演示用的沙盒项目 router-demo(内存文件系统)。
 func Sandbox() *workspace.Mem {
 	files := map[string]string{
+		CompletionPath:  CompletionSource,
 		"src/router.rs": routerSrc,
 		"src/main.rs": `mod router;
 mod server;

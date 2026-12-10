@@ -42,7 +42,7 @@ func (a *App) problemDiags(scope string) map[string][]lsp.Diagnostic {
 		if tb.buf == nil || tb.diff || tb.virt != "" {
 			continue
 		}
-		if s := a.lspFor(tb.path); s == nil || s.docs[tb.path] == nil {
+		if s := a.lspFor(tb.path); s == nil || !s.tracks(tb.path) {
 			continue
 		}
 		if ds := a.lspH.diags[tb.path]; len(ds) > 0 {

@@ -28,7 +28,9 @@ func (a *App) lspOnCrash(key string, s *lspSess) {
 				return
 			}
 			lspStop(s.c, s.cmd) // 先取值再置 nil:goroutine 里不再回头读 s.c / s.cmd
+			s.docsMu.Lock()
 			s.c, s.cmd = nil, nil
+			s.docsMu.Unlock()
 			s.state = lspStarting
 			a.lspStart(key, s)
 		})

@@ -141,6 +141,7 @@ func (d *ide) fileSyms(p string) []symbols.Symbol {
 
 // invalidate 磁盘内容变了(保存 / 替换 / 刷新)后丢掉读盘缓存。
 func (d *ide) invalidate() {
+	d.symEpoch++
 	d.textCache, d.symCache = nil, nil
 }
 
@@ -399,53 +400,6 @@ func (a *App) hoverLocal(tb *ideTab, req editor.HoverRequest, w string, s, e int
 			})
 		})
 	})
-}
-
-// completeAt 补全:项目里的符号 + 当前文件里出现过的单词。
-func (a *App) completeAt(tb *ideTab, req editor.CompletionRequest) {
-	if a.lspCompletion(tb, req, func() { a.completeLocal(tb, req) }) {
-		return
-	}
-	a.completeLocal(tb, req)
-}
-
-// completeLocal 本地补全:项目符号 + 当前文件单词。
-func (a *App) completeLocal(tb *ideTab, req editor.CompletionRequest) {
-	seen := map[string]bool{}
-	var items []editor.Completion
-	add := func(label, detail string, k editor.CompletionKind, doc string) {
-		if seen[label] || label == req.Prefix {
-			return
-		}
-		seen[label] = true
-		items = append(items, editor.Completion{Label: label, Detail: detail, Kind: k, Documentation: doc})
-	}
-	for _, p := range a.ide.codeFiles() {
-		for _, s := range a.ide.fileSyms(p) {
-			if s.Kind == "h" || s.Kind == "impl" || s.Kind == "mod" {
-				continue
-			}
-			add(s.Name, path.Base(p), symKind(s.Kind), s.Detail)
-		}
-	}
-	src := tb.buf.String()
-	for _, ln := range strings.Split(src, "\n") {
-		for from := 0; from < len(ln); {
-			if !symbols.IsWordByte(ln[from]) {
-				from++
-				continue
-			}
-			to := from
-			for to < len(ln) && symbols.IsWordByte(ln[to]) {
-				to++
-			}
-			if w := ln[from:to]; len(w) > 3 && !symbols.IsKeyword(w) {
-				add(w, "当前文件", editor.CompletionText, "")
-			}
-			from = to
-		}
-	}
-	tb.st.ShowCompletions(req.Offset-len(req.Prefix), items)
 }
 
 func symKind(k string) editor.CompletionKind {

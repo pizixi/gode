@@ -182,6 +182,10 @@ func (a *App) palCommands() (cmds []palItem, common map[int]bool) {
 		}
 		add("layers", "块注释", a.shortcutLabel("blockComment"), "用块注释包裹选区;无块注释时改用行注释。", a.toggleBlockComment)
 		okMc, whyMc := a.tbCodeEditable(tb)
+		addPal("code", "触发代码补全", "Ctrl+Space", "在光标处请求候选；接受时一并应用语言服务器返回的导入编辑。", okMc, whyMc, func() {
+			a.focusEditor = tb
+			tb.st.Run(editor.ShowCompletions)
+		})
 		addPal("cursor", "添加下一个匹配", a.shortcutLabel("selectNext"), "在当前词上重复添加选区。", okMc, whyMc, func() { a.mcRun(tb, editor.SelectNext) })
 		addPal("cursor", "选中所有匹配", a.shortcutLabel("selectAllMatches"), "把当前词的所有出现变成多个光标。", okMc, whyMc, func() { a.mcRun(tb, editor.SelectAllMatches) })
 		addPal("cursor", "回到单光标", "Esc", "只保留主插入点。", okMc, whyMc, func() { a.mcSingle(tb) })

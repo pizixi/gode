@@ -80,6 +80,9 @@ func (a *App) codeView(c *ui.Context, tb *ideTab) {
 		st.Select(tb.buf.Offset(p0), tb.buf.Offset(editor.Pos{Line: r[0], Col: r[2]}))
 	}
 	st.OnInput = func(ev ui.InputEvent) bool {
+		if a.completionInput(tb, ev) {
+			return true
+		}
 		if a.edMcInput(tb, ev) {
 			return true
 		}
@@ -119,6 +122,7 @@ func (a *App) codeView(c *ui.Context, tb *ideTab) {
 					a.linkUnderline(c, tb)
 					a.stickyScroll(c, tb)
 				})
+				a.completionOverlay(c, tb, ev)
 			})
 			if !a.wsNarrowMM() && a.prefs.Bool(pMinimap, true) {
 				a.minimap(c, tb)

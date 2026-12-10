@@ -338,17 +338,10 @@ func (a *App) lspWsDidOpen(s *lspSess, key string, gen int, files []string) (int
 			continue
 		}
 		uri := lsp.PathToURI(filepath.Join(a.proj, rel))
-		ver := 1
-		if d := s.docs[rel]; d != nil {
-			ver = d.ver + 1
-		} else {
-			s.docs[rel] = &lspDoc{ver: ver}
-		}
 		done := make(chan struct{})
-		s.do(func() {
-			defer close(done)
-			_ = s.c.DidOpen(uri, s.spec.LangID(rel), ver, text)
-		})
+		if !s.syncDiagnosticText(rel, uri, text, done) {
+			return n, "文档同步队列未就绪，请重新检查", false
+		}
 		select {
 		case <-done:
 		case <-time.After(10 * time.Second):
