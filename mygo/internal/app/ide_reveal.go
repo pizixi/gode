@@ -16,6 +16,14 @@ func (a *App) showFileTree() {
 	}
 }
 
+func (d *ide) activeTreeFileDir() string {
+	tab := d.cur()
+	if !isFileTab(tab) || tab.diff || workspace.IsExternalPath(tab.path) {
+		return ""
+	}
+	return parentDir(tab.path)
+}
+
 func (d *ide) syncTreeAfterTabClose(closedPath string) {
 	if closedPath == "" {
 		return

@@ -145,10 +145,11 @@ func (a *App) treeViewport(c *ui.Context) ui.Element {
 	if d.rootShut {
 		return ui.Spacer(c).Grow(1)
 	}
+	fileDir := d.activeTreeFileDir()
 	if d.fltActive() {
 		// 过滤结果是递归画出来的(没有虚拟列表),自己放进一个滚动容器
 		return sideVScroll(c, "files", &d.treeSt).Grow(1).MinHeight(0).Children(func() {
-			ui.Column(c).Children(func() { a.treeFiltered(c, "", 0) })
+			ui.Column(c).Children(func() { a.treeFiltered(c, "", 0, fileDir) })
 		})
 	}
 	a.resolveCreateTarget()
@@ -172,7 +173,7 @@ func (a *App) treeViewport(c *ui.Context) ui.Element {
 		}
 	} else if d.revealTo != "" {
 		for i, ln := range lines {
-			if treeLinePath(ln) == d.revealTo {
+			if ln.represents(d.revealTo) {
 				d.treeHit = i
 				break
 			}
@@ -180,7 +181,7 @@ func (a *App) treeViewport(c *ui.Context) ui.Element {
 	}
 	list := ui.List(c, &d.treeList, len(lines), func(i int) {
 		if i < len(lines) {
-			a.treeLineAt(c, lines[i], i)
+			a.treeLineAt(c, lines[i], i, fileDir)
 		}
 	}).Grow(1).MinHeight(0).TrackScroll(&d.treeSt)
 	return kit.ApplyNativeScroll(sideScrollEdge(c, list), "files", &d.treeSt, false, true)
@@ -311,7 +312,7 @@ func (d *ide) visible(dir string, es []workspace.Entry) []workspace.Entry {
 	return out
 }
 
-func (a *App) treeRow(c *ui.Context, e workspace.Entry, depth, row int) {
+func (a *App) treeRow(c *ui.Context, e workspace.Entry, depth, row int, fileDir string) {
 	t := a.tk
 	d := a.ide
 	on := d.sel == e.Path // 文件夹点过之后也高亮,否则只看得到文件被选中
@@ -376,11 +377,7 @@ func (a *App) treeRow(c *ui.Context, e workspace.Entry, depth, row int) {
 			kit.SelBar(c)
 		}
 		if e.Dir {
-			icon := "chevR"
-			if d.open[e.Path] || d.fltActive() { // 过滤时目录一律展开(命中项藏在里面)
-				icon = "chevD"
-			}
-			kit.Ic(c, icon, kit.S12).TextColor(t.Tx3)
+			a.treeDisclosure(c, r, d.open[e.Path] || d.fltActive(), e.Path == fileDir)
 			folderCol := map[bool]ui.Color{true: t.Tx4, false: t.Tx3}[treeDirMuted(e.Name, e.Path, dagg)]
 			if depth == 0 && a.multiRoot() {
 				folderCol = a.rootFolderColor(e.Name) // 多根顶层:活动仓库强调色、非仓库更淡、其余次级色

@@ -26,6 +26,17 @@
     tree.selected = tree.roots[0];
   }
   const treeParent = path => path.slice(0, Math.max(0, path.lastIndexOf('/')));
+  const parentPreview = state.page === 'work' && ['nested', 'compact'].includes(params.get('tree-parent'));
+  if (parentPreview) {
+    const file = params.get('tree-parent') === 'compact' ? 'compact/only/a/b/chain.rs' : 'src/handlers/users.rs';
+    for (let dir = treeParent(file); dir; dir = treeParent(dir)) {
+      tree.items.set(dir, { icon: 'folder' });
+      tree.open.add(dir);
+    }
+    tree.items.set(file, { icon: 'code' });
+    tree.opened = tree.selected = file;
+    state.treeFileOpen = false;
+  }
   const treeSelection = page => tree.selected ?? (page !== 'empty' && state.treeFileOpen ? 'src/router.rs' : '');
   function beginTreeCreate(folder, selected = treeSelection(state.page)) {
     if (tree.readOnly || tree.draft?.pending) return;
@@ -92,7 +103,13 @@
   state.replacement = params.get('replace');
   state.searchIgnored = params.get('ignored') === '1';
   state.searchDetails = params.get('details') === '1' || (state.searchIgnored && params.get('details') !== '0');
-  const projectTree = page => IDE.tree(tree, treeSelection(page), page === 'work' && treeClosePreview, state.platform);
+  const activeTreeDir = page => {
+    if (isEmptyPage(page) || untitled || page === 'diff' || page === 'merge') return '';
+    if (tree.opened) return treeParent(tree.opened);
+    if (state.completion || state.largeText || state.encoding || state.external === 'diff' || state.session === 'draft-compare') return '';
+    return state.treeFileOpen ? treeParent('src/router.rs') : '';
+  };
+  const projectTree = page => IDE.tree(tree, treeSelection(page), page === 'work' && treeClosePreview, state.platform, activeTreeDir(page));
   const treeOnRight = () => state.rightOpen && state.rightFiles;
   const sidebarBody = page => page === 'welcome' ? '' : state.nav === 'scm' ? IDE.scm({ graph: true }) : state.nav === 'search' ? IDE.search({ rep: true, selected: editorPreview.searchHit, replacement: state.replacement, details: state.searchDetails, includeIgnored: state.searchIgnored }) : (treeOnRight() ? '<div class="grow t3 fs-cap">文件树已在右侧显示</div>' : projectTree(page)) + IDE.treeSections();
   const rightPanel = page => IDE.rightPanel(state, !state.rightFiles ? '' : page === 'welcome' || state.rightEmpty === 'no-project' ? `<div class="right-term-state">打开项目文件夹后可浏览文件${U.btn('打开文件夹…', 'sm ghost', '', action('right-folder'))}</div>` : projectTree(page));
@@ -488,7 +505,13 @@
         tree.selected = path;
         if (tree.items.get(path)?.icon === 'folder') {
           if (tree.open.has(path)) tree.open.delete(path); else tree.open.add(path);
-        } else if (tree.items.get(path)?.created) { tree.opened = path; untitled = null; return show('work'); }
+        } else {
+          untitled = null;
+          tree.opened = path === 'src/router.rs' ? '' : path;
+          if (!tree.opened) state.treeFileOpen = true;
+          else if (isEmptyPage(state.page)) state.treeFileOpen = false;
+          return show('work');
+        }
         break;
       }
       case 'tree-created-close': tree.opened = ''; tree.selected = null; if (!state.treeFileOpen) return show('empty'); break;
@@ -694,7 +717,7 @@
   document.addEventListener('input', event => {
     if (event.target.id === 'tree-filter-input') {
       tree.query = event.target.value;
-      const { count, rows } = IDE.treeResults(tree, treeSelection(state.page), state.page === 'work' && treeClosePreview);
+      const { count, rows } = IDE.treeResults(tree, treeSelection(state.page), state.page === 'work' && treeClosePreview, activeTreeDir(state.page));
       $('#tree-results').innerHTML = rows;
       $('#tree-filter-count').textContent = tree.query.trim() ? `${count} 项` : '';
       $('.tree-filter [data-action="tree-filter-clear"]').hidden = !tree.query.trim();

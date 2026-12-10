@@ -107,6 +107,7 @@ button.tr { width: 100%; text-align: start; }
 .tr .car { color: var(--tx-4); } .tr .g { margin-left: auto; font-size: 10px; font-weight: var(--fw-bold); flex: none; }
 .tr.gm { color: var(--warn); } .tr.ga { color: var(--ok); }
 .tr.dir { color: var(--tx-1); }
+.tr.file-parent .car { color: var(--ac-tx); background: var(--ac-soft); border-radius: var(--r-sm); }
 .tree-tools { display: inline-flex; flex: none; }
 .tree-h { position: relative; }
 .tree-menu { position: absolute; z-index: 5; inset: 100% 3px auto auto; width: min(190px, 100%); color: var(--tx-1); font-size: var(--fs-body); letter-spacing: normal; }

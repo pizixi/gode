@@ -1,6 +1,8 @@
 package app
 
 import (
+	"strings"
+
 	"github.com/egoist/mygo/ui"
 	"gode/internal/workspace"
 )
@@ -123,7 +125,15 @@ func treeLinePath(ln treeLine) string {
 	return ln.entry.Path
 }
 
-func (a *App) treeLineAt(c *ui.Context, ln treeLine, row int) {
+func (ln treeLine) represents(path string) bool {
+	if path == "" {
+		return false
+	}
+	return path == ln.entry.Path || ln.compact && (path == ln.tail ||
+		strings.HasPrefix(path, ln.entry.Path+"/") && strings.HasPrefix(ln.tail, path+"/"))
+}
+
+func (a *App) treeLineAt(c *ui.Context, ln treeLine, row int, fileDir string) {
 	switch ln.newKind {
 	case "new", "newdir":
 		a.fileOpInput(c, ln.depth, ln.newKind == "newdir", "file")
@@ -133,8 +143,8 @@ func (a *App) treeLineAt(c *ui.Context, ln treeLine, row int) {
 		return
 	}
 	if ln.compact {
-		a.treeCompactRow(c, ln.tail, ln.label, ln.depth, row)
+		a.treeCompactRow(c, ln, row, fileDir)
 		return
 	}
-	a.treeRow(c, ln.entry, ln.depth, row)
+	a.treeRow(c, ln.entry, ln.depth, row, fileDir)
 }

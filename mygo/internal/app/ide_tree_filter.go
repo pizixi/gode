@@ -133,7 +133,7 @@ func (a *App) treeFilterBar(c *ui.Context) {
 }
 
 // treeFiltered 与 treeDir 同形,但只画命中的路径、目录强制展开。
-func (a *App) treeFiltered(c *ui.Context, dir string, depth int) {
+func (a *App) treeFiltered(c *ui.Context, dir string, depth int, fileDir string) {
 	d := a.ide
 	d.fltCompute()
 	if dir == "" && d.fltN == 0 {
@@ -147,9 +147,9 @@ func (a *App) treeFiltered(c *ui.Context, dir string, depth int) {
 		if !d.fltVis[e.Path] {
 			continue
 		}
-		a.treeRow(c, e, depth, 0)
+		a.treeRow(c, e, depth, 0, fileDir)
 		if e.Dir {
-			a.treeFiltered(c, e.Path, depth+1)
+			a.treeFiltered(c, e.Path, depth+1, fileDir)
 		}
 	}
 }

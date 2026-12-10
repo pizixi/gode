@@ -27,12 +27,12 @@ func (d *ide) compactFolderTail(start, stop string) (tail, label string, ok bool
 	return cur, cur[strings.LastIndexByte(start, '/')+1:], true
 }
 
-func (a *App) treeCompactRow(c *ui.Context, tail, label string, depth, row int) {
-	t := a.tk
+func (a *App) treeCompactRow(c *ui.Context, line treeLine, row int, fileDir string) {
 	d := a.ide
+	tail := line.tail
 	expanded := d.open[tail]
-	on := d.sel == tail || strings.HasPrefix(d.sel, tail+"/")
-	r := a.treeNavDrop(kit.RowEl(c.Key("tr-cmp-"+tail), on), row).PaddingStart(6 + float32(depth)*14).Gap(6)
+	on := line.represents(d.sel)
+	r := a.treeNavDrop(kit.RowEl(c.Key("tr-cmp-"+tail), on), row).PaddingStart(6 + float32(line.depth)*14).Gap(6)
 	kit.CtxMenu(r, func(m *ui.Menu) { a.treeMenu(m, tail, true) })
 	if r.Clicked() {
 		a.filesFocus = true
@@ -43,12 +43,8 @@ func (a *App) treeCompactRow(c *ui.Context, tail, label string, depth, row int) 
 		if on {
 			kit.SelBar(c)
 		}
-		icon := "chevR"
-		if expanded {
-			icon = "chevD"
-		}
-		kit.Ic(c, icon, kit.S12).TextColor(t.Tx3)
+		a.treeDisclosure(c, r, expanded, line.represents(fileDir))
 		kit.Ic(c, "folder", kit.S14)
-		ui.Text(c, label).Grow(1).SingleLine().FontFeatures("tnum")
+		ui.Text(c, line.label).Grow(1).SingleLine().FontFeatures("tnum")
 	})
 }

@@ -1,6 +1,24 @@
 package app
 
-import "testing"
+import (
+	"testing"
+
+	"gode/internal/workspace"
+)
+
+func TestCompactTreeRowDoesNotSelectDescendants(test *testing.T) {
+	line := treeLine{entry: workspace.Entry{Path: "api/src", Dir: true}, compact: true, tail: "api/src/only/b"}
+	for _, dir := range []string{"api/src", "api/src/only", "api/src/only/b"} {
+		if !line.represents(dir) {
+			test.Errorf("紧凑行应代表显示出来的目录：%s", dir)
+		}
+	}
+	for _, other := range []string{"", "api", "api/src/on", "api/src/only/bb", "api/src/only/b/child", "api/src/only/b/main.go", "web/src/only/b"} {
+		if line.represents(other) {
+			test.Errorf("选中 %q 不应同时选中紧凑目录行", other)
+		}
+	}
+}
 
 func TestCompactFolderTail(t *testing.T) {
 	a, _ := demoIDE(t)

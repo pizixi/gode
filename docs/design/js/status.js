@@ -20,6 +20,7 @@
     ['双击编辑区空白处新建', '左键双击标签与右侧工具之间的空位，或没有标签的编辑器组正文空白，在对应组打开 Untitled-1、Untitled-2… 并聚焦正文。单击、右键、双击已有标签、按钮、正文或右侧面板不新建。编辑可撤销，首次保存通过系统对话框选择位置，成功才以真实路径替换标签；取消或失败保留内容，可重试。手动关闭空白标签无需确认，修改后仍可选择保存、放弃或取消。预览：双击 #page=empty 或 #page=welcome 的空白区域；演示版：GODE_ED=untitled:empty、edited、saving 或 error，保存只写沙盒。', '已实现 · 未实机测试'],
     sideScroll,
     treeContext,
+    ['文件树选中项与所在目录', '整行选中底色只表示树中选中的条目。当前分栏打开项目文件时，仅直属目录的箭头显示淡强调色底，不给祖先目录加选中底色。紧凑目录链也遵循此规则：点击链可以选中它，打开链下的文件不会同时选中链。展开、收起目录不切换活动文件；目录提示不改变新建位置或 Git 状态色。多根工作区按完整路径区分；单项目根目录文件、项目外文件、差异和无文件标签不标记目录行。预览：#page=work&amp;tree-parent=nested 或 compact；可切换文件、折叠目录或关闭标签。演示版：GODE_ED=open:src/handlers/users.rs 或 open:compact/only/a/b/chain.rs。', '已实现 · 未实机测试'],
     ['文件树新建文件与文件夹', '选中文件夹时建在其中，选中文件时建在同级，没有项目内选中项时建在项目根。目录仍在读取时不清除命名；原目录无法显示时保留输入，退到最近可见的父目录或项目根，多根工作区优先留在所属文件夹，并在命名行说明实际创建位置。Enter 创建，Esc 或点别处取消。后台写入期间显示进度，重名或写入失败可改正后重试。成功后只更新受影响的目录链；普通新文本不重复读盘，新文件夹选中并展开。预览：#page=work&amp;tree-create=file、folder、pending、error 或 fallback；演示版：GODE_ED=newfile:src:、newdir:src: 或 tree-create:pending、tree-create:error、tree-create:fallback。', '已实现 · 未实机测试'],
     ['文件树行缓存', '未启用过滤时只构建可见行，重绘时直接比较展开状态并复用现有树行。展开、收起及目录更新后按当前目录内容刷新。', '已实现 · 未实机测试'],
     ['文件树过滤入口', '项目标题不再单列漏斗；在「更多操作 → 过滤文件」切换过滤条，菜单用勾选表示当前状态。文件树内 Ctrl+F（macOS 为 ⌘F）仍可切换，Esc 关闭并清空；单独清空关键词保留过滤条。预览：#page=work&amp;tree-menu=1 或 #page=work&amp;tree-filter=router；演示版：GODE_ED=treefilter:router。', '已实现 · 未实机测试'],
