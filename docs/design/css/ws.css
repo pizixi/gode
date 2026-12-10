@@ -224,4 +224,4 @@
 .we-row:hover { background: var(--fill-1); } .we-row:focus-visible { outline: none; box-shadow: var(--ring); } .we-row .ic { color: var(--tx-2); flex: none; } .we-row .m { flex: none; }
 .we-none { padding: 10px 12px; color: var(--tx-3); font-size: var(--fs-cap); }
 
-.lnk { cursor: pointer; }
+.lnk { color: light-dark(#0a3069, #a5d6ff); text-decoration: underline solid currentColor 1px; text-decoration-skip-ink: none; cursor: pointer; }

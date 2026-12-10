@@ -103,7 +103,7 @@ func (a *App) codeView(c *ui.Context, tb *ideTab) {
 		a.blockCmtBanner(c, tb)
 		a.extmodBanner(c, tb)
 		ui.Row(c).Grow(1).MinHeight(0).Clip().Children(func() { // 裁剪:编辑器画不出自己的矩形(拖动面板时落后一帧也不盖住底部面板)
-			ev := editor.View(c.Key("ed-"+tb.id), st).Grow(1).MinWidth(0).FillHeight()
+			ev := a.editorWithDefinitionLink(c, tb)
 			if a.focusEditor == tb {
 				ev.Focus()
 				a.focusEditor = nil
@@ -114,7 +114,6 @@ func (a *App) codeView(c *ui.Context, tb *ideTab) {
 			if w := ev.Bounds().W; w > 0 { // 行末追溯提示按它算剩余宽度(blameRoom)
 				a.ide.edViewW = w
 			}
-			a.linkHover(c, tb, ev)
 			ev.Children(func() {
 				ui.Box(c).Key("code-inline-overlays").Absolute().Left(0).Right(0).Top(0).Bottom(0).PassThrough().
 					HandleInput(func(ui.InputEvent) bool { return false }).Children(func() {

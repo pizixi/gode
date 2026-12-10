@@ -273,7 +273,6 @@ func (a *App) attachEditor(tb *ideTab) {
 	}
 	tb.hooked = true
 	st := tb.st
-	st.NoDefinitionLink = true
 	st.OnDefinition = func(off int) { a.goDefAt(tb, off) }
 	st.OnHover = func(req editor.HoverRequest) { a.hoverAt(tb, req) }
 	st.OnCompletion = func(req editor.CompletionRequest) { a.completeAt(tb, req) }

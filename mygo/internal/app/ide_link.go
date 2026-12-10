@@ -135,18 +135,17 @@ func (a *App) linkProbeDef(tb *ideTab, off int, w string, ver uint64, s *lspSess
 	})
 }
 
-func (a *App) linkHover(c *ui.Context, tb *ideTab, ev ui.Element) {
+func (a *App) editorWithDefinitionLink(c *ui.Context, tb *ideTab) ui.Element {
+	surface := ui.Column(c.Key("ed-surface-" + tb.id)).Grow(1).MinWidth(0).FillHeight()
 	tb.definitionHover = false
-	if tb.st == nil || tb.buf == nil || tb.diff || c.Modifiers() != ui.Cmd {
-		return
+	if !tb.diff && !tb.st.NoDefinitionClick && c.Modifiers() == ui.Cmd && surface.Hovered() {
+		if x, y, over := surface.PointerPosition(); over {
+			word, start := definitionWordAt(tb, x, y)
+			tb.definitionHover = a.linkJumpable(tb, word, start)
+		}
 	}
-	x, y, ok := ev.PointerPosition()
-	if !ok {
-		return
-	}
-	word, start := definitionWordAt(tb, x, y)
-	if a.linkJumpable(tb, word, start) {
-		tb.definitionHover = true
-		ev.Cursor(ui.CursorPointer)
-	}
+	tb.st.NoDefinitionLink = !tb.definitionHover
+	var view ui.Element
+	surface.Children(func() { view = editor.View(c.Key("ed-"+tb.id), tb.st).Fill() })
+	return view
 }
