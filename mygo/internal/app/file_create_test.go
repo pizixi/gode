@@ -32,6 +32,7 @@ func TestTreeCreateReusesUnrelatedListings(t *testing.T) {
 		return "", false
 	})
 	docs := model.listing("docs")
+	model.listing("")
 	clear(fs.lists)
 	old := &treeDirRead{}
 	model.listPend["src"] = old

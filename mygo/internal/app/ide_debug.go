@@ -68,8 +68,13 @@ func (a *App) EditorDemo(spec string) {
 			}
 			continue
 		case "tree-create":
-			if a.runDemo && a.proj == "" && a.ws == nil && a.hasEditorProject() && !a.fo.creating() && (arg == "pending" || arg == "error") {
+			if a.runDemo && a.proj == "" && a.ws == nil && a.hasEditorProject() && !a.fo.creating() && (arg == "pending" || arg == "error" || arg == "fallback") {
 				a.screen = ScreenWork
+				if arg == "fallback" {
+					a.ide.sel = "src/removed/old.rs"
+					a.beginNewAtSelection(false)
+					continue
+				}
 				a.beginNew("src", false)
 				if arg == "pending" {
 					a.fo.buf, a.fo.demoEnd = "routes.rs", a.now().Add(3*time.Second)

@@ -19,6 +19,7 @@ type treeLineKey struct {
 	project, filter      string
 	operation, dir, path string
 	rootShut, multiRoot  bool
+	locating             bool
 }
 
 func (d *ide) treeLineOpenMatches() bool {
@@ -41,6 +42,7 @@ func (a *App) treeLineCache() []treeLine {
 		project: d.fs.Name(), filter: d.fltKey,
 		operation: a.fo.kind, dir: a.fo.dir, path: a.fo.path,
 		rootShut: d.rootShut, multiRoot: a.multiRoot(),
+		locating: a.fo.locate != nil,
 	}
 	sameOpen := d.treeLineOpenMatches()
 	if sameOpen && key == d.treeLineKey && d.treeLineBuf != nil {
@@ -68,7 +70,7 @@ func (a *App) buildTreeLines() []treeLine {
 	out := []treeLine{}
 	var walk func(dir string, depth int)
 	walk = func(dir string, depth int) {
-		if o := a.fo; (o.kind == "new" || o.kind == "newdir") && o.dir == dir && !(dir == "" && a.multiRoot()) {
+		if o := a.fo; o.newEntry() && o.locate == nil && o.dir == dir && !(dir == "" && a.multiRoot()) {
 			d.treeOpRow = len(out)
 			out = append(out, treeLine{depth: depth, newKind: o.kind})
 		}

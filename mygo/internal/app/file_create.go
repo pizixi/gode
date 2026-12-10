@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"os"
 	"path"
 	"time"
@@ -21,7 +22,7 @@ type createdListing struct {
 }
 
 func (a *App) createTreeEntry(mutable workspace.Mutable, name string) {
-	if a.fo.creating() {
+	if a.fo.creating() || a.fo.locate != nil {
 		return
 	}
 	if err := workspace.ValidPath(name); err != nil {
@@ -34,7 +35,7 @@ func (a *App) createTreeEntry(mutable workspace.Mutable, name string) {
 	a.fo.create, a.fo.focus, a.fo.err = job, false, ""
 	a.bg("新建文件树条目", func() func() {
 		defer diag.SpanSlow("ide", "新建文件树条目", 150*time.Millisecond, "path", job.target)()
-		err := mutable.Create(job.target, job.folder)
+		err := workspace.CreateIn(mutable, base, name, job.folder)
 		var listings []createdListing
 		var snap *diskSnap
 		if err == nil {
@@ -68,6 +69,11 @@ func (a *App) createTreeEntry(mutable workspace.Mutable, name string) {
 			}
 			if err != nil {
 				a.fo.create, a.fo.focus, a.fo.err = nil, true, opErrText(err, name)
+				if errors.Is(err, os.ErrNotExist) {
+					model.dropLists()
+					a.fo.locate = &treeCreateTarget{path: base}
+					a.fo.err = "原创建位置已失效，请确认位置后重试"
+				}
 				return
 			}
 			a.fo = fileOp{}

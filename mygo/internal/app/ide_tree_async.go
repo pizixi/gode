@@ -16,7 +16,7 @@ func (d *ide) cacheListing(dir string, entries []workspace.Entry) {
 	if d.listLast == nil {
 		d.listLast = make(map[string][]workspace.Entry)
 	}
-	visible := d.visible(entries)
+	visible := d.visible(dir, entries)
 	d.listCache[dir], d.listLast[dir] = visible, visible
 	d.treeLineBuf = nil
 }

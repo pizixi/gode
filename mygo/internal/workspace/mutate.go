@@ -69,6 +69,10 @@ func (m *Mem) Create(p string, dir bool) error {
 	p = strings.Trim(p, "/")
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	return m.createLocked(p, dir)
+}
+
+func (m *Mem) createLocked(p string, dir bool) error {
 	if m.existsLocked(p) {
 		return ErrExist
 	}
@@ -227,6 +231,55 @@ func (o *OS) Create(p string, dir bool) error {
 		return err
 	}
 	return f.Close()
+}
+
+func CreateIn(mutable Mutable, parent, name string, folder bool) error {
+	if err := ValidPath(name); err != nil {
+		return err
+	}
+	switch fs := mutable.(type) {
+	case *OS:
+		base, err := fs.safe(parent)
+		if err != nil {
+			return err
+		}
+		root, err := os.OpenRoot(base)
+		if err != nil {
+			return err
+		}
+		defer root.Close()
+		local := filepath.FromSlash(strings.TrimSuffix(name, "/"))
+		if err := root.MkdirAll(filepath.Dir(local), 0o755); err != nil {
+			return err
+		}
+		if folder {
+			return root.Mkdir(local, 0o755)
+		}
+		file, err := root.OpenFile(local, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+		if err != nil {
+			return err
+		}
+		return file.Close()
+	case *Multi:
+		index, subdir, found := fs.Split(parent)
+		if !found {
+			return os.ErrNotExist
+		}
+		child, ok := Unwrap(fs.roots[index].FS).(Mutable)
+		if !ok {
+			return os.ErrPermission
+		}
+		return CreateIn(child, subdir, name, folder)
+	case *Mem:
+		fs.mu.Lock()
+		defer fs.mu.Unlock()
+		if _, file := fs.files[parent]; parent != "" && (file || !fs.existsLocked(parent)) {
+			return os.ErrNotExist
+		}
+		return fs.createLocked(path.Join(parent, name), folder)
+	default:
+		return mutable.Create(path.Join(parent, name), folder)
+	}
 }
 
 func (o *OS) Rename(from, to string) error {

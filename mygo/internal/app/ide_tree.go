@@ -63,6 +63,7 @@ func (a *App) filesView(c *ui.Context) {
 						head := ui.ButtonBase(c.Key("tree-root-head")).Grow(1).MinWidth(0).Clip().Height(theme.Px(26)).Justify(ui.Start).Gap(5).AlignItems(ui.Center).
 							TextColor(t.Tx3).FontSize(theme.Px(11.5)).FontWeight(500).Cursor(ui.CursorDefault)
 						if head.Clicked() {
+							d.sel, d.revealTo = "", ""
 							d.rootShut = !d.rootShut
 							diag.L("ide").Info("折叠文件树根", "折叠", d.rootShut)
 						}
@@ -96,7 +97,7 @@ func (a *App) filesView(c *ui.Context) {
 									tip = ro
 								}
 								kit.Ib(c.Key(key), icon, kit.IbOpt{Small: true, Tip: tip, Disabled: ro != "" || a.fo.creating()}).
-									OnClick(func() { a.beginNew(a.newTargetDir(), directory) })
+									OnClick(func() { a.beginNewAtSelection(directory) })
 							}
 							newButton("tree-new-file", "filePlus", "新建文件", false)
 							if !a.multiRoot() {
@@ -125,15 +126,24 @@ func (a *App) filesView(c *ui.Context) {
 								ui.Column(c).Children(func() { a.treeFiltered(c, "", 0) })
 							})
 						} else {
+							a.resolveCreateTarget()
 							lines := a.treeLineCache()
+							if a.fo.newEntry() && !a.fo.creating() && a.fo.locate == nil && d.treeOpRow < 0 {
+								a.fo.locate = &treeCreateTarget{path: a.fo.dir}
+								a.resolveCreateTarget()
+								lines = a.treeLineCache()
+							}
+							if a.fo.newEntry() && d.treeOpRow < 0 {
+								a.fileOpInput(c, 0, a.fo.kind == "newdir", "file")
+							}
 							d.treeList.Key = func(index int) any { return treeLinePath(lines[index]) }
 							d.treeHit = -1
 							if a.fo.focus {
 								if d.treeOpRow >= 0 {
 									d.treeList.ScrollIntoView(d.treeOpRow)
-								} else if len(d.listPend) == 0 {
+								} else if a.fo.kind == "rename" && len(d.listPend) == 0 {
 									a.fo = fileOp{}
-									a.toast = "无法在文件树中定位目标，请选择可见的文件夹后重试"
+									a.toast = "重命名的项目已不在文件树中，请刷新后重试"
 								}
 							} else if d.revealTo != "" {
 								for i, ln := range lines {
@@ -256,22 +266,27 @@ func (d *ide) listing(dir string) []workspace.Entry {
 				return es
 			}
 		}
-		return d.visible(d.listLast[dir]) // 占位用的上一次列表也要按当前「显示隐藏文件」过滤
+		return d.visible(dir, d.listLast[dir]) // 占位用的上一次列表也要按当前「显示隐藏文件」过滤
 	}
 	es, err := d.fs.List(dir)
 	if err != nil {
 		diag.L("ide").Warn("列目录失败", "dir", dir, "err", err)
 	}
-	es = d.visible(es)
+	es = d.visible(dir, es)
 	d.listCache[dir] = es
 	return es
 }
 
 // visible 按「显示隐藏文件」过滤目录列表:关闭时去掉以 . 开头的文件和目录;开启(默认)或没接偏好时原样返回。
 // 缓存里存的是过滤后的列表,所以切换开关要清缓存重读(setTreeHidden)。
-func (d *ide) visible(es []workspace.Entry) []workspace.Entry {
+func (d *ide) visible(dir string, es []workspace.Entry) []workspace.Entry {
 	if d.hideDot == nil || !d.hideDot() {
 		return es
+	}
+	if dir == "" {
+		if _, workspaceRoot := workspace.Unwrap(d.fs).(*workspace.Multi); workspaceRoot {
+			return es
+		}
 	}
 	out := make([]workspace.Entry, 0, len(es))
 	for _, e := range es {

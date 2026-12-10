@@ -309,10 +309,10 @@ func (a *App) openTermAt(rel string) {
 func (a *App) treeHeadMenu(m *ui.Menu) {
 	_, ro := a.mutable()
 	if menuItem(m, "新建文件…").Disabled(ro != "").Tooltip(ro).Chosen() {
-		a.beginNew(a.newTargetDir(), false)
+		a.beginNewAtSelection(false)
 	}
 	if menuItem(m, "新建文件夹…").Disabled(ro != "").Tooltip(ro).Chosen() {
-		a.beginNew(a.newTargetDir(), true)
+		a.beginNewAtSelection(true)
 	}
 	m.Separator()
 	if menuItem(m, "刷新").Chosen() {

@@ -21,13 +21,16 @@
   const treeSelection = page => tree.selected ?? (page !== 'empty' && state.treeFileOpen ? 'src/router.rs' : '');
   function beginTreeCreate(folder) {
     const selected = treeSelection(state.page);
-    const parent = tree.items.get(selected)?.icon === 'folder' ? selected : treeParent(selected);
+    const requested = tree.items.get(selected)?.icon === 'folder' ? selected : treeParent(selected);
+    let parent = requested;
+    while (parent && tree.items.get(parent)?.icon !== 'folder') parent = treeParent(parent);
     for (let dir = parent; dir; dir = treeParent(dir)) tree.open.add(dir);
     tree.shut = false;
-    tree.draft = { parent, folder, value: '', error: '', pending: false };
+    tree.draft = { parent, folder, value: '', error: '', pending: false, location: parent !== requested ? `创建位置：${parent || '项目根目录'}` : '' };
   }
   const createPreview = params.get('tree-create');
-  if (state.page === 'work' && ['file', 'folder', 'pending', 'error'].includes(createPreview)) {
+  if (state.page === 'work' && ['file', 'folder', 'pending', 'error', 'fallback'].includes(createPreview)) {
+    if (createPreview === 'fallback') tree.selected = 'src/removed/old.rs';
     beginTreeCreate(createPreview === 'folder');
     if (createPreview === 'pending') tree.draft.value = 'routes.rs';
     if (createPreview === 'error') Object.assign(tree.draft, { value: 'main.rs', error: '已存在同名文件「main.rs」' });

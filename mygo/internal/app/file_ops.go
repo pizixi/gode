@@ -19,20 +19,24 @@ import (
 
 // fileOp 是文件树行内输入的状态。
 type fileOp struct {
-	kind    string // "new" | "newdir" | "rename" | ""(没有)
-	dir     string // 新建:放在哪个文件夹里(相对项目根,"" = 根)
-	path    string // 重命名:被改名的路径
-	buf     string
-	ext     string // 重命名时保留的扩展名
-	err     string // 失败原因(不关闭输入行,显示在行下面)
-	focus   bool
-	create  *treeCreation
-	demoEnd time.Time
+	kind     string // "new" | "newdir" | "rename" | ""(没有)
+	dir      string // 新建:放在哪个文件夹里(相对项目根,"" = 根)
+	path     string // 重命名:被改名的路径
+	buf      string
+	ext      string // 重命名时保留的扩展名
+	err      string // 失败原因(不关闭输入行,显示在行下面)
+	focus    bool
+	create   *treeCreation
+	demoEnd  time.Time
+	locate   *treeCreateTarget
+	fallback bool
 }
 
 func (o fileOp) active() bool { return o.kind != "" }
 
 func (o fileOp) creating() bool { return o.create != nil || !o.demoEnd.IsZero() }
+
+func (o fileOp) newEntry() bool { return o.kind == "new" || o.kind == "newdir" }
 
 // mutable 当前文件系统能不能改;不能返回原因。
 func (a *App) mutable() (workspace.Mutable, string) {
@@ -55,14 +59,19 @@ func parentDir(p string) string {
 
 // beginNew 在文件夹 dir 里开始新建(isDir = 新建文件夹),并展开它。
 func (a *App) beginNew(dir string, isDir bool) {
-	if a.multiRoot() && dir == "" { // 多根:顶层不是真实目录,建在第一个文件夹里
-		dir = a.repos[0].name
-	}
+	a.startTreeCreate(treeCreateTarget{path: dir}, isDir)
+}
+
+func (a *App) beginNewAtSelection(isDir bool) {
+	a.startTreeCreate(treeCreateTarget{path: a.ide.sel, selection: true}, isDir)
+}
+
+func (a *App) startTreeCreate(target treeCreateTarget, isDir bool) {
 	kind := "new"
 	if isDir {
 		kind = "newdir"
 	}
-	a.beginFileOp(fileOp{kind: kind, dir: dir}, dir)
+	a.beginFileOp(fileOp{kind: kind, locate: &target}, "")
 }
 
 // beginRenameFile 开始重命名一个文件 / 文件夹。
@@ -88,7 +97,8 @@ func (a *App) beginFileOp(operation fileOp, parent string) {
 	}
 	operation.focus = true
 	a.fo = operation
-	uxLog.Info("文件树开始命名", "操作", operation.kind, "目录", parent)
+	a.resolveCreateTarget()
+	uxLog.Info("文件树开始命名", "操作", operation.kind, "目录", a.fo.dir)
 }
 
 // opErrText 把文件系统的错误翻成界面上的一句话。
@@ -348,6 +358,15 @@ func (a *App) fileOpInput(c *ui.Context, depth int, isDir bool, icon string) {
 				in.OnShortcut(0, ui.KeyEscape, func() { a.fo = fileOp{} })
 			})
 		})
+		if a.fo.locate != nil {
+			ui.Text(c, "正在定位创建位置…").FontSize(theme.FsCap).TextColor(t.Tx3)
+		} else if a.fo.fallback {
+			destination := a.fo.dir
+			if destination == "" {
+				destination = "项目根目录"
+			}
+			ui.Text(c, "创建位置："+destination).FontSize(theme.FsCap).TextColor(t.Tx2).Tooltip(destination)
+		}
 		if a.fo.err != "" {
 			ui.Text(c, a.fo.err).FontSize(theme.FsCap).TextColor(t.Err).PaddingStart(6+float32(depth)*14+29).Margin(1, 0, 3, 0)
 		}
@@ -355,21 +374,4 @@ func (a *App) fileOpInput(c *ui.Context, depth int, isDir bool, icon string) {
 	if !a.fo.creating() && !requestFocus && (column.FocusLeft() || column.PressedOutside()) {
 		a.fo = fileOp{}
 	}
-}
-
-// newTargetDir 顶部「新建文件」按钮放在哪:选中文件夹里;选中文件则在它旁边;都没有就是根。
-func (a *App) newTargetDir() string {
-	d := a.ide
-	if d.sel == "" || workspace.IsExternalPath(d.sel) {
-		return ""
-	}
-	if _, ok := d.open[d.sel]; ok {
-		return d.sel
-	}
-	for _, e := range d.listing(parentDir(d.sel)) {
-		if e.Path == d.sel && e.Dir {
-			return d.sel
-		}
-	}
-	return parentDir(d.sel)
 }
