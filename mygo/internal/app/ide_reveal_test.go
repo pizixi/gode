@@ -13,11 +13,11 @@ func TestActiveTreeFileDirFollowsEditorNotTreeSelection(test *testing.T) {
 	secondary := &ideTab{id: "web/src/main.go", path: "web/src/main.go"}
 	model := &ide{tabs: []*ideTab{primary}, active: primary.id, tabs2: []*ideTab{secondary}, active2: secondary.id, splitDir: 1, sel: "docs"}
 	if dir := model.activeTreeFileDir(); dir != "api/src" {
-		t.Fatalf("应提示主分栏文件的直属目录，得到 %q", dir)
+		test.Fatalf("应提示主分栏文件的直属目录，得到 %q", dir)
 	}
 	model.paneSel = 1
 	if dir := model.activeTreeFileDir(); dir != "web/src" || model.sel != "docs" {
-		t.Fatalf("切换分栏应按完整路径切换目录提示，不改树选择：%q，%q", dir, model.sel)
+		test.Fatalf("切换分栏应按完整路径切换目录提示，不改树选择：%q，%q", dir, model.sel)
 	}
 	for _, tab := range []*ideTab{
 		{id: "README.md", path: "README.md"}, {id: "外部", path: "/outside/src/main.go"},
@@ -29,7 +29,7 @@ func TestActiveTreeFileDirFollowsEditorNotTreeSelection(test *testing.T) {
 			model.tabs2, model.active2 = []*ideTab{tab}, tab.id
 		}
 		if dir := model.activeTreeFileDir(); dir != "" {
-			t.Errorf("没有对应目录行的标签不应留下目录提示：%q", dir)
+			test.Errorf("没有对应目录行的标签不应留下目录提示：%q", dir)
 		}
 	}
 }
