@@ -50,7 +50,7 @@
     ['查找焦点和组字', '查找输入框组字时回车和 Esc 交给输入法；查找结束后返回原编辑分栏或终端。终端无选区时 Ctrl+C 发给前台进程。', '已实现 · 未实机测试'],
   ];
   const editorSettings = [
-    ['按文件类型保存时格式化', '总开关默认关闭。开启后从「文件类型」选择语言或扩展名，再单独开关；各类型默认开启，关闭总开关保留选择。Go、JSON 和 Markdown 使用内置规则，其他类型仅整理空白；不影响手动格式化、独立的去行尾空白或 EditorConfig 规则。偏好保存失败时保留本次选择，可从通知重试。预览：#page=editor-settings&amp;format-save=on、python-off 或 error；演示版：GODE_ED=format-save:python-off 或 format-save:error。', '已实现 · 未实机测试'],
+    ['按文件类型保存时格式化', '同屏勾选多个语言或扩展名。「全不选」后可只勾选 Go 和 JSON，新类型不会自动加入；「全选」恢复默认包含新类型。总开关默认关闭，关闭不丢选择。兼容旧的类型偏好；不改变手动格式化、去尾空白及 EditorConfig。保存失败可重试。预览：#page=editor-settings&amp;format-save=selected、none、on、python-off 或 error；演示版：GODE_ED=format-save:对应状态。', '已实现 · 未实机测试'],
     ['自动保存', '默认延时保存。选用「失焦」后，切换文件或分栏时保存离开的文件。检测到外部版本冲突或文件已删除时暂停自动保存。可用 #page=editor-settings&amp;autosave=focus 查看设置。', '已实现 · 未实机测试'],
     ['单击打开预览标签', '设置 → 编辑器 → 文件树。默认开启：单击未打开的文件复用预览位，双击保留；关闭时单击直接打开为普通标签。设置立即生效并自动保存，不改变其他入口。预览：#page=editor-settings；关闭态：#page=editor-settings&amp;file-preview=0。开发版：GODE_SCREEN=settings GODE_TAB=editor；演示关闭态：GODE_ED=filepreview:off。', '已实现 · 未实机测试'],
   ];

@@ -188,7 +188,7 @@ func (a *App) rulesForSave(tab *ideTab, destination string) saveTextRules {
 		return rules
 	}
 	rules.trim = a.prefs.Bool(pTrimSave, false)
-	rules.format = a.prefs.Bool(pFmtSave, false) && a.prefs.Bool(formatTypeForFile(destination).prefKey(), true)
+	rules.format = a.prefs.Bool(pFmtSave, false) && a.formatTypeEnabled(formatTypeForFile(destination))
 	if rules.format {
 		rules.width = a.formatIndentWidth(tab)
 	}

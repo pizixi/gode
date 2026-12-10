@@ -9,11 +9,13 @@ import (
 	"github.com/egoist/mygo/ui"
 	"gode/internal/diag"
 	"gode/internal/kit"
+	"gode/internal/theme"
 )
 
 type saveFormatType struct{ suffix, label string }
 
 const formatTypePrefix = pFmtSave + ".fileType"
+const formatDefaultKey = pFmtSave + ".defaultEnabled"
 
 func (kind saveFormatType) prefKey() string { return formatTypePrefix + kind.suffix }
 
@@ -49,14 +51,13 @@ func formatTypeForFile(name string) saveFormatType {
 	return saveFormatType{suffix: suffix, label: suffix}
 }
 
-func (a *App) extraFormatTypes(current saveFormatType) []string {
+func (a *App) extraFormatTypes() []string {
 	extras := make(map[string]bool)
 	add := func(suffix string) {
 		if _, preset := formatTypeBySuffix[suffix]; !preset && strings.HasPrefix(suffix, ".") {
 			extras[suffix] = true
 		}
 	}
-	add(current.suffix)
 	for _, tabs := range [][]*ideTab{a.ide.tabs, a.ide.tabs2} {
 		for _, tab := range tabs {
 			if isFileTab(tab) && !tab.diff && tab.viewer == "" {
@@ -77,33 +78,59 @@ func (a *App) extraFormatTypes(current saveFormatType) []string {
 	return ordered
 }
 
-func (a *App) formatTypeControl(c *ui.Context) {
-	current := a.set.formatType
-	if current.label == "" {
-		current = saveFormatTypes[0]
-	}
+func (a *App) formatTypeEnabled(kind saveFormatType) bool {
+	return a.prefs.Bool(kind.prefKey(), a.prefs.Bool(formatDefaultKey, true))
+}
+
+func (a *App) formatBatchControls(c *ui.Context) {
+	disabled := !a.persistPrefs() || !a.prefs.Bool(pFmtSave, false)
 	ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(0).Children(func() {
-		picker := kit.Btn(c.Key("format-type-picker"), current.label, kit.BtnOpt{Small: true, Icon: "chevD"}).Label("选择文件类型")
-		kit.MenuBtn(picker, func(menu *ui.Menu) {
-			option := func(kind saveFormatType) {
-				if menu.Item(kind.label).Checked(kind == current).Chosen() {
-					a.set.formatType = kind
+		for index, label := range []string{"全选", "全不选"} {
+			if kit.Btn(c.Key(label), label, kit.BtnOpt{Small: true, Disabled: disabled}).Clicked() && !disabled {
+				a.updateFormatPrefs(a.formatBatchPatch(index == 0), label)
+			}
+		}
+	})
+}
+
+func (a *App) formatBatchPatch(enabled bool) map[string]any {
+	patch := map[string]any{formatDefaultKey: nil}
+	if !enabled {
+		patch[formatDefaultKey] = false
+	}
+	for _, key := range a.prefs.Keys() {
+		if key == formatTypePrefix || strings.HasPrefix(key, formatTypePrefix+".") {
+			patch[key] = nil
+		}
+	}
+	return patch
+}
+
+func (a *App) formatTypeControl(c *ui.Context) {
+	disabled := !a.persistPrefs() || !a.prefs.Bool(pFmtSave, false)
+	extra := a.extraFormatTypes()
+	selected := 0
+	ui.Column(c).Padding(4, 12, 10, 12).Gap(6).Children(func() {
+		ui.Row(c).Wrap().Gap(8).Children(func() {
+			draw := func(kind saveFormatType) {
+				enabled := a.formatTypeEnabled(kind)
+				if enabled {
+					selected++
+				}
+				checked := enabled
+				box := ui.Checkbox(c.Key(kind.prefKey()), &checked, kind.label).MinWidth(theme.Px(98)).Disabled(disabled).Label(kind.label + " 保存时格式化")
+				if box.Clicked() && !disabled {
+					a.setFormatTypeEnabled(kind, !enabled)
 				}
 			}
 			for _, kind := range saveFormatTypes {
-				option(kind)
+				draw(kind)
 			}
-			if extra := a.extraFormatTypes(current); len(extra) > 0 {
-				menu.Separator()
-				for _, suffix := range extra {
-					option(saveFormatType{suffix: suffix, label: suffix})
-				}
+			for _, suffix := range extra {
+				draw(saveFormatType{suffix: suffix, label: suffix})
 			}
 		})
-		enabled := a.prefs.Bool(current.prefKey(), true)
-		if kit.Tog(c, enabled, "tog-"+current.prefKey(), kit.TogOpt{Disabled: !a.prefs.Bool(pFmtSave, false), Label: current.label + " 保存时格式化"}) {
-			a.setFormatTypeEnabled(current, !enabled)
-		}
+		ui.Text(c, "已选 "+itoa(selected)+" / "+itoa(len(saveFormatTypes)+len(extra))+" · Go、JSON、Markdown 使用内置规则，其他文本仅整理空白。").FontSize(theme.FsCap).TextColor(a.tk.Tx3)
 	})
 }
 
@@ -111,7 +138,7 @@ func (a *App) setFormatTypeEnabled(kind saveFormatType, enabled bool) {
 	if !a.persistPrefs() || !a.prefs.Bool(pFmtSave, false) {
 		return
 	}
-	a.writeFormatPref(kind.prefKey(), enabled, true)
+	a.writeFormatPref(kind.prefKey(), enabled, a.prefs.Bool(formatDefaultKey, true))
 }
 
 func (a *App) writeFormatPref(key string, enabled, defaultValue bool) {
@@ -119,9 +146,13 @@ func (a *App) writeFormatPref(key string, enabled, defaultValue bool) {
 	if enabled != defaultValue {
 		value = enabled
 	}
-	if a.prefs.Update(map[string]any{key: value}) {
+	a.updateFormatPrefs(map[string]any{key: value}, key)
+}
+
+func (a *App) updateFormatPrefs(patch map[string]any, action string) {
+	if a.prefs.Update(patch) {
 		a.set.formatRev++
-		setLog.Info("设置保存时格式化", "键", key, "启用", enabled)
+		setLog.Info("设置保存时格式化", "操作", action)
 		a.saveFormatTypes()
 	}
 }

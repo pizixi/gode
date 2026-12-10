@@ -57,20 +57,19 @@ func TestFormatOnSaveTypeControlAndPersistence(test *testing.T) {
 		test.Fatal("总开关默认关闭，各文件类型默认开启")
 	}
 	app.prefs.Set(pFmtSave, true)
-	tester := ui.NewTester(app.formatTypeControl, 360, 80)
+	tester := ui.NewTester(func(ctx *ui.Context) {
+		ui.Column(ctx).Children(func() {
+			app.formatBatchControls(ctx)
+			app.formatTypeControl(ctx)
+		})
+	}, 480, 380)
 	tester.Frame()
-	if err := tester.Click("选择文件类型"); err != nil {
-		test.Fatal(err)
-	}
-	if err := tester.ChooseMenuItem("Python"); err != nil {
-		test.Fatal(err)
-	}
 	if err := tester.Click("Python 保存时格式化"); err != nil {
 		test.Fatal(err)
 	}
 	app.prefs.Reset(pFmtSave)
 	app.setFormatTypeEnabled(python, true)
-	if prefs.Open(filename).Bool(python.prefKey(), true) || app.set.formatType != python {
+	if prefs.Open(filename).Bool(python.prefKey(), true) {
 		test.Fatal("关闭总开关不能清除或更改已禁用的类型，重新载入仍应保留")
 	}
 	app.prefs.Set(pFmtSave, true)
@@ -81,8 +80,25 @@ func TestFormatOnSaveTypeControlAndPersistence(test *testing.T) {
 	custom := formatTypeForFile("data.xyz")
 	app.setFormatTypeEnabled(custom, false)
 	app.ide.tabs2 = []*ideTab{{path: "sample.XYZ"}, {path: "schema.other"}, {path: "other.ts"}}
-	if got := app.extraFormatTypes(saveFormatTypes[0]); !slices.Equal(got, []string{".other", ".xyz"}) {
+	if got := app.extraFormatTypes(); !slices.Equal(got, []string{".other", ".xyz"}) {
 		test.Fatalf("应合并已保存与两组打开的自定义扩展名，并过滤预设、去重：%v", got)
+	}
+	for _, label := range []string{"全不选", "Go 保存时格式化", "TypeScript 保存时格式化"} {
+		if err := tester.Click(label); err != nil {
+			test.Fatal(err)
+		}
+	}
+	reopened := New(Options{Demo: true, Prefs: prefs.Open(filename)})
+	for name, want := range map[string]bool{"a.GO": true, "a.tsx": true, "a.json": false, "a.new": false, "LICENSE": false} {
+		if got := reopened.rulesForSave(&ideTab{}, name).format; got != want {
+			test.Errorf("重新载入后，%s 的保存时格式化为 %t，期望 %t", name, got, want)
+		}
+	}
+	if err := tester.Click("全选"); err != nil {
+		test.Fatal(err)
+	}
+	if !app.formatTypeEnabled(formatTypeForFile("a.new")) || app.prefs.Has(custom.prefKey()) || app.prefs.Has(formatDefaultKey) {
+		test.Fatal("全选应清除覆盖并包含以后的文件类型")
 	}
 }
 

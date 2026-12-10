@@ -171,15 +171,15 @@ func (a *App) EditorDemo(spec string) {
 			}
 			continue
 		case "format-save":
-			if a.runDemo && (arg == "on" || arg == "python-off" || arg == "error") {
+			if a.runDemo && (arg == "on" || arg == "python-off" || arg == "selected" || arg == "none" || arg == "off" || arg == "error") {
 				a.openSettings("editor")
-				a.set.formatType = saveFormatTypes[0]
-				patch := map[string]any{pFmtSave: true}
+				patch := a.formatBatchPatch(arg != "selected" && arg != "none")
+				patch[pFmtSave] = arg != "off"
 				if arg == "python-off" {
-					a.set.formatType = formatTypeForFile("sample.py")
-					patch[a.set.formatType.prefKey()] = false
-				} else {
-					patch[a.set.formatType.prefKey()] = nil
+					patch[formatTypeForFile("sample.py").prefKey()] = false
+				} else if arg == "selected" {
+					patch[formatTypeForFile("sample.go").prefKey()] = true
+					patch[formatTypeForFile("sample.json").prefKey()] = true
 				}
 				a.prefs.Update(patch)
 				a.jumpSettingRow("editor", setRow{title: "文件类型"})

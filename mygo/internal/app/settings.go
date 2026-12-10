@@ -71,7 +71,6 @@ var setNavGroups = []struct {
 // settingsState 是设置页自己的临时状态。
 type settingsState struct {
 	query                  string
-	formatType             saveFormatType
 	formatRev, formatSaved uint64
 	bufs                   map[string]*string // 输入框的编辑缓冲(键 → 文本)
 	fieldShake             map[string]time.Time

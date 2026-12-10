@@ -127,14 +127,16 @@
   state.autosave = params.get('autosave') === 'focus' ? 2 : 1;
   const formatPreview = params.get('format-save');
   const formatTypes = ['Go', 'JSON', 'Markdown', 'JavaScript', 'TypeScript', 'Python', 'HTML', 'CSS', 'Rust', 'Java', 'C/C++', 'Shell', 'YAML', 'TOML', '纯文本', '无扩展名'];
-  const formatSkipped = new Set(formatPreview === 'python-off' ? ['Python'] : []);
-  let formatSave = ['on', 'python-off', 'error'].includes(formatPreview), formatType = formatPreview === 'python-off' ? 'Python' : 'Go';
+  const formatSelected = new Set(formatPreview === 'none' ? [] : formatPreview === 'selected' ? ['Go', 'JSON'] : formatTypes.filter(type => formatPreview !== 'python-off' || type !== 'Python'));
+  let formatSave = ['on', 'python-off', 'selected', 'none', 'error'].includes(formatPreview);
   let formatSaveError = formatPreview === 'error';
   const formatSettings = () => {
     const toggle = (id, label, on, disabled = false) => `<button class="tog${on ? ' on' : ''}" type="button" role="switch" aria-label="${label}" aria-checked="${on}" ${action(id)} ${disabled ? 'disabled' : ''}></button>`;
     return `<div class="set-grp"><div class="gt">Markdown 与格式化</div><div class="card">
       ${desc('保存时格式化', '保存时使用内置格式化。关闭总开关会保留各类型的选择。', toggle('format-save', '保存时格式化', formatSave))}
-      ${desc('文件类型', 'Go、JSON、Markdown 使用对应规则，其他文本仅整理空白。打开的其他扩展名也可单独设置。', `<select aria-label="文件类型" data-format-type>${formatTypes.map(type => `<option${type === formatType ? ' selected' : ''}>${type}</option>`).join('')}</select>${toggle('format-type', `${formatType} 保存时格式化`, !formatSkipped.has(formatType), !formatSave)}`)}
+      ${desc('文件类型', '可多选。全选或全不选也决定新类型的默认值；之后可单独调整。', ['全选', '全不选'].map((label, index) => `<button class="btn sm" ${action(index ? 'format-none' : 'format-all')} ${formatSave ? '' : 'disabled'}>${label}</button>`).join(''))}
+      <div class="format-types" role="group" aria-label="保存时格式化的文件类型">${formatTypes.map(type => `<label><input type="checkbox" data-format-type="${type}" ${formatSelected.has(type) ? 'checked' : ''} ${formatSave ? '' : 'disabled'}>${type}</label>`).join('')}</div>
+      <div class="format-note t3 fs-cap">已选 ${formatSelected.size} / ${formatTypes.length} · Go、JSON、Markdown 使用内置规则，其他文本仅整理空白。</div>
     </div></div>`;
   };
   const editorSettings = () => `<div class="ide-proto-settings"><div class="f ai jb g2"><h2>编辑器</h2><button class="btn" ${action('work')}>关闭</button></div>
@@ -481,9 +483,10 @@
       case 'draft-compare': state.session = 'draft-compare'; break;
       case 'format-save': formatSave = !formatSave; break;
       case 'format-retry': formatSaveError = false; break;
-      case 'format-type':
+      case 'format-all': case 'format-none':
         if (!formatSave) return;
-        if (formatSkipped.has(formatType)) formatSkipped.delete(formatType); else formatSkipped.add(formatType);
+        formatSelected.clear();
+        if (id === 'format-all') formatTypes.forEach(type => formatSelected.add(type));
         break;
       case 'toggle-file-preview':
         state.filePreview = !state.filePreview;
@@ -653,7 +656,11 @@
     $('[data-action="reset"]').disabled = !changed();
   });
   document.addEventListener('change', event => {
-    if (event.target.matches('[data-format-type]')) { formatType = event.target.value; return render(); }
+    if (formatSave && event.target.matches('[data-format-type]')) {
+      const type = event.target.dataset.formatType;
+      if (event.target.checked) formatSelected.add(type); else formatSelected.delete(type);
+      return render();
+    }
     const pick = event.target.dataset.pick;
     if (pick) { state[pick] = event.target.value; render(); return; }
     const file = event.target.id === 'wallpaper-file' && event.target.files[0];

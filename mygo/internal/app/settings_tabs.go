@@ -355,10 +355,10 @@ var settingsTabs = []setTabDef{
 		}},
 		{title: "Markdown 与格式化", rows: []setRow{
 			rSeg("editor.mdView", "Markdown 默认视图", "打开 .md / .mdc 时先显示哪一种;标签上随时可切换", 0, "预览", "源码"),
-			rTog(pFmtSave, "保存时格式化", "保存时使用内置格式化。关闭总开关会保留各类型的选择。", false),
-			rCustom("文件类型", "Go、JSON、Markdown 使用对应规则，其他文本仅整理空白。打开的其他扩展名也可单独设置。", (*App).formatTypeControl),
 			rTog("editor.trimOnSave", "保存时去掉行尾空白", "并保证文件末尾只有一个换行", false),
-		}},
+			rTog(pFmtSave, "保存时格式化", "保存时使用内置格式化。关闭总开关会保留各类型的选择。", false),
+			rCustom("文件类型", "可多选。全选或全不选也决定新类型的默认值；之后可单独调整。", (*App).formatBatchControls),
+		}, body: (*App).formatTypeControl},
 		{title: "Git 追溯", rows: []setRow{
 			rTog("editor.blameInline", "行内追溯", "光标行末尾显示作者与时间", true),
 			rTog("editor.blameGutter", "追溯栏", "行号左侧逐行显示提交", false),
