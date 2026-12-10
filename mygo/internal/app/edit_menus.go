@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"gode/internal/kit"
 	"gode/internal/workspace"
 )
 
@@ -222,7 +223,7 @@ func (a *App) pathMenu(m *ui.Menu, rel string) {
 
 // revealInTree 在左栏文件树里定位文件:切到「文件」、展开各级目录并选中。
 func (a *App) revealInTree(rel string) {
-	a.nav, a.sideOpen = "files", true
+	a.showFileTree()
 	parts := strings.Split(rel, "/")
 	for i := 1; i < len(parts); i++ {
 		a.ide.open[strings.Join(parts[:i], "/")] = true
@@ -234,7 +235,6 @@ func (a *App) revealInTree(rel string) {
 
 // ───────── 文件树 ─────────
 
-// treeMenu 是文件树里一个文件 / 文件夹的右键菜单。会改磁盘的动作(新建 / 重命名 / 删除)待补确认对话框,先不放。
 func (a *App) treeMenu(m *ui.Menu, rel string, dir bool) {
 	_, ro := a.mutable()
 	into := rel // 文件夹里新建;文件上右键 = 建在同级
@@ -242,12 +242,7 @@ func (a *App) treeMenu(m *ui.Menu, rel string, dir bool) {
 		into = parentDir(rel)
 	}
 	top := !strings.Contains(rel, "/") && a.multiRoot() // 多根时顶层是工作区文件夹,只能在里面新建
-	if menuItem(m, "新建文件…").Disabled(ro != "").Tooltip(ro).Chosen() {
-		a.beginNew(into, false)
-	}
-	if menuItem(m, "新建文件夹…").Disabled(ro != "").Tooltip(ro).Chosen() {
-		a.beginNew(into, true)
-	}
+	a.treeNewItems(m, treeCreateTarget{path: into})
 	m.Separator()
 	if top { // 多根顶层文件夹:先给「在源代码管理中查看」
 		a.rootFolderItems(m, rel)
@@ -278,7 +273,6 @@ func (a *App) treeMenu(m *ui.Menu, rel string, dir bool) {
 		}
 	}
 	m.Separator()
-	m.Separator()
 	a.treeClipMenu(m, rel, dir)
 	m.Separator()
 	if !top {
@@ -305,15 +299,41 @@ func (a *App) openTermAt(rel string) {
 	uxLog.Info("在目录中打开终端", "dir", rel)
 }
 
-// treeHeadMenu 是文件树标题「···」:刷新、全部折叠、在访达中显示项目。
+func (a *App) treeNewItems(menu *ui.Menu, target treeCreateTarget) {
+	_, reason := a.mutable()
+	if reason == "" && a.fo.creating() {
+		reason = "正在创建，请稍候"
+	}
+	for _, folder := range []bool{false, true} {
+		label := "新建文件…"
+		if folder {
+			label = "新建文件夹…"
+		}
+		if !target.selection && target.path == "" && a.multiRoot() && len(a.repos) > 1 {
+			menu.Submenu(label, func(sub *ui.Menu) {
+				for _, root := range a.repos {
+					if sub.Item(root.name).Chosen() {
+						a.beginNew(root.name, folder)
+					}
+				}
+			}).Icon(kit.MenuIcon(menuIconFor(label))).Disabled(reason != "").Tooltip(reason)
+		} else if menuItem(menu, label).Disabled(reason != "").Tooltip(reason).Chosen() {
+			a.startTreeCreate(target, folder)
+		}
+	}
+}
+
+func (a *App) treeRootMenu(m *ui.Menu) {
+	a.treeNewItems(m, treeCreateTarget{})
+	a.treeViewItems(m)
+}
+
 func (a *App) treeHeadMenu(m *ui.Menu) {
-	_, ro := a.mutable()
-	if menuItem(m, "新建文件…").Disabled(ro != "").Tooltip(ro).Chosen() {
-		a.beginNewAtSelection(false)
-	}
-	if menuItem(m, "新建文件夹…").Disabled(ro != "").Tooltip(ro).Chosen() {
-		a.beginNewAtSelection(true)
-	}
+	a.treeNewItems(m, treeCreateTarget{path: a.ide.sel, selection: true})
+	a.treeViewItems(m)
+}
+
+func (a *App) treeViewItems(m *ui.Menu) {
 	m.Separator()
 	if menuItem(m, "刷新").Chosen() {
 		a.ide.dropLists()

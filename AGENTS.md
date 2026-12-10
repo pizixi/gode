@@ -46,7 +46,7 @@ Windows 在 PowerShell 下用 `Remove-Item Env:GOROOT -ErrorAction SilentlyConti
 ## 结构
 
 编辑器通过文件系统、Git、LSP 与终端接口操作工作区。演示数据与真实工作区共用同一套界面。
-右侧面板只占编辑区右侧（窄窗时浮在编辑区上方），底部面板保持原宽；两处终端共用渲染和交互组件，不共用 Shell 会话。右侧状态可用 `GODE_ED=rightpanel:<状态>` 直达。
+右侧面板只占编辑区右侧（窄窗时浮在编辑区上方），底部面板保持原宽；两处终端共用渲染和交互组件，不共用 Shell 会话。右侧也可显示项目文件树（`GODE_ED=rightpanel:files`），与左栏共享同一棵树，不同时构建；切换视图不结束终端。右侧状态可用 `GODE_ED=rightpanel:<状态>` 直达。
 
 | 目录 | 职责 |
 | --- | --- |

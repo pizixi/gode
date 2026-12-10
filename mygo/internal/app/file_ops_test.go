@@ -1,6 +1,7 @@
 package app
 
 import (
+	"path"
 	"strings"
 	"testing"
 
@@ -261,5 +262,70 @@ func TestFileTreeMultiRootTop(t *testing.T) {
 	a.beginNew("", false)
 	if a.fo.dir != a.repos[0].name {
 		t.Fatalf("多根时顶层新建应落在主文件夹:%q", a.fo.dir)
+	}
+}
+
+func TestRightTreeContextCreate(test *testing.T) {
+	for _, sample := range []struct {
+		title, hit, action, kind, parent string
+		collapsed                        bool
+	}{
+		{"目录内", "docs", "新建文件…", "new", "docs", false},
+		{"文件同级", "router.rs", "新建文件夹…", "newdir", "src", false},
+		{"项目标题", "DEMO", "新建文件…", "new", "", false},
+		{"列表空白", "", "新建文件…", "new", "", false},
+		{"折叠后的空白", "", "新建文件夹…", "newdir", "", true},
+	} {
+		test.Run(sample.title, func(test *testing.T) {
+			app := newFilterApp()
+			app.nav, app.sideOpen = "search", false
+			app.openRightFiles()
+			app.ide.open["src"] = true
+			app.ide.rootShut = sample.collapsed
+			tester := ui.NewTester(func(ctx *ui.Context) {
+				ctx.SetMenuPresentation(ui.PopoverMenus)
+				app.shortcuts(ctx)
+				app.rightFileTree(ctx)
+			}, 400, 420)
+			tester.Frame()
+			app.ide.sel = "src/handlers/users.rs"
+			if sample.hit == "" {
+				tester.RightClickAt(120, 390)
+			} else if err := tester.RightClick(sample.hit); err != nil {
+				test.Fatal(err)
+			}
+			if err := tester.ChooseMenuItem(sample.action); err != nil {
+				test.Fatal(err)
+			}
+			tester.Type("右键新建")
+			if app.fo.kind != sample.kind || app.fo.dir != sample.parent || app.fo.buf != "右键新建" || app.sideOpen || app.nav != "search" {
+				test.Fatalf("应在右键目标命名，不改变左栏：%+v", app.fo)
+			}
+			tester.Key(0, ui.KeyEnter)
+			if app.fo.active() || app.ide.sel != path.Join(sample.parent, "右键新建") {
+				test.Fatalf("应创建并选中新条目，实际选中：%q", app.ide.sel)
+			}
+		})
+	}
+}
+
+func TestTreeRootContextChoosesWorkspaceFolder(test *testing.T) {
+	app, tester := newTestApp(test)
+	app.ActivateWorkspace("ws-fullstack")
+	app.openRightFiles()
+	tester.Frame()
+	if err := tester.RightClick(strings.ToUpper(app.ws.Name)); err != nil {
+		test.Fatal(err)
+	}
+	root := app.repos[1].name
+	if err := tester.ChooseMenuItem("新建文件…", root); err != nil {
+		test.Fatal(err)
+	}
+	if app.fo.kind != "new" || app.fo.dir != root {
+		test.Fatalf("应在指定的工作区文件夹命名：%+v", app.fo)
+	}
+	tester.Key(0, ui.KeyEscape)
+	if app.fo.active() {
+		test.Fatal("取消不应保留命名行")
 	}
 }

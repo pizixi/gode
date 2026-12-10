@@ -81,8 +81,8 @@ func (a *App) applyProjectLayout(layout projectLayout) {
 		a.ide.bottomTab = layout.BottomTab
 	}
 	a.ide.rightView = ""
-	if layout.RightView == rightViewTerminal {
-		a.ide.rightView = rightViewTerminal
+	if layout.RightView == rightViewTerminal || layout.RightView == rightViewFiles {
+		a.ide.rightView = layout.RightView
 	}
 	a.sideOpen, a.ide.bottomOpen, a.ide.rightOpen = !layout.SideHidden, layout.BottomOpen, layout.RightOpen
 	a.fit = autoFit{}

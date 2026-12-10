@@ -216,9 +216,9 @@ ${Array.from({ length: 24 }, (_, index) => `${String(index + 1).padStart(2, '0')
       : `<div class="term grow">${IDE.termLines()}</div>`}</div>`;
 
   const rightControl = (icon, tip, action, attr = '') => ib(icon, 'sm', tip, `aria-label="${tip}" data-action="${action}" ${attr}`);
-  IDE.rightPanel = ({ rightEmpty, rightTerms, rightActive, rightMenu, rightRename }) => {
-    const current = rightTerms[rightActive];
-    const mode = current?.mode || rightEmpty;
+  IDE.rightPanel = ({ rightEmpty, rightTerms, rightActive, rightMenu, rightRename, rightFiles }, treeBody) => {
+    const current = !rightFiles && rightTerms[rightActive];
+    const mode = rightFiles ? 'files' : current?.mode || rightEmpty;
     const states = {
       panel: ['还没有打开视图'],
       'no-project': ['打开项目文件夹后可启动终端', '打开文件夹…', 'right-folder'],
@@ -227,7 +227,7 @@ ${Array.from({ length: 24 }, (_, index) => `${String(index + 1).padStart(2, '0')
       error: ['终端启动失败: 找不到 Shell，请在终端设置里指定可执行文件（演示）', '重试', 'right-retry'],
     };
     const info = states[mode];
-    const tabs = rightTerms.map((term, index) => {
+    const tabs = rightFiles ? '' : rightTerms.map((term, index) => {
       const active = index === rightActive;
       const title = esc(term.label || term.title);
       const tab = active && rightRename
@@ -240,9 +240,10 @@ ${Array.from({ length: 24 }, (_, index) => `${String(index + 1).padStart(2, '0')
     const find = `<div class="right-term-find"><div class="f ai g1"><input class="inp grow" aria-label="在终端中查找" value="ABC"><span class="t3 fs-cap">1/2</span></div><div class="f ai g1"><span class="tgl">Aa</span><span class="tgl">ab</span><span class="tgl">.*</span>${ib('chevD', 'sm', '下一个')}${ib('chevU', 'sm', '上一个')}${rightControl('x', '关闭查找', 'right-find-close')}</div></div>`;
     const output = mode === 'reflow' ? termReflowSample() : `<div class="term term-history grow" tabindex="0" aria-label="右侧终端输出示例">${termGridSample()}</div>`;
     const content = info ? `<div class="right-term-state" role="status"><span class="grow ${mode === 'error' ? 'c-err' : 't2'}">${info[0]}</span>${info[1] ? btn(info[1], 'sm ghost', '', `data-action="${info[2]}"`) : ''}</div>` : `${output}${mode === 'find' ? find : ''}${btn('退出预览', 'sm ghost', '', 'data-action="right-preview-exit"')}`;
+    const switcher = rightFiles ? rightControl('terminal', '在右侧打开终端', 'right-open-term') : rightControl('folder', '在右侧显示文件树', 'right-files');
     return `<aside class="right-panel" aria-label="右侧面板"><div class="right-sash" role="separator" aria-label="调整右侧面板宽度" aria-orientation="vertical"></div><div class="right-panel-body">
-      <div class="tabs right-panel-head"><span class="tab ${mode === 'panel' ? '' : 'on'}">${ic(mode === 'panel' ? 'panelR' : 'terminal', 's12')}${mode === 'panel' ? '右侧面板' : '终端'}</span><div class="right-term-tabs">${tabs}</div>${add}${current ? rightControl('more', '更多操作', 'right-more', `aria-expanded="${rightMenu}"`) : ''}${rightControl('x', '隐藏右侧面板', 'right-hide')}</div>
-      ${content}${menu}
+      <div class="tabs right-panel-head"><span class="tab ${mode === 'panel' ? '' : 'on'}">${ic(rightFiles ? 'folder' : mode === 'panel' ? 'panelR' : 'terminal', 's12')}${rightFiles ? '文件树' : mode === 'panel' ? '右侧面板' : '终端'}</span><div class="right-term-tabs">${tabs}</div>${switcher}${rightFiles ? '' : add}${current ? rightControl('more', '更多操作', 'right-more', `aria-expanded="${rightMenu}"`) : ''}${rightControl('x', '隐藏右侧面板', 'right-hide')}</div>
+      ${rightFiles ? `<div class="right-files">${treeBody}</div>` : content + menu}
     </div></aside>`;
   };
   IDE.rightTermConfirm = () => `<dialog id="right-term-confirm" aria-labelledby="right-end-title"><div class="dlg"><strong id="right-end-title">结束正在运行的命令?</strong><p class="t2">这个终端里还有前台命令在跑,结束 shell 会一并终止。</p><div class="f ai g2"><span class="grow"></span>${btn('取消', 'ghost', '', 'data-action="right-end-cancel" autofocus')}${btn('结束 shell', 'danger', '', 'data-action="right-end-confirm"')}</div></div></dialog>`;
@@ -275,19 +276,30 @@ ${Array.from({ length: 24 }, (_, index) => `${String(index + 1).padStart(2, '0')
     const empty = `<div class="t3 fs-cap">没有名称含「${esc(query || '')}」的文件</div>${btn('清空过滤', 'sm', '', 'data-action="tree-filter-clear"')}`;
     return { count, rows: tree.shut ? '' : query && !count ? empty : treeRows(tree, selected, closePreview, visible) };
   };
-  const fileToolsMenu = (tree, platform) => {
-    const item = (id, icon, title, extra = '', tail = '') => `<button type="button" class="mi" data-action="${id}" ${extra}>${ic(icon, 's12')}<span class="grow ell">${title}</span>${tail}</button>`;
+  const treeMenuItem = (id, icon, title, extra = 'role="menuitem"', tail = '') => `<button type="button" class="mi" data-action="${id}" ${extra}>${ic(icon, 's12')}<span class="grow ell">${title}</span>${tail}</button>`;
+  const treeCreateWhy = tree => tree.readOnly ? '这个项目是只读的' : tree.draft?.pending ? '正在创建，请稍候' : '';
+  const treeNewItems = (tree, chooseRoot = false) => {
+    const reason = treeCreateWhy(tree);
+    return [['file', 'filePlus', '新建文件…'], ['folder', 'folderPlus', '新建文件夹…']].map(([kind, icon, title]) => treeMenuItem(`tree-new-${kind}`, icon, title, `role="menuitem" ${reason ? `disabled title="${reason}"` : ''} ${chooseRoot ? `data-choose-root="${kind}" aria-haspopup="menu"` : ''}`, chooseRoot ? ic('chevR', 's12') : '')).join('');
+  };
+  const fileToolsMenu = (tree, platform, chooseRoot = false) => {
+    const item = treeMenuItem;
     const check = on => `role="menuitemcheckbox" aria-checked="${on}"`;
-    return `<div class="pop tree-menu" role="menu" aria-label="文件树更多操作">${item('tree-new-file', 'filePlus', '新建文件…', tree.draft?.pending ? 'disabled' : 'role="menuitem"')}${item('tree-new-folder', 'folderPlus', '新建文件夹…', tree.draft?.pending ? 'disabled' : 'role="menuitem"')}<div class="sep"></div>${item('tree-refresh', 'refresh', '刷新', 'role="menuitem"')}${item('tree-collapse', 'collapseAll', '全部折叠', tree.open.size ? 'role="menuitem"' : 'disabled')}${item('tree-filter', 'filter', '过滤文件', check(tree.filterOpen), `<span class="t3 fs-cap">${platform === 'mac' ? '⌘F' : 'Ctrl+F'}</span>${tree.filterOpen ? ic('check', 's12') : ''}`)}${item('tree-hidden', 'eye', '显示隐藏文件', check(tree.showHidden), tree.showHidden ? ic('check', 's12') : '')}<div class="sep"></div>${item('tree-show-project', 'folderOpen', platform === 'mac' ? '在访达中显示项目' : '在文件管理器中显示项目', 'disabled title="演示项目没有真实目录"')}</div>`;
+    return `<div class="pop tree-menu" role="menu" aria-label="文件树更多操作">${treeNewItems(tree, chooseRoot)}<div class="sep"></div>${item('tree-refresh', 'refresh', '刷新')}${item('tree-collapse', 'collapseAll', '全部折叠', tree.open.size ? 'role="menuitem"' : 'disabled')}${item('tree-filter', 'filter', '过滤文件', check(tree.filterOpen), `<span class="t3 fs-cap">${platform === 'mac' ? '⌘F' : 'Ctrl+F'}</span>${tree.filterOpen ? ic('check', 's12') : ''}`)}${item('tree-hidden', 'eye', '显示隐藏文件', check(tree.showHidden), tree.showHidden ? ic('check', 's12') : '')}<div class="sep"></div>${item('tree-show-project', 'folderOpen', platform === 'mac' ? '在访达中显示项目' : '在文件管理器中显示项目', 'disabled title="演示项目没有真实目录"')}</div>`;
   };
-  /** 文件树。head:是否带区块标题 */
-  IDE.tree = (tree, selected, treeClosePreview = false, platform = 'mac', head = true) => {
+  IDE.treeContextMenu = (tree, path, platform, kind) => {
+    if (kind) return `<div class="pop tree-menu" role="menu" aria-label="选择目标文件夹">${tree.roots.map(root => treeMenuItem(`tree-new-${kind}`, 'folder', esc(root), `role="menuitem" data-root="${esc(root)}"`)).join('')}</div>`;
+    return path ? `<div class="pop tree-menu" role="menu" aria-label="${esc(path)} 的新建操作">${treeNewItems(tree)}</div>` : fileToolsMenu(tree, platform, tree.roots.length > 1);
+  };
+  IDE.tree = (tree, selected, treeClosePreview = false, platform = 'mac') => {
     const { count, rows } = IDE.treeResults(tree, selected, treeClosePreview);
-    return `${head ? `<div class="grp-h tree-h"><button type="button" class="f ai g1 grow" data-action="tree-root" aria-expanded="${!tree.shut}">${ic(tree.shut ? 'chevR' : 'chevD', 's12')}ROUTER-DEMO</button><span class="tree-tools">${ib('filePlus', 'sm', '新建文件', `type="button" data-action="tree-new-file" aria-label="新建文件" ${tree.draft?.pending ? 'disabled' : ''}`)}${ib('folderPlus', 'sm', '新建文件夹', `type="button" data-action="tree-new-folder" aria-label="新建文件夹" ${tree.draft?.pending ? 'disabled' : ''}`)}${ib('collapseAll', 'sm', '全部收起', 'data-action="tree-collapse"')}${ib('refresh', 'sm', '刷新', 'data-action="tree-refresh"')}${ib('more', 'sm', '更多操作', `data-action="tree-more" aria-label="更多操作" aria-haspopup="menu" aria-expanded="${tree.menu}"`)}</span>${tree.menu ? fileToolsMenu(tree, platform) : ''}</div>` : ''}
+    const reason = treeCreateWhy(tree);
+    const create = (kind, icon, title) => ib(icon, 'sm', reason || title, `type="button" data-action="tree-new-${kind}" aria-label="${title}" ${reason ? 'disabled' : ''}`);
+    return `<div class="grp-h tree-h"><button type="button" class="f ai g1 grow" data-action="tree-root" aria-expanded="${!tree.shut}">${ic(tree.shut ? 'chevR' : 'chevD', 's12')}${tree.roots.length ? '全栈工作区' : 'ROUTER-DEMO'}</button><span class="tree-tools">${create('file', 'filePlus', '新建文件')}${tree.roots.length ? '' : create('folder', 'folderPlus', '新建文件夹')}${ib('collapseAll', 'sm', '全部收起', 'data-action="tree-collapse"')}${ib('refresh', 'sm', '刷新', 'data-action="tree-refresh"')}${ib('more', 'sm', '更多操作', `data-action="tree-more" aria-label="更多操作" aria-haspopup="menu" aria-expanded="${tree.menu}"`)}</span>${tree.menu ? fileToolsMenu(tree, platform) : ''}</div>
     ${tree.filterOpen ? `<div class="inp search-field tree-filter">${ic('filter', 's12')}<input id="tree-filter-input" class="grow" aria-label="过滤文件名" placeholder="过滤文件名…" autocomplete="off" spellcheck="false"><span class="t3 fs-cap" id="tree-filter-count">${tree.query.trim() ? `${count} 项` : ''}</span>${ib('x', 'sm', '清空', `data-action="tree-filter-clear" aria-label="清空" ${tree.query.trim() ? '' : 'hidden'}`)}</div>` : ''}
-    <div id="tree-results" class="stagger side-scroll">${rows}</div>
-    ${head ? `<div class="sep" style="margin:8px 2px"></div><div class="grp-h">${ic('chevD', 's12')}大纲<span class="grow"></span></div><div style="height:72px;margin:0 4px;border:1px solid var(--bd-1);border-radius:6px;overflow:hidden"><div class="sash" style="height:3px;background:var(--ac-line);opacity:.6"></div><div style="padding:4px 8px;font-size:11px" class="t2">fn match_path …</div></div><div class="grp-h" style="border-top:1px solid var(--bd-soft)">${ic('chevD', 's12')}时间线<span class="grow"></span>${ib('refresh', 'sm', '刷新')}</div><div style="height:64px;margin:0 4px 4px;border:1px solid var(--bd-1);border-radius:6px;overflow:hidden">${[['fix(router)…', 1], ['test: …', 0]].map(([m, on]) => `<div class="row ${on ? 'on' : ''}" style="height:26px;padding:0 6px">${ic('commit', 's12')}<span class="ell grow">${m}</span></div>`).join('')}</div>` : ''}`;
+    <div id="tree-results" class="stagger side-scroll" tabindex="-1">${rows}</div>`;
   };
+  IDE.treeSections = () => `<div class="sep" style="margin:8px 2px"></div><div class="grp-h">${ic('chevD', 's12')}大纲<span class="grow"></span></div><div style="height:72px;margin:0 4px;border:1px solid var(--bd-1);border-radius:6px;overflow:hidden"><div class="sash" style="height:3px;background:var(--ac-line);opacity:.6"></div><div style="padding:4px 8px;font-size:11px" class="t2">fn match_path …</div></div><div class="grp-h" style="border-top:1px solid var(--bd-soft)">${ic('chevD', 's12')}时间线<span class="grow"></span>${ib('refresh', 'sm', '刷新')}</div><div style="height:64px;margin:0 4px 4px;border:1px solid var(--bd-1);border-radius:6px;overflow:hidden">${[['fix(router)…', 1], ['test: …', 0]].map(([m, on]) => `<div class="row ${on ? 'on' : ''}" style="height:26px;padding:0 6px">${ic('commit', 's12')}<span class="ell grow">${m}</span></div>`).join('')}</div>`;
 
   /** 搜索命中行。rep:替换预览(红色删除线旧文 + 绿色新文) */
   const hit = (pre, m, post, ln, rep, selected) => `<div class="row hitrow${selected ? ' on' : ''}" ${selected !== undefined ? 'data-action="search-hit"' : ''} style="padding-left:26px"><span class="ell mono">${pre}${rep ? `<del>${m}</del><ins>${rep}</ins>` : `<mark class="hit">${m}</mark>`}${post}</span><span class="acts">${ib('x', 'sm', '忽略此处')}</span><span class="aux swap">${ln}</span></div>`;

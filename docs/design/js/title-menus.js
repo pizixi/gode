@@ -4,7 +4,7 @@
     gode: ['Gode', 'mark', [['info', '关于 gode'], ['gear', '设置…'], null, ['x', '退出']]],
     file: ['文件', 'folder', [['file', '打开文件…', 'Ctrl+O'], ['folderOpen', '打开文件夹…'], ['plus', '新建窗口', 'Ctrl+Shift+N'], null, ['history', '打开最近的项目', '', 'recent'], null, ['x', '关闭', 'Ctrl+W']]],
     edit: ['编辑', 'edit', [['undo', '撤销', 'Ctrl+Z', '', true], ['refresh', '重做', 'Ctrl+Y', '', true], null, ['clip', '剪切', 'Ctrl+X', '', true], ['copy', '复制', 'Ctrl+C', '', true], ['fileText', '粘贴', 'Ctrl+V'], ['trash', '删除', '', '', true], null, ['check', '全选', 'Ctrl+A']]],
-    view: ['视图', 'eye', [['cmd', '命令面板…', '', '', false, '', 'palette-open'], ['folder', '文件'], ['search', '搜索'], ['branch', '源代码管理'], ['panelR', '切换右侧面板', 'Ctrl+Alt+B', '', false, '', 'right-panel'], ['terminal', '在右侧打开终端', '', '', false, '', 'right-open-term'], null, ['max', '切换全屏', 'F11']]],
+    view: ['视图', 'eye', [['cmd', '命令面板…', '', '', false, '', 'palette-open'], ['folder', '文件'], ['search', '搜索'], ['branch', '源代码管理'], ['panelR', '切换右侧面板', 'Ctrl+Alt+B', '', false, '', 'right-panel'], ['folder', '在右侧显示文件树', '', '', false, '', 'right-files'], ['terminal', '在右侧打开终端', '', '', false, '', 'right-open-term'], null, ['max', '切换全屏', 'F11']]],
     window: ['窗口', 'layout', [['minus', '最小化', 'Ctrl+M'], ['x', '关闭窗口']]],
     help: ['帮助', 'info', [['kbd', '快捷键'], ['refresh', '检查更新'], ['shield', '隐私与诊断']]],
   };

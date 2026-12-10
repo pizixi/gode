@@ -149,7 +149,9 @@ func (a *App) applyProjectRuntime(st projectRuntime) {
 			d.rightTerms = append(d.rightTerms, &termPanel{label: label, rightID: d.rightTermSeq})
 		}
 		if len(d.rightTerms) > 0 {
-			d.rightView = rightViewTerminal
+			if d.rightView == "" {
+				d.rightView = rightViewTerminal
+			}
 			d.rightTerm = d.rightTerms[min(max(st.Right.Active, 0), len(d.rightTerms)-1)]
 		}
 	}

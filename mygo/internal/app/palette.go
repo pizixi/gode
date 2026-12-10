@@ -225,6 +225,7 @@ func (a *App) palCommands() (cmds []palItem, common map[int]bool) {
 	add("terminal", "显示 / 隐藏底部终端", a.shortcutDisplay("toggleTerminal"), "切换底部终端，不关闭已有会话。", func() { a.toggleShortcutPanel("term") })
 	add("terminal", "新建底部终端", a.shortcutDisplay("newTerminal"), "在底部新建终端；没有项目时提示打开文件夹。", a.newShortcutTerminal)
 	addPal("panelR", "切换右侧面板", a.shortcutDisplay("rightPanel"), "显示或隐藏右侧面板，保留已打开的视图。", !a.bottomPanelMaximized(), rightPanelBlocked, a.toggleRightPanel)
+	addPal("folder", "在右侧显示文件树", "", "在编辑区右侧浏览项目，右键可新建文件或文件夹。", !a.bottomPanelMaximized(), rightPanelBlocked, a.openRightFiles)
 	addPal("terminal", "在右侧打开终端", "", "从当前项目启动右侧终端，或切回已有会话。", !a.bottomPanelMaximized(), rightPanelBlocked, a.openRightTerminal)
 	for _, act := range termCommandActions {
 		tp := a.pq.terminal

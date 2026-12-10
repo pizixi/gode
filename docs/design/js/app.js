@@ -18,13 +18,21 @@
     ['tests', 'folder'], ['tests/router_test.rs', 'code', 'M'], ['tests/case_test.rs', 'code', 'A'], ['docs', 'folder'], ['Cargo.toml', 'gear'], ['README.md', 'fileText'],
   ].map(([path, icon, g]) => [path, { icon, g }])), open: new Set(['src', 'tests']), shut: false, selected: null, draft: null, opened: '' };
   Object.assign(tree, { menu: params.get('tree-menu') === '1', filterOpen: params.has('tree-filter'), query: params.get('tree-filter') || '', showHidden: true });
+  tree.readOnly = params.get('tree-readonly') === '1';
+  tree.roots = params.get('tree-context') === 'workspace' ? ['router-demo', 'web-dashboard', 'docs-site'] : [];
+  if (tree.roots.length) {
+    tree.items = new Map(tree.roots.map(root => [root, { icon: 'folder' }]));
+    tree.open.clear();
+    tree.selected = tree.roots[0];
+  }
   const treeParent = path => path.slice(0, Math.max(0, path.lastIndexOf('/')));
   const treeSelection = page => tree.selected ?? (page !== 'empty' && state.treeFileOpen ? 'src/router.rs' : '');
-  function beginTreeCreate(folder) {
-    const selected = treeSelection(state.page);
+  function beginTreeCreate(folder, selected = treeSelection(state.page)) {
+    if (tree.readOnly || tree.draft?.pending) return;
     const requested = tree.items.get(selected)?.icon === 'folder' ? selected : treeParent(selected);
     let parent = requested;
     while (parent && tree.items.get(parent)?.icon !== 'folder') parent = treeParent(parent);
+    parent ||= tree.roots[0] || '';
     for (let dir = parent; dir; dir = treeParent(dir)) tree.open.add(dir);
     tree.shut = false;
     tree.menu = tree.filterOpen = false;
@@ -32,7 +40,7 @@
     tree.draft = { parent, folder, value: '', error: '', pending: false, location: parent !== requested ? `创建位置：${parent || '项目根目录'}` : '' };
   }
   const createPreview = params.get('tree-create');
-  if (state.page === 'work' && ['file', 'folder', 'pending', 'error', 'fallback'].includes(createPreview)) {
+  if (!tree.readOnly && ['work', 'right-panel'].includes(state.page) && ['file', 'folder', 'pending', 'error', 'fallback'].includes(createPreview)) {
     if (createPreview === 'fallback') tree.selected = 'src/removed/old.rs';
     beginTreeCreate(createPreview === 'folder');
     if (createPreview === 'pending') tree.draft.value = 'routes.rs';
@@ -55,7 +63,7 @@
     : ['grid', 'loading', 'error', 'find', 'reflow', 'confirm'].includes(rightPreview)
       ? [{ title: rightPreview === 'reflow' ? '构建 · router-demo' : '✳ Claude Code', mode: rightPreview === 'confirm' ? 'grid' : rightPreview, busy: rightPreview === 'confirm' }]
       : [];
-  Object.assign(state, { rightOpen: false, rightEmpty: sampleRightTerms.length || rightPreview === 'empty' ? 'empty' : rightPreview === 'no-project' ? 'no-project' : 'panel', rightTerms: sampleRightTerms, rightActive: 0, rightWidth: 360, rightConfirm: rightPreview === 'confirm', rightMenu: rightPreview === 'menu', rightRename: rightPreview === 'rename' });
+  Object.assign(state, { rightOpen: rightPreview === 'files', rightFiles: rightPreview === 'files', rightEmpty: sampleRightTerms.length || rightPreview === 'empty' ? 'empty' : rightPreview === 'no-project' || state.page === 'welcome' ? 'no-project' : 'panel', rightTerms: sampleRightTerms, rightActive: 0, rightWidth: 360, rightConfirm: rightPreview === 'confirm', rightMenu: rightPreview === 'menu', rightRename: rightPreview === 'rename' });
   let rightTermNumber = sampleRightTerms.length;
   const rightCurrent = () => state.rightTerms[state.rightActive];
   function newRightTerm() {
@@ -84,7 +92,10 @@
   state.replacement = params.get('replace');
   state.searchIgnored = params.get('ignored') === '1';
   state.searchDetails = params.get('details') === '1' || (state.searchIgnored && params.get('details') !== '0');
-  const sidebarBody = page => page === 'welcome' ? '' : state.nav === 'scm' ? IDE.scm({ graph: true }) : state.nav === 'search' ? IDE.search({ rep: true, selected: editorPreview.searchHit, replacement: state.replacement, details: state.searchDetails, includeIgnored: state.searchIgnored }) : IDE.tree(tree, treeSelection(page), page === 'work' && treeClosePreview, state.platform);
+  const projectTree = page => IDE.tree(tree, treeSelection(page), page === 'work' && treeClosePreview, state.platform);
+  const treeOnRight = () => state.rightOpen && state.rightFiles;
+  const sidebarBody = page => page === 'welcome' ? '' : state.nav === 'scm' ? IDE.scm({ graph: true }) : state.nav === 'search' ? IDE.search({ rep: true, selected: editorPreview.searchHit, replacement: state.replacement, details: state.searchDetails, includeIgnored: state.searchIgnored }) : (treeOnRight() ? '<div class="grow t3 fs-cap">文件树已在右侧显示</div>' : projectTree(page)) + IDE.treeSections();
+  const rightPanel = page => IDE.rightPanel(state, !state.rightFiles ? '' : page === 'welcome' || state.rightEmpty === 'no-project' ? `<div class="right-term-state">打开项目文件夹后可浏览文件${U.btn('打开文件夹…', 'sm ghost', '', action('right-folder'))}</div>` : projectTree(page));
   const sidebar = page => `<aside class="ide-proto-side${params.get('side-scroll') === '1' ? ' side-scroll-preview' : ''}">${state.scheme !== 'c' ? `<div class="ide-proto-tools">${buttons()}</div>` : ''}<div class="side-title">${navs.find(([id]) => id === state.nav)[2]}</div><div class="side-body">${sidebarBody(page)}</div></aside>`;
   const editorPreview = params.get('find-sticky') === '1' ? { ov: 'find', sticky: true, scroll: 17 } : {};
   editorPreview.previewTab = params.get('preview-tab');
@@ -119,7 +130,7 @@
       : state.session === 'draft' ? '<div class="draft-note" role="status">已恢复未保存草稿。保存后写入磁盘。</div>' : '';
     return banner + IDE.externalChange(state.external) + (state.session === 'draft-compare' || state.external === 'diff' ? IDE.diffView() : IDE.editor({ ...editorPreview, untitledTabs }));
   };
-  const work = (page) => `<div class="ide-proto-body">${state.scheme === 'c' ? `<aside class="ide-proto-rail">${buttons()}</aside>` : ''}${state.side ? sidebar(page) : ''}<section class="ide-proto-main"><div class="ide-proto-editor-row" style="--right-width:${state.rightWidth}px"><div class="ide-proto-editor">${isEmptyPage(page) ? empty(page) : page === 'merge' ? WS.conflict() : page === 'diff' ? IDE.diffView({ operation: state.diffOperation, sel: !!state.diffOperation }) : ['work', 'search'].includes(page) ? sessionEditor() : IDE.editor({})}</div>${state.rightOpen ? IDE.rightPanel(state) : ''}</div>${state.panel || page === 'problems' ? (page === 'welcome' ? `<div class="bpanel"><div class="tabs"><span class="tab on">终端</span>${ib('x', 'sm', '关闭面板', action('panel'))}</div><div class="row t3">打开项目文件夹后可启动终端 ${U.btn('打开文件夹…', 'sm ghost', '', action('empty'))}</div></div>` : IDE.bpanel(page === 'problems' ? 'problems' : 'term', { history: page === 'terminal', reflow: page === 'terminal' && params.get('term') === 'reflow' })) : ''}</section></div>`;
+  const work = (page) => `<div class="ide-proto-body">${state.scheme === 'c' ? `<aside class="ide-proto-rail">${buttons()}</aside>` : ''}${state.side ? sidebar(page) : ''}<section class="ide-proto-main"><div class="ide-proto-editor-row" style="--right-width:${state.rightWidth}px"><div class="ide-proto-editor">${isEmptyPage(page) ? empty(page) : page === 'merge' ? WS.conflict() : page === 'diff' ? IDE.diffView({ operation: state.diffOperation, sel: !!state.diffOperation }) : ['work', 'search'].includes(page) ? sessionEditor() : IDE.editor({})}</div>${state.rightOpen ? rightPanel(page) : ''}</div>${state.panel || page === 'problems' ? (page === 'welcome' ? `<div class="bpanel"><div class="tabs"><span class="tab on">终端</span>${ib('x', 'sm', '关闭面板', action('panel'))}</div><div class="row t3">打开项目文件夹后可启动终端 ${U.btn('打开文件夹…', 'sm ghost', '', action('empty'))}</div></div>` : IDE.bpanel(page === 'problems' ? 'problems' : 'term', { history: page === 'terminal', reflow: page === 'terminal' && params.get('term') === 'reflow' })) : ''}</section></div>`;
   const desc = (title, detail, control) => `<div class="set-row"><div class="grow"><div class="m">${title}</div><div class="d">${detail}</div></div>${control}</div>`;
   const restoreLabel = '恢复上次的项目与布局';
   const general = () => `<div class="ide-proto-settings"><div class="f ai jb g2"><h2>通用</h2><button class="btn" ${action('work')}>关闭</button></div><div class="set-grp"><div class="gt">启动与窗口</div><div class="card">
@@ -284,10 +295,24 @@
     render();
     $(tree.filterOpen ? '#tree-filter-input' : '[data-action="tree-more"]')?.focus();
   }
+  let treeContext = null;
   function closeTreeMenu() {
+    treeContext = null;
     tree.menu = false;
     $('.tree-menu')?.remove();
     $('[data-action="tree-more"]')?.setAttribute('aria-expanded', 'false');
+  }
+  function openTreeContext(anchor, x, y, kind = '') {
+    closeTreeMenu();
+    const path = decodeURIComponent(anchor.dataset.path || '');
+    treeContext = { anchor, path, x, y, kind };
+    document.body.insertAdjacentHTML('beforeend', IDE.treeContextMenu(tree, path, state.platform, kind));
+    const menu = $('.tree-menu');
+    menu.classList.add('tree-context');
+    menu.style.left = `${Math.max(0, Math.min(x, innerWidth - menu.offsetWidth))}px`;
+    menu.style.top = `${Math.max(0, Math.min(y, innerHeight - menu.offsetHeight))}px`;
+    menu.tabIndex = -1;
+    (menu.querySelector('button:not(:disabled)') || menu).focus({ preventScroll: true });
   }
   function closePalettePreview() {
     state.paletteLoad = false;
@@ -298,7 +323,7 @@
   }
   function showPalettePreview() {
     const mode = state.paletteLoad === 'files' ? '快速打开文件' : state.paletteLoad === 'commands' ? '执行命令' : '搜索命令与文件';
-    const items = state.paletteLoad === 'files' ? '<div class="row"><span class="grow">router.rs</span><span class="t3">api/src</span></div><div class="row"><span class="grow">router.rs</span><span class="t3">web/src</span></div>' : '<div class="row">Git：打开提交图谱</div>' + (state.page === 'work' ? `<button class="row" ${action('completion-open')}>触发代码补全 <kbd>Ctrl+Space</kbd></button>` : '');
+    const items = state.paletteLoad === 'files' ? '<div class="row"><span class="grow">router.rs</span><span class="t3">api/src</span></div><div class="row"><span class="grow">router.rs</span><span class="t3">web/src</span></div>' : `<div class="row">Git：打开提交图谱</div><button class="row" ${action('right-files')}>${ic('folder', 's12')}在右侧显示文件树</button>` + (state.page === 'work' ? `<button class="row" ${action('completion-open')}>触发代码补全 <kbd>Ctrl+Space</kbd></button>` : '');
     const extra = state.paletteLoad === 'loading' ? '<div class="row t3" role="status">正在查找文件…</div>' : '';
     const rules = state.paletteLoad === 'files' ? IDE.ignoreRulesToggle(state.paletteIgnored, 'palette-ignored') : '';
     $('#vmain').insertAdjacentHTML('beforeend', `<dialog id="palette-loading" aria-label="${mode}"><div class="dlg save-before"><div class="inp search-field">${ic('search', 's16')}<input class="grow" aria-label="${mode}" placeholder="${mode}" data-search-value="paletteQuery" autofocus>${rules}</div>${items}${extra}<button class="btn ghost" ${action('palette-close')}>关闭</button></div></dialog>`);
@@ -307,6 +332,7 @@
     dialog.showModal();
   }
   function render() {
+    if (treeContext) closeTreeMenu();
     document.body.dataset.theme = state.theme;
     document.body.dataset.scheme = state.scheme;
     $('#vbar').innerHTML = `<strong class="ttl">gode · 编辑器设计稿</strong><span class="grow"></span>${state.page === 'appearance' ? `<label>窗口预览 <select data-pick="platform">${previewPlatforms.map(([id, label]) => `<option value="${id}" ${id === state.platform ? 'selected' : ''}>${label}</option>`).join('')}</select></label>` : ''}<label>布局 <select data-pick="scheme">${SCHEMES.map(s => `<option value="${s.id}" ${s.id === state.scheme ? 'selected' : ''}>${s.name}</option>`).join('')}</select></label><label>主题 <select data-pick="theme">${THEMES.map(t => `<option value="${t.id}" ${t.id === state.theme ? 'selected' : ''}>${t.name}</option>`).join('')}</select></label>`;
@@ -404,8 +430,22 @@
     if (state.wallpaper && state.wallpaper !== sample) URL.revokeObjectURL(state.wallpaper);
     Object.assign(state, { wallpaper: '', path: '', error: '', loading: false });
   }
+  document.addEventListener('contextmenu', event => {
+    const area = event.target.closest('#tree-results, [data-action="tree-root"]');
+    if (!area || event.target.closest('.tree-create, input, [data-action="tree-filter-clear"]')) {
+      if (treeContext) closeTreeMenu();
+      return;
+    }
+    event.preventDefault();
+    const anchor = event.target.closest('.tr[data-path]') || area;
+    const bounds = anchor.getBoundingClientRect();
+    openTreeContext(anchor, event.clientX || bounds.left, event.clientY || bounds.bottom);
+  });
   document.addEventListener('click', event => {
-    if (tree.menu && !event.target.closest('[data-action="tree-more"]')) closeTreeMenu();
+    const chooser = event.target.closest('[data-choose-root]');
+    if (chooser && treeContext) return openTreeContext(treeContext.anchor, treeContext.x, treeContext.y, chooser.dataset.chooseRoot);
+    const contextPath = event.target.closest('.tree-context') ? event.target.closest('[data-root]')?.dataset.root ?? treeContext?.path : undefined;
+    if (treeContext || tree.menu && !event.target.closest('[data-action="tree-more"]')) closeTreeMenu();
     const draftTab = event.target.closest('[data-untitled-tab]');
     if (draftTab) {
       untitled = untitledTabs.find(tab => tab.number === Number(draftTab.dataset.untitledTab));
@@ -431,7 +471,7 @@
       case 'completion-pick': state.completionChoice = Number(control.dataset.index); state.completion = 'accepted'; break;
       case 'completion-retry': state.completion = 'import'; break;
       case 'completion-open': closePalettePreview(); state.completion = 'import'; break;
-      case 'tree-new-file': case 'tree-new-folder': beginTreeCreate(id === 'tree-new-folder'); break;
+      case 'tree-new-file': case 'tree-new-folder': beginTreeCreate(id === 'tree-new-folder', contextPath); break;
       case 'tree-more':
         tree.menu = !tree.menu;
         render();
@@ -515,8 +555,15 @@
         state.rightOpen = !state.rightOpen;
         if (!state.rightOpen) state.rightRename = false;
         break;
+      case 'right-files':
+        if (state.paletteLoad) closePalettePreview();
+        state.rightOpen = state.rightFiles = true;
+        state.rightRename = false;
+        if (inSettings()) return show('work');
+        break;
       case 'right-open-term':
         state.rightOpen = true;
+        state.rightFiles = false;
         if (!rightCurrent()) newRightTerm();
         if (inSettings()) return show('work');
         break;
@@ -525,7 +572,7 @@
       case 'right-select': state.rightRename = false; state.rightActive = Number(control.dataset.index); break;
       case 'right-more': state.rightMenu = !state.rightMenu; break;
       case 'right-rename': state.rightRename = true; break;
-      case 'right-folder': state.rightEmpty = 'empty'; break;
+      case 'right-folder': state.rightEmpty = 'empty'; if (state.page === 'welcome') return show('empty'); break;
       case 'right-retry': case 'right-find-close': rightCurrent().mode = 'grid'; break;
       case 'right-cancel': case 'right-preview-exit': state.rightRename = false; closeRightTerm(); break;
       case 'right-end':
@@ -584,7 +631,15 @@
       else return;
       event.preventDefault(); render(); return;
     }
-    if (tree.menu && event.key === 'Escape') { closeTreeMenu(); $('[data-action="tree-more"]')?.focus(); return; }
+    if (treeContext?.kind && ['Escape', 'ArrowLeft'].includes(event.key)) {
+      event.preventDefault();
+      const { anchor, x, y, kind } = treeContext;
+      openTreeContext(anchor, x, y);
+      $(`[data-choose-root="${kind}"]`)?.focus();
+      return;
+    }
+    if (event.key === 'ArrowRight' && event.target.matches('[data-choose-root]')) { event.preventDefault(); event.target.click(); return; }
+    if ((treeContext || tree.menu) && event.key === 'Escape') { const anchor = treeContext?.anchor || $('[data-action="tree-more"]'); closeTreeMenu(); anchor?.focus(); return; }
     if (event.target.closest('.tree-menu') && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
       event.preventDefault();
       const items = [...$('.tree-menu').querySelectorAll('button:not(:disabled)')];
@@ -592,7 +647,7 @@
       items[next]?.focus();
       return;
     }
-    if (state.nav === 'files' && event.target.id !== 'tree-name' && event.target.closest('.ide-proto-side .side-body') && !event.shiftKey && !event.altKey && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
+    if (event.target.id !== 'tree-name' && event.target.closest('.tree-h, #tree-results, .tree-filter') && !event.shiftKey && !event.altKey && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
       event.preventDefault();
       return toggleTreeFilter();
     }
@@ -719,4 +774,9 @@
   $('#vsearch').append(filter);
   show(state.page);
   if (tree.draft && createPreview === 'pending') submitTreeCreate(3000);
+  const contextExample = { folder: '.tr[data-path="src"]', file: '.tr[data-path="src%2Fmain.rs"]', root: '[data-action="tree-root"]', workspace: '[data-action="tree-root"]' }[params.get('tree-context')];
+  if (contextExample && $(contextExample)) {
+    const anchor = $(contextExample), bounds = anchor.getBoundingClientRect();
+    openTreeContext(anchor, bounds.left + 18, bounds.bottom);
+  }
 })();

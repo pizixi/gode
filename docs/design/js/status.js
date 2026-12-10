@@ -1,5 +1,6 @@
 (() => {
   const sideScroll = ['左侧栏滚动条', '文件、搜索与源代码管理的滚动轨道贴侧栏右缘；可交互行在滚动区内仍可悬停高亮，高亮和按钮不伸入轨道，标题与拖拽行为不变。预览：#page=work&amp;side-scroll=1。', '已实现 · 未实机测试'];
+  const treeContext = ['文件树右键新建', '参考 VS Code 资源管理器，将新建文件和文件夹置于菜单开头。右键文件夹在其中新建，右键文件在同级新建；右键项目标题或树内空白在根目录新建，不使用之前的选中项。多根工作区先选目标文件夹。右键不会打开文件或展开目录。Enter 创建，Esc 取消；只读或正在创建时禁用新建。行菜单保留重命名、删除、复制路径等原有操作。设计稿预览新建分组：#page=right-panel&amp;right=files&amp;tree-context=folder、file、root 或 workspace；可加 &amp;tree-readonly=1 或 &amp;tree-create=pending。辅助入口：cmd/shot -ed rightpanel:files -context ROUTER-DEMO。', '已实现 · 未实机测试'];
   const compactToolbar = ['精简工作台顶栏', '前进与后退沿用原有行为，不在按钮后重复显示项目目录；中间留空以便拖动窗口。在右侧工具组用同尺寸的放大镜打开命令面板，悬停显示用途和当前快捷键，窄窗保留该入口。目录仍可在文件树与系统窗口标题查看。预览：#page=title-menus&amp;menu=none，可加 &amp;narrow=1；演示版：GODE_ED=palette-mode:all。', '已实现 · 未实机测试'];
   const saveBefore = ['保存后关闭或切换', '关闭标签、编辑器组、窗口或切换项目时，列出需要确认的未保存文件，可取消、丢弃或保存后继续。正常退出时，可随会话恢复的未命名标签不列入确认。后台逐个保存，保存失败停在原处，显示路径和原因。预览：#page=work&amp;project-session=confirm、confirm-tab、confirm-group、confirm-saving 或 confirm-error。演示版：GODE_ED=projectsession:对应状态。', '已实现 · 未实机测试'];
   const work = [
@@ -18,6 +19,7 @@
     ['编辑时保留预览标签', '斜体的文件预览首次修改内容后变为普通标签，并显示未保存圆点。再单击其他文件不会替换该标签；保存或撤销也不恢复预览。可编辑差异的未保存修改也不会被预览替换。自动保留不等于「固定标签」菜单的缩窄置左。预览：#page=work&amp;preview-tab=clean 或 edited；演示版：GODE_ED=filepreview:clean 或 filepreview:edited。', '已实现 · 未实机测试'],
     ['双击编辑区空白处新建', '左键双击标签与右侧工具之间的空位，或没有标签的编辑器组正文空白，在对应组打开 Untitled-1、Untitled-2… 并聚焦正文。单击、右键、双击已有标签、按钮、正文或右侧面板不新建。编辑可撤销，首次保存通过系统对话框选择位置，成功才以真实路径替换标签；取消或失败保留内容，可重试。手动关闭空白标签无需确认，修改后仍可选择保存、放弃或取消。预览：双击 #page=empty 或 #page=welcome 的空白区域；演示版：GODE_ED=untitled:empty、edited、saving 或 error，保存只写沙盒。', '已实现 · 未实机测试'],
     sideScroll,
+    treeContext,
     ['文件树新建文件与文件夹', '选中文件夹时建在其中，选中文件时建在同级，没有项目内选中项时建在项目根。目录仍在读取时不清除命名；原目录无法显示时保留输入，退到最近可见的父目录或项目根，多根工作区优先留在所属文件夹，并在命名行说明实际创建位置。Enter 创建，Esc 或点别处取消。后台写入期间显示进度，重名或写入失败可改正后重试。成功后只更新受影响的目录链；普通新文本不重复读盘，新文件夹选中并展开。预览：#page=work&amp;tree-create=file、folder、pending、error 或 fallback；演示版：GODE_ED=newfile:src:、newdir:src: 或 tree-create:pending、tree-create:error、tree-create:fallback。', '已实现 · 未实机测试'],
     ['文件树行缓存', '未启用过滤时只构建可见行，重绘时直接比较展开状态并复用现有树行。展开、收起及目录更新后按当前目录内容刷新。', '已实现 · 未实机测试'],
     ['文件树过滤入口', '项目标题不再单列漏斗；在「更多操作 → 过滤文件」切换过滤条，菜单用勾选表示当前状态。文件树内 Ctrl+F（macOS 为 ⌘F）仍可切换，Esc 关闭并清空；单独清空关键词保留过滤条。预览：#page=work&amp;tree-menu=1 或 #page=work&amp;tree-filter=router；演示版：GODE_ED=treefilter:router。', '已实现 · 未实机测试'],
@@ -90,7 +92,9 @@
   const terminalCommand = ['终端命令导航', '通过命令面板或终端菜单跳到上一个命令、下一个命令或最近一次失败。Ctrl/⌘+↑ 和 Ctrl/⌘+↓ 用于当前终端。操作依赖 Shell 集成的 OSC 133 命令边界。每个会话最多留 2,048 个边界，绘制时仅读取可见范围。预览：#page=terminal&amp;term=commands 或 #page=right-panel&amp;right=commands；演示版：GODE_ED=termstate:commands 或 rightpanel:commands。', '已实现 · 未实机测试'];
   const rightPanel = [
     ['右侧面板快捷键', 'macOS 用 ⌥⌘B，Windows 和 Linux 用 Ctrl+Alt+B。可在快捷键设置改键，标题栏提示与命令面板显示现用键位。此键只显隐面板；底部最大化时沿用原有提示。演示版：GODE_ED=rightpanel:panel。', '已实现 · 未实机测试'],
-    ['右侧面板容器', '标题栏右侧图标、视图菜单与命令面板负责显隐；未打开视图时显示空态，不会启动 Shell。右侧目前只提供终端视图，其他视图未做。预览：#page=right-panel；开发版：GODE_ED=rightpanel:panel。', '已实现 · 未实机测试'],
+    ['右侧面板容器', '标题栏右侧图标、视图菜单与命令面板负责显隐；未打开视图时显示空态，不会启动 Shell。预览：#page=right-panel；开发版：GODE_ED=rightpanel:panel。', '已实现 · 未实机测试'],
+    ['在右侧显示文件树', '从「视图 → 在右侧显示文件树」、命令面板或右侧面板的文件夹按钮进入。左右复用一棵项目树，左栏的大纲、时间线、搜索不移动。隐藏右侧或切回终端后，文件导航恢复显示树；切换视图不结束已有 Shell。无项目时提供「打开文件夹…」。预览：#page=right-panel&amp;right=files 或 #page=welcome&amp;right=files；演示版：GODE_ED=rightpanel:files。', '已实现 · 未实机测试'],
+    treeContext,
     ['自适应分隔线', '拖左边缘时不设固定上限，并排时最多占用工作区宽度扣除编辑区的 300 px。空间不足以并排时成为贴右浮层，最多铺满编辑区。缩窗只限制显示宽度，放大时恢复首选宽度；双击恢复默认 360 px。底部面板的宽度、位置、样式和标签不变；底部最大化时右侧暂不显示。', '已实现 · 未实机测试'],
     ['顶部工具栏与会话标签', '沿用底部面板的 28 px 顶部栏、会话胶囊与图标按钮。右上角「+」打开或新建终端；新建后自动选中。标签显示自定义名称、程序标题或默认名称，同名追加序号。窄宽优先保留当前标签，长标题省略、悬停看全文，其他会话可从「更多操作」切换，按钮始终可用。菜单也可重命名和关闭当前会话。预览：#page=right-panel&amp;right=tabs、menu 或 rename；开发版：GODE_ED=rightpanel:tabs、menu 或 rename。', '已实现 · 未实机测试'],
     ['独立终端', '通过顶部「+」可打开多个独立 Shell；视图菜单、命令面板的「在右侧打开终端」优先回到当前会话。右侧共用底部终端的字体、配色、输入、查找与滚动，不共享会话。切换或隐藏保留各会话的输出和回看位置，标签旁的关闭按钮只结束当前会话，按终端设置确认；切换项目或退出时清理。开发版：真实模式 GODE_ED=rightpanel:live，演示模式 GODE_ED=rightpanel:grid；查找：rightpanel:find。', '已实现 · 未实机测试'],

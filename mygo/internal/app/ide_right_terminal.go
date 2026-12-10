@@ -8,7 +8,7 @@ import (
 
 func (a *App) openRightTerminal() {
 	if a.showRightPanel() {
-		a.ide.rightView = rightViewTerminal
+		a.setRightView(rightViewTerminal)
 		if a.ide.rightTerm == nil {
 			a.startRightTerminal()
 		}
@@ -17,7 +17,7 @@ func (a *App) openRightTerminal() {
 }
 
 func (a *App) rightTerminalAvailable() bool {
-	return !a.ide.rightTermNoProject && (a.proj != "" || a.runDemo)
+	return !a.ide.rightTermNoProject && (a.proj != "" || a.runDemo && a.hasEditorProject())
 }
 
 func (a *App) startRightTerminal() {
@@ -28,7 +28,7 @@ func (a *App) startRightTerminal() {
 	if a.proj == "" {
 		tp.preview = "grid"
 	}
-	a.ide.rightView = rightViewTerminal
+	a.setRightView(rightViewTerminal)
 	a.addRightTerminal(tp)
 	log.Info("新建右侧终端", "会话", tp.rightID, "演示", tp.preview != "")
 }
@@ -145,6 +145,10 @@ func (a *App) rightTerminalBody(c *ui.Context) {
 }
 
 func (a *App) demoRightPanel(mode string) {
+	if mode == "files" {
+		a.openRightFiles()
+		return
+	}
 	a.screen, a.ide.rightOpen = ScreenWork, true
 	a.closeRightTerminals()
 	a.ide.rightView = rightViewTerminal

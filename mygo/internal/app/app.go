@@ -338,7 +338,7 @@ func (a *App) shortcuts(c *ui.Context) {
 		return
 	}
 	if a.fo.active() && !a.fo.creating() {
-		if a.screen == ScreenWork && a.sideOpen && a.nav == "files" && !a.ide.rootShut && !a.ide.fltOpen {
+		if a.fileTreeShown() && !a.ide.rootShut && !a.ide.fltOpen {
 			return
 		}
 		a.fo = fileOp{}
@@ -356,7 +356,7 @@ func (a *App) shortcuts(c *ui.Context) {
 		a.toggleWrap()
 		return
 	}
-	if a.screen == ScreenWork && a.filesFocus && a.nav == "files" && !a.visibleTerminal(a.termFocusWithin) {
+	if a.fileTreeKeysActive(c) && !a.visibleTerminal(a.termFocusWithin) {
 		selected := a.ide.sel
 		switch {
 		case selected != "" && c.Shortcut(ui.Cmd, ui.KeyBackspace):

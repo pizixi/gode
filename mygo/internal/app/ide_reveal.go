@@ -6,6 +6,16 @@ import (
 	"gode/internal/workspace"
 )
 
+func (a *App) fileTreeShown() bool {
+	return a.rightFilesShown() || a.wsShown() && a.sideOpen && a.nav == "files"
+}
+
+func (a *App) showFileTree() {
+	if !a.rightFilesShown() {
+		a.nav, a.sideOpen = "files", true
+	}
+}
+
 func (d *ide) syncTreeAfterTabClose(closedPath string) {
 	if closedPath == "" {
 		return
@@ -46,10 +56,8 @@ func (a *App) autoReveal() {
 		d.revealed = tb.path
 		return
 	}
-	if a.prefs.Bool("explorer.autoRevealWhenVisible", false) {
-		if a.NavID() != "files" || !a.sideOpen {
-			return
-		}
+	if a.prefs.Bool("explorer.autoRevealWhenVisible", false) && !a.fileTreeShown() {
+		return
 	}
 	d.revealed = tb.path
 	parts := strings.Split(tb.path, "/")

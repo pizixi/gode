@@ -15,6 +15,20 @@ import (
 
 // filesView 是 IDE 左栏的「文件」:区块标题 + 文件树 + 折叠的「大纲 / 时间线」。
 func (a *App) filesView(c *ui.Context) {
+	outer := ui.Column(c).Grow(1).MinHeight(0)
+	outer.Children(func() {
+		a.openedEditorsSection(c)
+		if a.rightFilesShown() {
+			ui.Text(c, "文件树已在右侧显示").FontSize(theme.FsCap).TextColor(a.tk.Tx3).Margin(6, 8)
+			ui.Spacer(c).Grow(1)
+		} else {
+			a.projectTree(c)
+		}
+		a.fileTreeSections(c, outer.Bounds().H)
+	})
+}
+
+func (a *App) projectTree(c *ui.Context) {
 	if !a.fo.demoEnd.IsZero() {
 		if wait := a.fo.demoEnd.Sub(a.now()); wait > 0 {
 			c.After(wait)
@@ -26,15 +40,9 @@ func (a *App) filesView(c *ui.Context) {
 	if a.proj != "" {
 		a.scmTick() // 真实项目:树上的 Git 状态色靠它定时刷新
 	}
-	t := a.tk
 	d := a.ide
 	d.treeIdx, d.treeHit = 0, -1
-	// 外层竖排:顶部是固定的「打开的编辑器」与根标题(含新建 / 全部收起 / 刷新 / 更多操作,不随树滚动,
-	// 长列表里也能随时收起),中间的文件树自己是滚动容器(虚拟列表,只构建视口内的行),
-	// 「大纲 / 时间线」像 VS Code 的分区那样钉在底部。
-	// 曾经整块放在一个 VScroll 里:里面的 ui.List 量不到视口,685 行全部每帧构建(一帧 40 ms+,展开大目录后
-	// 切回来要卡好几秒才出内容);现在 List 直接做滚动容器,只构建可见行。
-	outer := ui.Column(c).Grow(1).MinHeight(0)
+	outer := ui.Column(c.Key("project-tree")).Grow(1).MinHeight(0).Bind(&d.treeArea)
 	outer.OnShortcut(ui.Cmd, ui.KeyF, a.toggleTreeFilter)
 	outer.OnShortcut(0, ui.KeyUp, func() { a.treeFilterStep(-1) })
 	outer.OnShortcut(0, ui.KeyDown, func() { a.treeFilterStep(1) })
@@ -45,204 +53,211 @@ func (a *App) filesView(c *ui.Context) {
 		a.filesFocus = true
 		a.beginRenameFile(a.ide.sel)
 	})
-	var secBox, treeBox ui.Element
-	haveTree := false
-	haveSec := false
 	outer.Children(func() {
-		a.openedEditorsSection(c)
-		{
-			{
-				{
-					hdr := ui.Row(c).Key("tree-hdr").Height(theme.Px(26)).PaddingX(8).Gap(5).AlignItems(ui.Center).TextColor(t.Tx3).FontSize(theme.Px(11.5)).FontWeight(600)
-					hdr.Children(func() {
-						title := strings.ToUpper(d.fs.Name())
-						if a.multiRoot() {
-							title = strings.ToUpper(a.ws.Name) // 工作区用图标表达,不再拼「(工作区)」后缀
-						}
-						// 标题 + 箭头整块可点,点一下折叠 / 展开整棵文件树(与「大纲 / 时间线」区块一致)
-						head := ui.ButtonBase(c.Key("tree-root-head")).Grow(1).MinWidth(0).Clip().Height(theme.Px(26)).Justify(ui.Start).Gap(5).AlignItems(ui.Center).
-							TextColor(t.Tx3).FontSize(theme.Px(11.5)).FontWeight(500).Cursor(ui.CursorDefault)
-						if head.Clicked() {
-							d.sel, d.revealTo = "", ""
-							d.rootShut = !d.rootShut
-							diag.L("ide").Info("折叠文件树根", "折叠", d.rootShut)
-						}
-						head.Children(func() {
-							icon := "chevD"
-							if d.rootShut {
-								icon = "chevR"
-							}
-							kit.Ic(c, icon, kit.S12)
-							if a.multiRoot() {
-								kit.Ic(c, "layers", kit.S14).TextColor(t.Tx3)
-							}
-							ui.Text(c, title).SingleLine().Shrink(1).MinWidth(0)
-							if a.multiRoot() {
-								ui.Text(c, itoa(len(a.repos))+" 个文件夹").FontSize(theme.FsMicro).FontWeight(400).TextColor(t.Tx4).SingleLine().Shrink(0)
-							}
-							ui.Spacer(c).Grow(1)
-						})
-						// 图标各有各的含义:添加文件夹 / 新建文件夹 = 带加号的文件夹,新建文件 = 带加号的文件,
-						// 全部收起 = 两枚相对的箭头夹一条线;多根时「新建文件夹」只留在 ··· 菜单(顶层要先选文件夹)
-						_, ro := a.mutable()
-						tools := ui.Row(c.Key("tree-tools")).Shrink(0).Gap(1).AlignItems(ui.Center)
-						tools.Children(func() {
-							if a.multiRoot() {
-								kit.Ib(c, "folderPlus", kit.IbOpt{Small: true, Tip: "添加文件夹到工作区"}).OnClick(func() {
-									a.pickFolders(true, func(ps []string) { a.wsAddFolders(a.ws.ID, ps) })
-								})
-							}
-							newButton := func(key, icon, tip string, directory bool) {
-								if ro != "" {
-									tip = ro
-								}
-								kit.Ib(c.Key(key), icon, kit.IbOpt{Small: true, Tip: tip, Disabled: ro != "" || a.fo.creating()}).
-									OnClick(func() { a.beginNewAtSelection(directory) })
-							}
-							newButton("tree-new-file", "filePlus", "新建文件", false)
-							if !a.multiRoot() {
-								newButton("tree-new-folder", "folderPlus", "新建文件夹", true)
-							}
-							hasOpen := a.treeOpenCount() > 0
-							shut := kit.Ib(c, "collapseAll", kit.IbOpt{Small: true, Tip: map[bool]string{true: "全部收起", false: "没有展开的文件夹"}[hasOpen]})
-							if hasOpen {
-								shut.OnClick(a.collapseTree)
-							} else {
-								shut.Opacity(0.4).Cursor(ui.CursorDefault)
-							}
-							kit.Ib(c, "refresh", kit.IbOpt{Small: true, Tip: "刷新"}).OnClick(d.dropLists)
-							more := kit.Ib(c.Key("tree-more"), "more", kit.IbOpt{Small: true, Tip: "更多操作"}).Bind(&d.treeMore)
-							kit.MenuBtn(more, a.treeHeadMenu)
-						})
-					})
-					a.treeFilterBar(c)
-					if d.rootShut {
-						ui.Spacer(c).Grow(1) // 树折叠了:把「大纲 / 时间线」顶在底部
-					} else {
-						if d.fltActive() {
-							// 过滤结果是递归画出来的(没有虚拟列表),自己放进一个滚动容器
-							sideVScroll(c, "files", &d.treeSt).Grow(1).MinHeight(0).Children(func() {
-								ui.Column(c).Children(func() { a.treeFiltered(c, "", 0) })
-							})
-						} else {
-							a.resolveCreateTarget()
-							lines := a.treeLineCache()
-							if a.fo.newEntry() && !a.fo.creating() && a.fo.locate == nil && d.treeOpRow < 0 {
-								a.fo.locate = &treeCreateTarget{path: a.fo.dir}
-								a.resolveCreateTarget()
-								lines = a.treeLineCache()
-							}
-							if a.fo.newEntry() && d.treeOpRow < 0 {
-								a.fileOpInput(c, 0, a.fo.kind == "newdir", "file")
-							}
-							d.treeList.Key = func(index int) any { return treeLinePath(lines[index]) }
-							d.treeHit = -1
-							if a.fo.focus {
-								if d.treeOpRow >= 0 {
-									d.treeList.ScrollIntoView(d.treeOpRow)
-								} else if a.fo.kind == "rename" && len(d.listPend) == 0 {
-									a.fo = fileOp{}
-									a.toast = "重命名的项目已不在文件树中，请刷新后重试"
-								}
-							} else if d.revealTo != "" {
-								for i, ln := range lines {
-									if treeLinePath(ln) == d.revealTo {
-										d.treeHit = i
-										break
-									}
-								}
-							}
-							list := ui.List(c, &d.treeList, len(lines), func(i int) {
-								if i < len(lines) {
-									a.treeLineAt(c, lines[i], i)
-								}
-							}).Grow(1).MinHeight(0).TrackScroll(&d.treeSt)
-							treeBox, haveTree = kit.ApplyNativeScroll(sideScrollEdge(c, list), "files", &d.treeSt, false, true), true // 滚动条显示策略与活动追踪
-						}
-					}
-				}
-			}
+		a.treeHeader(c)
+		a.treeFilterBar(c)
+		viewport := a.treeViewport(c)
+		kit.CtxMenu(viewport, a.treeRootMenu)
+		d.treeH = viewport.Bounds().H
+	})
+	a.treeRevealScroll()
+}
+
+func (a *App) fileTreeKeysActive(c *ui.Context) bool {
+	if a.fo.active() || !a.fileTreeShown() || a.ide.fltInput.Focused(c) {
+		return false
+	}
+	if a.rightFilesShown() {
+		return a.ide.treeArea.FocusWithin(c)
+	}
+	return a.filesFocus
+}
+
+func (a *App) treeHeader(c *ui.Context) {
+	t, d := a.tk, a.ide
+	hdr := ui.Row(c).Key("tree-hdr").Height(theme.Px(26)).PaddingX(8).Gap(5).AlignItems(ui.Center).TextColor(t.Tx3).FontSize(theme.Px(11.5)).FontWeight(600)
+	hdr.Children(func() {
+		title := strings.ToUpper(d.fs.Name())
+		if a.multiRoot() {
+			title = strings.ToUpper(a.ws.Name) // 工作区用图标表达,不再拼「(工作区)」后缀
 		}
-		outerH := outer.Bounds().H
-		secBox, haveSec = ui.Column(c).Shrink(0), true
-		secBox.Children(func() {
-			ui.Box(c).Height(1).Background(t.Bd1)
-			for _, name := range []string{"大纲", "时间线"} {
-				open := d.sections[name]
-				lyKey := lySideOutline
-				defH := sideOutlineDef
-				if name == "时间线" {
-					lyKey, defH = lySideTimeline, sideTimelineDef
-				}
-				bodyH := a.sideSecHeight(lyKey, defH, outerH)
-				ui.Column(c).Key("sec-wrap-" + name).Shrink(0).Children(func() {
-					if open {
-						a.resizeHandle(c, lyKey, "t", bodyH, defH, sideSecMin, a.sideSecMax(outerH), func(v float32) {
-							switch lyKey {
-							case lySideOutline:
-								a.ly.sideOutline = v
-							default:
-								a.ly.sideTimeline = v
-							}
-						})
-					}
-					hdr := ui.Row(c).Key("sec-h-" + name).Height(theme.Px(26)).PaddingX(8).Gap(5).AlignItems(ui.Center).TextColor(t.Tx3).
-						FontSize(theme.Px(11.5)).FontWeight(500).Shrink(0)
-					hdr.Children(func() {
-						tog := ui.ButtonBase(c).Key("sec-" + name).Grow(1).Height(theme.Px(26)).Justify(ui.Start).Gap(5).AlignItems(ui.Center).
-							TextColor(t.Tx3).FontSize(theme.Px(11.5)).FontWeight(500).Cursor(ui.CursorDefault)
-						if tog.Clicked() {
-							d.sections[name] = !open
-							diag.L("ide").Info("折叠侧栏区块", "区块", name, "展开", !open)
-						}
-						tog.Children(func() {
-							icon := "chevR"
-							if open {
-								icon = "chevD"
-							}
-							kit.Ic(c, icon, kit.S12)
-							ui.Text(c, name)
-						})
-						if name == "时间线" && open {
-							a.timelineHeaderTools(c)
-						}
-					})
-					if open {
-						body := ui.Column(c).Key("sec-body-" + name).Height(bodyH).Shrink(0)
-						body.Children(func() {
-							scroll := sideVScroll(c, "sec-scroll-"+name, nil).Grow(1).MinHeight(0)
-							scroll.OnShortcut(0, ui.KeyUp, func() {
-								if name == "时间线" {
-									a.timelineStep(-1)
-								}
-							})
-							scroll.OnShortcut(0, ui.KeyDown, func() {
-								if name == "时间线" {
-									a.timelineStep(1)
-								}
-							})
-							scroll.Children(func() {
-								ui.Column(c).Children(func() {
-									if name == "大纲" {
-										a.outlineRows(c)
-									} else {
-										a.timelineRows(c)
-									}
-								})
-							})
-						})
-					}
+		// 标题 + 箭头整块可点,点一下折叠 / 展开整棵文件树(与「大纲 / 时间线」区块一致)
+		head := ui.ButtonBase(c.Key("tree-root-head")).Grow(1).MinWidth(0).Clip().Height(theme.Px(26)).Justify(ui.Start).Gap(5).AlignItems(ui.Center).
+			TextColor(t.Tx3).FontSize(theme.Px(11.5)).FontWeight(500).Cursor(ui.CursorDefault)
+		kit.CtxMenu(head, a.treeRootMenu)
+		if head.Clicked() {
+			d.sel, d.revealTo = "", ""
+			d.rootShut = !d.rootShut
+			diag.L("ide").Info("折叠文件树根", "折叠", d.rootShut)
+		}
+		head.Children(func() {
+			icon := "chevD"
+			if d.rootShut {
+				icon = "chevR"
+			}
+			kit.Ic(c, icon, kit.S12)
+			if a.multiRoot() {
+				kit.Ic(c, "layers", kit.S14).TextColor(t.Tx3)
+			}
+			ui.Text(c, title).SingleLine().Shrink(1).MinWidth(0)
+			if a.multiRoot() {
+				ui.Text(c, itoa(len(a.repos))+" 个文件夹").FontSize(theme.FsMicro).FontWeight(400).TextColor(t.Tx4).SingleLine().Shrink(0)
+			}
+			ui.Spacer(c).Grow(1)
+		})
+		// 图标各有各的含义:添加文件夹 / 新建文件夹 = 带加号的文件夹,新建文件 = 带加号的文件,
+		// 全部收起 = 两枚相对的箭头夹一条线;多根时「新建文件夹」只留在 ··· 菜单(顶层要先选文件夹)
+		_, ro := a.mutable()
+		tools := ui.Row(c.Key("tree-tools")).Shrink(0).Gap(1).AlignItems(ui.Center)
+		tools.Children(func() {
+			if a.multiRoot() {
+				kit.Ib(c, "folderPlus", kit.IbOpt{Small: true, Tip: "添加文件夹到工作区"}).OnClick(func() {
+					a.pickFolders(true, func(ps []string) { a.wsAddFolders(a.ws.ID, ps) })
 				})
 			}
+			newButton := func(key, icon, tip string, directory bool) {
+				if ro != "" {
+					tip = ro
+				}
+				kit.Ib(c.Key(key), icon, kit.IbOpt{Small: true, Tip: tip, Disabled: ro != "" || a.fo.creating()}).
+					OnClick(func() { a.beginNewAtSelection(directory) })
+			}
+			newButton("tree-new-file", "filePlus", "新建文件", false)
+			if !a.multiRoot() {
+				newButton("tree-new-folder", "folderPlus", "新建文件夹", true)
+			}
+			hasOpen := a.treeOpenCount() > 0
+			shut := kit.Ib(c, "collapseAll", kit.IbOpt{Small: true, Tip: map[bool]string{true: "全部收起", false: "没有展开的文件夹"}[hasOpen]})
+			if hasOpen {
+				shut.OnClick(a.collapseTree)
+			} else {
+				shut.Opacity(0.4).Cursor(ui.CursorDefault)
+			}
+			kit.Ib(c, "refresh", kit.IbOpt{Small: true, Tip: "刷新"}).OnClick(d.dropLists)
+			more := kit.Ib(c.Key("tree-more"), "more", kit.IbOpt{Small: true, Tip: "更多操作"}).Bind(&d.treeMore)
+			kit.MenuBtn(more, a.treeHeadMenu)
 		})
 	})
-	// 文件树视口高:树滚动容器自己的高度(取上一帧);没有树容器(折叠 / 过滤)时按外层高 − 钉在底部的区块高估算
-	if haveTree && treeBox.Bounds().H > 0 {
-		d.treeH = treeBox.Bounds().H
-	} else if h := outer.Bounds().H; h > 0 && haveSec {
-		d.treeH = h - secBox.Bounds().H
+}
+
+func (a *App) treeViewport(c *ui.Context) ui.Element {
+	d := a.ide
+	if d.rootShut {
+		return ui.Spacer(c).Grow(1)
 	}
-	a.treeRevealScroll()
+	if d.fltActive() {
+		// 过滤结果是递归画出来的(没有虚拟列表),自己放进一个滚动容器
+		return sideVScroll(c, "files", &d.treeSt).Grow(1).MinHeight(0).Children(func() {
+			ui.Column(c).Children(func() { a.treeFiltered(c, "", 0) })
+		})
+	}
+	a.resolveCreateTarget()
+	lines := a.treeLineCache()
+	if a.fo.newEntry() && !a.fo.creating() && a.fo.locate == nil && d.treeOpRow < 0 {
+		a.fo.locate = &treeCreateTarget{path: a.fo.dir}
+		a.resolveCreateTarget()
+		lines = a.treeLineCache()
+	}
+	if a.fo.newEntry() && d.treeOpRow < 0 {
+		a.fileOpInput(c, 0, a.fo.kind == "newdir", "file")
+	}
+	d.treeList.Key = func(index int) any { return treeLinePath(lines[index]) }
+	d.treeHit = -1
+	if a.fo.focus {
+		if d.treeOpRow >= 0 {
+			d.treeList.ScrollIntoView(d.treeOpRow)
+		} else if a.fo.kind == "rename" && len(d.listPend) == 0 {
+			a.fo = fileOp{}
+			a.toast = "重命名的项目已不在文件树中，请刷新后重试"
+		}
+	} else if d.revealTo != "" {
+		for i, ln := range lines {
+			if treeLinePath(ln) == d.revealTo {
+				d.treeHit = i
+				break
+			}
+		}
+	}
+	list := ui.List(c, &d.treeList, len(lines), func(i int) {
+		if i < len(lines) {
+			a.treeLineAt(c, lines[i], i)
+		}
+	}).Grow(1).MinHeight(0).TrackScroll(&d.treeSt)
+	return kit.ApplyNativeScroll(sideScrollEdge(c, list), "files", &d.treeSt, false, true)
+}
+
+func (a *App) fileTreeSections(c *ui.Context, outerH float32) {
+	t, d := a.tk, a.ide
+	ui.Column(c).Shrink(0).Children(func() {
+		ui.Box(c).Height(1).Background(t.Bd1)
+		for _, name := range []string{"大纲", "时间线"} {
+			open := d.sections[name]
+			lyKey := lySideOutline
+			defH := sideOutlineDef
+			if name == "时间线" {
+				lyKey, defH = lySideTimeline, sideTimelineDef
+			}
+			bodyH := a.sideSecHeight(lyKey, defH, outerH)
+			ui.Column(c).Key("sec-wrap-" + name).Shrink(0).Children(func() {
+				if open {
+					a.resizeHandle(c, lyKey, "t", bodyH, defH, sideSecMin, a.sideSecMax(outerH), func(v float32) {
+						switch lyKey {
+						case lySideOutline:
+							a.ly.sideOutline = v
+						default:
+							a.ly.sideTimeline = v
+						}
+					})
+				}
+				hdr := ui.Row(c).Key("sec-h-" + name).Height(theme.Px(26)).PaddingX(8).Gap(5).AlignItems(ui.Center).TextColor(t.Tx3).
+					FontSize(theme.Px(11.5)).FontWeight(500).Shrink(0)
+				hdr.Children(func() {
+					tog := ui.ButtonBase(c).Key("sec-" + name).Grow(1).Height(theme.Px(26)).Justify(ui.Start).Gap(5).AlignItems(ui.Center).
+						TextColor(t.Tx3).FontSize(theme.Px(11.5)).FontWeight(500).Cursor(ui.CursorDefault)
+					if tog.Clicked() {
+						d.sections[name] = !open
+						diag.L("ide").Info("折叠侧栏区块", "区块", name, "展开", !open)
+					}
+					tog.Children(func() {
+						icon := "chevR"
+						if open {
+							icon = "chevD"
+						}
+						kit.Ic(c, icon, kit.S12)
+						ui.Text(c, name)
+					})
+					if name == "时间线" && open {
+						a.timelineHeaderTools(c)
+					}
+				})
+				if open {
+					body := ui.Column(c).Key("sec-body-" + name).Height(bodyH).Shrink(0)
+					body.Children(func() {
+						scroll := sideVScroll(c, "sec-scroll-"+name, nil).Grow(1).MinHeight(0)
+						scroll.OnShortcut(0, ui.KeyUp, func() {
+							if name == "时间线" {
+								a.timelineStep(-1)
+							}
+						})
+						scroll.OnShortcut(0, ui.KeyDown, func() {
+							if name == "时间线" {
+								a.timelineStep(1)
+							}
+						})
+						scroll.Children(func() {
+							ui.Column(c).Children(func() {
+								if name == "大纲" {
+									a.outlineRows(c)
+								} else {
+									a.timelineRows(c)
+								}
+							})
+						})
+					})
+				}
+			})
+		}
+	})
 }
 
 // listing 带缓存地列目录:界面每帧都在画树,不能每帧读磁盘。刷新按钮 / 文件变化清缓存。

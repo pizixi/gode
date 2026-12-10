@@ -14,7 +14,10 @@ const (
 
 type rightViewKind string
 
-const rightViewTerminal rightViewKind = "terminal"
+const (
+	rightViewTerminal rightViewKind = "terminal"
+	rightViewFiles    rightViewKind = "files"
+)
 
 type rightView struct {
 	id, icon, title   string
@@ -26,11 +29,52 @@ func (a *App) activeRightView() rightView {
 	switch a.ide.rightView {
 	case rightViewTerminal:
 		return a.rightTerminalView()
+	case rightViewFiles:
+		return rightView{id: string(rightViewFiles), icon: "folder", title: "文件树", body: a.rightFileTree, tools: func(c *ui.Context) {
+			kit.Ib(c.Key("right-open-term"), "terminal", kit.IbOpt{Small: true, Tip: "在右侧打开终端"}).Shrink(0).OnClick(a.openRightTerminal)
+		}, focus: func() {
+			if a.hasEditorProject() && !a.fo.active() {
+				a.ide.treeMore.Focus()
+			}
+		}, blur: func() {
+			a.ide.treeMore.CancelFocus()
+			a.filesFocus = false
+		}}
 	default:
 		return rightView{id: "empty", icon: "panelR", title: "右侧面板", tools: a.rightTerminalNewButton, body: func(c *ui.Context) {
 			a.rightPanelEmptyState(c, "还没有打开视图")
 		}}
 	}
+}
+
+func (a *App) setRightView(kind rightViewKind) {
+	if a.ide.rightView != kind {
+		if blur := a.activeRightView().blur; blur != nil {
+			blur()
+		}
+		a.ide.rightView = kind
+	}
+}
+
+func (a *App) openRightFiles() {
+	if a.showRightPanel() {
+		a.setRightView(rightViewFiles)
+		log.Info("在右侧显示文件树")
+		a.focusRightPanel()
+	}
+}
+
+func (a *App) rightFilesShown() bool {
+	return a.ide.rightView == rightViewFiles && a.rightPanelShown()
+}
+
+func (a *App) rightFileTree(c *ui.Context) {
+	if !a.hasEditorProject() {
+		a.paneActionState(c, "打开项目文件夹后可浏览文件", "打开文件夹…", a.openAddProject)
+		return
+	}
+	a.autoReveal()
+	ui.Column(c.Key("right-files")).Grow(1).MinHeight(0).PaddingX(sideContentInset).Children(func() { a.projectTree(c) })
 }
 
 func (a *App) bottomPanelMaximized() bool { return a.ide.bottomOpen && a.ly.panelMax }
@@ -133,6 +177,9 @@ func (a *App) rightPanelHeader(c *ui.Context, view rightView) {
 			view.tabs(c)
 		} else {
 			ui.Spacer(c).Grow(1)
+		}
+		if view.id != string(rightViewFiles) {
+			kit.Ib(c.Key("right-open-files"), "folder", kit.IbOpt{Small: true, Tip: "在右侧显示文件树"}).Shrink(0).OnClick(a.openRightFiles)
 		}
 		if view.tools != nil {
 			view.tools(c)

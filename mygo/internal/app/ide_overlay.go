@@ -445,7 +445,7 @@ func (a *App) peekPanel(c *ui.Context, tb *ideTab, y float32) {
 
 // editorShortcuts 处理当前文件的编辑与导航快捷键。
 func (a *App) editorShortcuts(c *ui.Context) bool {
-	if a.screen == ScreenWork && a.nav == "files" && a.filesFocus && a.ide.sel != "" && c.Shortcut(0, ui.KeyF2) {
+	if a.fileTreeKeysActive(c) && a.ide.sel != "" && c.Shortcut(0, ui.KeyF2) {
 		a.beginRenameFile(a.ide.sel)
 		return true
 	}

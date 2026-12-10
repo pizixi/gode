@@ -257,6 +257,7 @@ type ide struct {
 	revealTo    string          // 待滚入可见的树行路径(自动定位后一次性消费)
 	fltOpen     bool            // 文件树过滤条已展开(ide_tree_filter.go)
 	fltInput    ui.Handle
+	treeArea    ui.Handle
 	treeMore    ui.Handle
 	flt         string          // 过滤关键字
 	fltKey      string          // 过滤结果缓存的键(关键字 + 文件清单版本)

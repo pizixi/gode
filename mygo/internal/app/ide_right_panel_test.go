@@ -2,6 +2,27 @@ package app
 
 import "testing"
 
+func TestRightFilesKeepsTerminalAndLayout(test *testing.T) {
+	app := New(Options{Demo: true})
+	app.openRightTerminal()
+	term := app.ide.rightTerm
+	app.openRightFiles()
+	if !app.rightFilesShown() || term == nil || app.visibleTerminal(term) || term.detached.Load() || term.focusIt {
+		test.Fatal("切换到文件树应隐藏终端、释放输入焦点，但保留会话")
+	}
+	layout := app.captureProjectLayout()
+	app.openRightTerminal()
+	if app.rightFilesShown() || app.ide.rightTerm != term || !app.visibleTerminal(term) || len(app.ide.rightTerms) != 1 {
+		test.Fatal("切回终端应恢复原会话，不新建 Shell")
+	}
+	restored := New(Options{})
+	restored.proj = test.TempDir()
+	restored.applyProjectRuntime(projectRuntime{Layout: layout, Right: savedTerminal{Labels: []string{"构建"}}})
+	if !restored.rightFilesShown() || restored.ide.rightTerm == nil || restored.ide.rightTerm.label != "构建" {
+		test.Fatal("恢复项目应保留后台终端标签，而不覆盖右侧文件树")
+	}
+}
+
 func TestRightPanelRetainsIndependentTerminal(t *testing.T) {
 	a := New(Options{Palette: "paper", Scheme: "a", Demo: true})
 	a.ide.bottomOpen, a.ide.bottomTab = true, "term"

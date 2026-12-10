@@ -35,6 +35,7 @@ func render() error {
 	scm := flag.String("scm", "", "提交说明[|展开的提交]")
 	quick := flag.String("quick", "", "快速选择器: branch 或 symbols，可带 :查询")
 	command := flag.String("palette", "", "命令面板查询，_ 表示空查询")
+	contextMenu := flag.String("context", "", "右键打开指定可见控件的菜单，如 src 或 ROUTER-DEMO")
 	workspace := flag.Bool("ws", false, "使用演示的多根工作区")
 	repository := flag.Int("repo", -1, "多根时指定活动仓库序号")
 	stress := flag.Bool("stress", false, "使用演示的边界数据")
@@ -89,6 +90,11 @@ func render() error {
 		workbench.OpenPalette(query)
 	}
 	tester.Advance(800 * time.Millisecond)
+	if *contextMenu != "" {
+		if err := tester.RightClick(*contextMenu); err != nil {
+			return err
+		}
+	}
 	outputFile, err := os.Create(*output)
 	if err != nil {
 		return err

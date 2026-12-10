@@ -89,7 +89,8 @@ func (a *App) beginFileOp(operation fileOp, parent string) {
 		a.toast = why
 		return
 	}
-	a.nav, a.sideOpen, a.filesFocus, a.focusEditor = "files", true, true, nil
+	a.showFileTree()
+	a.filesFocus, a.focusEditor = true, nil
 	d := a.ide
 	d.rootShut, d.fltOpen, d.flt, d.revealTo = false, false, "", ""
 	for dir := parent; dir != ""; dir = parentDir(dir) {
