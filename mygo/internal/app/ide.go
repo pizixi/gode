@@ -187,10 +187,11 @@ func (t *ideTab) title() string {
 	if t.isUntitled() {
 		return t.untitled.name
 	}
+	name := baseName(t.path)
 	if t.diff {
-		return path.Base(t.path) + " (" + t.diffLabel() + ")"
+		return name + " (" + t.diffLabel() + ")"
 	}
-	return path.Base(t.path)
+	return name
 }
 
 // ide 是编辑器与工作区的状态。

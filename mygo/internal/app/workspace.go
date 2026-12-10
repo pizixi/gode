@@ -1,7 +1,6 @@
 package app
 
 import (
-	"path"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -251,11 +250,14 @@ func (a *App) etabPane(c *ui.Context, tb *ideTab, pane int8) {
 	if tb.pinned {
 		el.PaddingX(6)
 		if !on {
-			el.MaxWidth(34).Tooltip(a.tabTitle(tb))
+			el.MaxWidth(34)
 		}
 	}
 	if isFileTab(tb) {
+		el.Tooltip(d.fs.Abs(tb.path))
 		dragRef(el, tb.path, false)
+	} else if tb.pinned && !on {
+		el.Tooltip(a.tabTitle(tb))
 	}
 	if a.ide.splitDir != 0 {
 		a.etabDrag(el, tb, pane)
@@ -308,7 +310,7 @@ func (a *App) etabPane(c *ui.Context, tb *ideTab, pane int8) {
 		if tb.isUntitled() {
 			kit.Ic(c, "file", kit.S12)
 		} else if tb.virt == "" { // 文件 / 差异标签:与文件树一致的类型图标(认识的语言用徽标)
-			a.fileIc(c, path.Base(tb.path))
+			a.fileIc(c, baseName(tb.path))
 		} else {
 			kit.Ic(c, a.tabIcon(tb), kit.S12)
 		}
@@ -325,7 +327,7 @@ func (a *App) etabPane(c *ui.Context, tb *ideTab, pane int8) {
 				nm.TextColor(t.Tx4).Strikethrough()
 			}
 		}
-		if a.isExternalTab(tb) {
+		if showName && a.isExternalTab(tb) {
 			a.externalChip(c, tb)
 		}
 		// 右侧:未保存圆点,悬停 / 当前标签显示关闭

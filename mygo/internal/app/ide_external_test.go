@@ -40,6 +40,9 @@ func TestJumpToExternalReadOnly(t *testing.T) {
 	if tb == nil || tb.path != extFile {
 		t.Fatalf("应打开外部文件,得 %+v", tb)
 	}
+	if title := a.tabTitle(tb); title != "builtin.go" {
+		t.Fatalf("跳转到项目外定义后，标签只应显示文件名：%q", title)
+	}
 	if !tb.diskRO || tb.st == nil || !tb.st.ReadOnly {
 		t.Fatalf("应是只读标签:%+v", tb)
 	}

@@ -1,12 +1,12 @@
 package app
 
 import (
-	"path"
-	"strings"
+	"path/filepath"
 
 	"github.com/egoist/mygo/ui"
 	"gode/internal/kit"
 	"gode/internal/theme"
+	"gode/internal/workspace"
 )
 
 // 设计稿 scroll-spec「▾ 全部标签」:弹层 = 图标 + 标题(+ 淡色的所在目录)、未保存圆点、当前标签打勾;
@@ -20,14 +20,14 @@ func tabListDir(p string) string {
 	if p == "" {
 		return ""
 	}
-	dir := path.Dir(p)
-	if dir == "." || dir == "/" {
+	dir := filepath.Dir(p)
+	if dir == "." || dir == string(filepath.Separator) {
 		return ""
 	}
-	if strings.HasPrefix(dir, "/") {
+	if workspace.IsExternalPath(p) {
 		dir = tildePath(dir)
 	}
-	return dir
+	return filepath.ToSlash(dir)
 }
 
 // etabListBtn 是标签条工具区的「全部标签」按钮,点击弹出 etabListPopup。
@@ -60,7 +60,7 @@ func (a *App) etabListPopup(c *ui.Context, anchor ui.Element) {
 						}
 						row.Children(func() {
 							if tb.virt == "" {
-								a.fileIc(c, path.Base(tb.path))
+								a.fileIc(c, baseName(tb.path))
 							} else {
 								kit.Ic(c, a.tabIcon(tb), kit.S12).Shrink(0)
 							}

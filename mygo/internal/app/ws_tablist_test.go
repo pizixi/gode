@@ -1,12 +1,71 @@
 package app
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"gode/internal/workspace"
 )
+
+func TestFileTabsShowFullPathOnlyOnHover(test *testing.T) {
+	app := New(Options{Demo: true})
+	root := test.TempDir()
+	model := app.ide
+	model.useFS(workspace.NewWithExternal(workspace.NewMulti("示例工作区", []workspace.Root{
+		{Name: "后端", FS: workspace.NewOS(filepath.Join(root, "api"))},
+		{Name: "前端", FS: workspace.NewOS(filepath.Join(root, "web"))},
+	})), nil, nil)
+	external := filepath.Join(root, "第三方依赖", "src", "main.go")
+	if !strings.HasSuffix(tabListDir(external), "第三方依赖/src") {
+		test.Fatal("全部标签菜单应能区分项目外同名文件所在的目录")
+	}
+	samples := []struct{ path, full string }{
+		{"后端/src/main.go", filepath.Join(root, "api", "src", "main.go")},
+		{"前端/src/main.go", filepath.Join(root, "web", "src", "main.go")},
+		{external, external},
+	}
+	for _, sample := range samples {
+		tab := &ideTab{id: sample.path, path: sample.path, diskRO: sample.path == external}
+		model.addTab(tab)
+		if app.tabTitle(tab) != "main.go" {
+			test.Fatalf("同名标签不应拼入目录：%q", app.tabTitle(tab))
+		}
+	}
+	model.tabs[0].pinned = true
+	model.tabs[1].preview = true
+	tester := ui.NewTester(app.etabs, 840, 120)
+	tester.Frame()
+	for _, sample := range samples {
+		if tester.HasText(sample.full) {
+			test.Fatalf("悬停前不应显示完整路径：%q", sample.full)
+		}
+	}
+	for _, sample := range samples {
+		var bounds ui.Rect
+		for _, item := range tester.AccessAll() {
+			if item.Role == ui.RoleButton && item.Description == sample.full && !item.Offscreen {
+				bounds = item.Bounds
+				break
+			}
+		}
+		if bounds.W == 0 {
+			test.Fatalf("找不到对应路径的标签：%q", sample.full)
+		}
+		x, y := bounds.X+min(36, bounds.W/2), bounds.Y+bounds.H/2
+		tester.Move(x, y)
+		tester.Advance(time.Second)
+		if !tester.HasText(sample.full) {
+			test.Fatalf("悬停应显示这个标签的完整路径：%q", sample.full)
+		}
+		tester.ClickAt(x, y)
+		if model.active != sample.path {
+			test.Fatalf("同名标签应按各自路径切换：得到 %q，希望 %q", model.active, sample.path)
+		}
+	}
+}
 
 // tabCenter 取某标签(标签条一行里、名字含 name 的可访问项)的中心点。
 func tabCenter(t *testing.T, tt *ui.Tester, name string) (float32, float32) {

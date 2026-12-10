@@ -38,6 +38,7 @@ func render() error {
 	quick := flag.String("quick", "", "快速选择器: branch 或 symbols，可带 :查询")
 	command := flag.String("palette", "", "命令面板查询，_ 表示空查询")
 	contextMenu := flag.String("context", "", "右键打开指定可见控件的菜单，如 src 或 ROUTER-DEMO")
+	hoverTab := flag.String("hover-tab", "", "悬停完整路径对应的可见文件标签，如 /demo/router-demo/src/router.rs")
 	definitionHover := flag.String("definition-hover", "", "按住 Ctrl/⌘ 悬停在窗口坐标 x,y（逻辑像素）")
 	workspace := flag.Bool("ws", false, "使用演示的多根工作区")
 	repository := flag.Int("repo", -1, "多根时指定活动仓库序号")
@@ -93,6 +94,20 @@ func render() error {
 		workbench.OpenPalette(query)
 	}
 	tester.Advance(800 * time.Millisecond)
+	if *hoverTab != "" {
+		found := false
+		for _, item := range tester.AccessAll() {
+			if item.Role == ui.RoleButton && item.Description == *hoverTab && !item.Offscreen && item.Bounds.W > 0 && item.Bounds.H > 0 {
+				tester.Move(item.Bounds.X+min(10, item.Bounds.W/2), item.Bounds.Y+item.Bounds.H/2)
+				tester.Advance(time.Second)
+				found = true
+				break
+			}
+		}
+		if !found {
+			return fmt.Errorf("未找到指定完整路径的可见文件标签：%s", *hoverTab)
+		}
+	}
 	if *definitionHover != "" {
 		horizontal, vertical, found := strings.Cut(*definitionHover, ",")
 		x, xErr := strconv.Atoi(strings.TrimSpace(horizontal))

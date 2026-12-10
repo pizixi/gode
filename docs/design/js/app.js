@@ -38,6 +38,9 @@
     state.treeFileOpen = false;
   }
   const treeSelection = page => tree.selected ?? (page !== 'empty' && state.treeFileOpen ? 'src/router.rs' : '');
+  const externalTab = state.page === 'work' && params.get('tab-path') === 'external'
+    ? ['win', 'legacy'].includes(state.platform) ? 'C:\\示例依赖\\router\\src\\router.rs' : '/示例依赖/router/src/router.rs' : '';
+  if (externalTab) tree.opened = tree.selected = externalTab;
   function beginTreeCreate(folder, selected = treeSelection(state.page)) {
     if (tree.readOnly || tree.draft?.pending) return;
     const requested = tree.items.get(selected)?.icon === 'folder' ? selected : treeParent(selected);
@@ -134,7 +137,7 @@
   const sessionEditor = () => {
     if (state.page === 'work' && state.completion) return IDE.completionExample(state.completion, state.completionChoice);
     if (tree.items.get(tree.opened)?.renameExample && !untitled) return WS.renameExample(tree.opened);
-    if (tree.opened && !untitled) return IDE.editor({ empty: !state.treeFileOpen, createdFile: tree.opened, untitledTabs });
+    if (tree.opened && !untitled) return IDE.editor({ empty: !state.treeFileOpen, createdFile: tree.opened, readOnly: tree.opened === externalTab, roots: tree.roots, untitledTabs });
     if (state.page === 'work' && treeClosePreview) {
       if (!state.treeFileOpen) return empty('empty');
       return IDE.editor({ ...editorPreview, untitled, untitledTabs, treeClosePreview });

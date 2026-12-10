@@ -1,10 +1,6 @@
 package app
 
-import (
-	"path"
-
-	"gode/internal/kit"
-)
+import "gode/internal/kit"
 
 const (
 	vConflict = "conflict"
@@ -68,7 +64,7 @@ func (a *App) tabIcon(tab *ideTab) string {
 	if tab.isVirt() {
 		return "fork"
 	}
-	return fileIcon(path.Base(tab.path))
+	return fileIcon(baseName(tab.path))
 }
 
 func (a *App) togglePanelMax() {

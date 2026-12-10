@@ -1,8 +1,6 @@
 package app
 
 import (
-	"path"
-
 	"github.com/egoist/mygo/ui"
 
 	"gode/internal/kit"
@@ -89,8 +87,9 @@ func (a *App) openedEditorRow(c *ui.Context, tb *ideTab) {
 		}
 	}
 	r.Children(func() {
-		a.fileIc(c, path.Base(tb.path))
-		ui.Text(c, path.Base(tb.path)).Grow(1).SingleLine()
+		name := baseName(tb.path)
+		a.fileIc(c, name)
+		ui.Text(c, name).Grow(1).SingleLine()
 		slot := ui.Row(c).Size(14, 14).Justify(ui.Center).AlignItems(ui.Center).Shrink(0)
 		if tb.dirty() {
 			slot.Children(func() { ui.Box(c).Size(6, 6).Radius(3).Background(t.Tx3) })
