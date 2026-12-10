@@ -34,6 +34,52 @@ func restoredTreeForCreate(test *testing.T, selected, existingFile string, defer
 	return app, tester
 }
 
+func TestTreeCreateExtensionlessNameOnEnter(test *testing.T) {
+	for _, sample := range []struct{ name, selected, target string }{
+		{name: "11", target: "11"},
+		{name: "notes", selected: "src/保留.go", target: "src/notes"},
+	} {
+		test.Run(sample.name, func(test *testing.T) {
+			app, tester := restoredTreeForCreate(test, sample.selected, "src/保留.go", false)
+			clickTreeTool(test, app, tester, "新建文件")
+			tester.Type(sample.name)
+			tester.SetFocused(false)
+			if app.fo.buf != sample.name || !app.fo.newEntry() {
+				test.Fatal("窗口暂时失焦不能取消新建或丢弃文件名")
+			}
+			tester.SetFocused(true)
+			if err := tester.Click("文件名"); err != nil {
+				test.Fatal(err)
+			}
+			tester.Key(0, ui.KeyEnter)
+			info, err := os.Stat(filepath.Join(app.proj, filepath.FromSlash(sample.target)))
+			if err != nil || !info.Mode().IsRegular() || info.Size() != 0 {
+				test.Fatalf("应按原名在磁盘创建空文件 %q：%v，%v", sample.target, info, err)
+			}
+			tab := app.ide.cur()
+			if app.fo.active() || app.ide.sel != sample.target || !tester.HasText(sample.name) || tab == nil || tab.path != sample.target || tab.preview || tab.buf == nil || langLabel(tab) != "纯文本" {
+				test.Fatal("应选中可见的无后缀文件，并打开普通纯文本标签")
+			}
+		})
+	}
+}
+
+func TestTreeCreateDuplicateNumericNameCanRetry(test *testing.T) {
+	app, tester := restoredTreeForCreate(test, "", "11", false)
+	clickTreeTool(test, app, tester, "新建文件")
+	tester.Type("11")
+	tester.Key(0, ui.KeyEnter)
+	if !app.fo.active() || app.fo.buf != "11" || !tester.HasText("已存在同名") {
+		test.Fatal("同名时应保留 11 并显示错误")
+	}
+	tester.Command("selectAll")
+	tester.Type("12")
+	tester.Key(0, ui.KeyEnter)
+	if app.fo.active() || !hasPath(app, "11") || !hasPath(app, "12") || app.ide.sel != "12" {
+		test.Fatal("改名重试应只创建新文件并选中它")
+	}
+}
+
 func TestTreeCreateFromRestoredSelection(test *testing.T) {
 	for _, sample := range []struct {
 		title, selected, existing, parent, missing string
@@ -82,7 +128,7 @@ func TestTreeCreateWaitsForFreshDirectoryListings(test *testing.T) {
 			clickTreeTool(test, app, tester, "新建文件")
 			tester.Type(name)
 			tester.Key(0, ui.KeyEnter)
-			if !app.fo.active() || app.fo.buf != name || tester.HasText("创建位置：") {
+			if !app.fo.active() || app.fo.buf != name || !tester.HasText("尚未创建") || tester.HasText("创建位置：") {
 				test.Fatalf("目录未读完时应保留命名，不能宣布回退或提交：%+v", app.fo)
 			}
 			for _, dir := range []string{"", "cmd", selected} {

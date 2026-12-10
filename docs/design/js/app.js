@@ -51,9 +51,10 @@
     tree.draft = { parent, folder, value: '', error: '', pending: false, location: parent !== requested ? `创建位置：${parent || '项目根目录'}` : '' };
   }
   const createPreview = params.get('tree-create');
-  if (!tree.readOnly && ['work', 'right-panel'].includes(state.page) && ['file', 'folder', 'pending', 'error', 'fallback'].includes(createPreview)) {
+  if (!tree.readOnly && ['work', 'right-panel'].includes(state.page) && ['file', 'folder', 'extensionless', 'pending', 'error', 'fallback'].includes(createPreview)) {
     if (createPreview === 'fallback') tree.selected = 'src/removed/old.rs';
-    beginTreeCreate(createPreview === 'folder');
+    beginTreeCreate(createPreview === 'folder', createPreview === 'extensionless' ? '' : treeSelection(state.page));
+    if (createPreview === 'extensionless') tree.draft.value = '11';
     if (createPreview === 'pending') tree.draft.value = 'routes.rs';
     if (createPreview === 'error') Object.assign(tree.draft, { value: 'main.rs', error: '已存在同名文件「main.rs」' });
   }
@@ -271,6 +272,8 @@
   function submitTreeCreate(delay = 250) {
     const draft = tree.draft;
     if (!draft || draft.pending) return;
+    const input = $('#tree-name');
+    if (input) draft.value = input.value;
     const parts = draft.value.trim().replace(/\/$/, '').split('/');
     if (parts.some(part => !part.trim() || part === '.' || part === '..' || /[\\\x00-\x1f\x7f]/.test(part))) {
       draft.error = '请输入有效的相对名称';
@@ -687,17 +690,11 @@
     render();
   });
   window.addEventListener('resize', fitRightTabs);
-  document.addEventListener('focusout', event => {
-    if (event.target.id !== 'tree-name') return;
-    const draft = tree.draft;
-    queueMicrotask(() => {
-      if (event.target.isConnected && tree.draft === draft && !draft?.pending) {
-        tree.draft = null;
-        event.target.closest('.tree-create')?.remove();
-      }
-    });
-  });
   document.addEventListener('pointerdown', event => {
+    if (tree.draft && !tree.draft.pending && !event.target.closest('.tree-create')) {
+      tree.draft = null;
+      $('.tree-create')?.remove();
+    }
     const handle = event.target.closest('.right-sash');
     if (!handle || event.button !== 0) return;
     const layout = handle.closest('.ide-proto-editor-row');

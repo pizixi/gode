@@ -343,6 +343,7 @@ func (a *App) fileOpInput(c *ui.Context, depth int, isDir bool, icon string) {
 			box := ui.Row(c).Key(key+"-box").Grow(1).MinWidth(0).Height(theme.Px(20)).PaddingX(6).AlignItems(ui.Center).
 				Background(t.Fill1).Radius(t.RSm()).Border(1, t.Ac)
 			box.Children(func() {
+				previous := a.fo.buf
 				in := ui.TextInputBase(c.Key(key), &a.fo.buf).Grow(1).MinWidth(0).Label(label).Placeholder(label).FontSize(theme.FsBody).
 					Background(ui.Transparent).BorderWidth(0).Padding(0).FocusRing(false)
 				if requestFocus {
@@ -354,9 +355,27 @@ func (a *App) fileOpInput(c *ui.Context, depth int, isDir bool, icon string) {
 						}
 					}
 				}
-				in.OnChange(func() { a.fo.err = "" })
+				if a.fo.newEntry() {
+					in.OnTextKey(func(event ui.TextKey) bool {
+						if event.Key != ui.KeyEnter || event.Mods != 0 {
+							return false
+						}
+						if a.fo.newEntry() && !a.fo.creating() {
+							a.fo.buf = event.Text()
+							a.commitFileOp()
+						}
+						return true
+					})
+				}
+				in.OnChange(func() {
+					if a.fo.buf != previous {
+						a.fo.err = ""
+					}
+				})
 				in.OnSubmit(a.commitFileOp)
-				in.OnShortcut(0, ui.KeyEscape, func() { a.fo = fileOp{} })
+				if !in.Composing() {
+					in.OnShortcut(0, ui.KeyEscape, func() { a.fo = fileOp{} })
+				}
 			})
 		})
 		nameStart := indent + theme.Px(kit.S14) + 6
@@ -373,7 +392,7 @@ func (a *App) fileOpInput(c *ui.Context, depth int, isDir bool, icon string) {
 			ui.Text(c, a.fo.err).FontSize(theme.FsCap).TextColor(t.Err).PaddingStart(nameStart).Margin(1, 0, 3, 0)
 		}
 	})
-	if !a.fo.creating() && !requestFocus && (column.FocusLeft() || column.PressedOutside()) {
+	if !a.fo.creating() && !requestFocus && (column.PressedOutside() || a.fo.kind == "rename" && column.FocusLeft()) {
 		a.fo = fileOp{}
 	}
 }

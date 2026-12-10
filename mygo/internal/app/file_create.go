@@ -22,7 +22,11 @@ type createdListing struct {
 }
 
 func (a *App) createTreeEntry(mutable workspace.Mutable, name string) {
-	if a.fo.creating() || a.fo.locate != nil {
+	if a.fo.creating() {
+		return
+	}
+	if a.fo.locate != nil {
+		a.fo.err = "尚未创建，请确认创建位置后再按 Enter"
 		return
 	}
 	if err := workspace.ValidPath(name); err != nil {
