@@ -14,7 +14,7 @@ import (
 var treeLog = diag.L("ide-tree")
 
 // 文件树内联过滤(设计稿 ide-nav 三区清单「左栏 · 过滤文件」):
-// 标题行 ⏷ 按钮或树内 ⌘F 展开过滤条,输入即缩小树——只留命中的文件和它们的祖先目录,目录一律展开;
+// 「更多操作 → 过滤文件」或树内 Ctrl/⌘+F 展开过滤条,输入即缩小树——只留命中的文件和它们的祖先目录,目录一律展开;
 // 文件夹名命中则整个文件夹的内容都留着。Esc 清空并收起,清空关键字树恢复原来的展开状态(不改用户的展开 / 折叠)。
 
 // fltActive 过滤条已展开且有关键字。
@@ -59,10 +59,18 @@ func (a *App) treeFilterStep(dy int) {
 func (a *App) toggleTreeFilter() {
 	d := a.ide
 	d.fltOpen = !d.fltOpen
-	if !d.fltOpen {
+	if d.fltOpen {
+		d.fltInput.Focus()
+	} else {
 		d.flt = ""
+		d.treeMore.Focus()
 	}
 	treeLog.Info("文件树过滤", "展开", d.fltOpen)
+}
+
+func (d *ide) clearTreeFilter() {
+	d.flt = ""
+	d.fltInput.Focus()
 }
 
 // fltCompute 算出该显示哪些路径,按「关键字 + 文件清单」缓存。
@@ -112,13 +120,13 @@ func (a *App) treeFilterBar(c *ui.Context) {
 			Background(t.Fill1).Radius(t.RSm()).Border(1, t.Ac)
 		box.Children(func() {
 			kit.Ic(c, "filter", kit.S12).TextColor(t.Tx3)
-			in := ui.TextInputBase(c.Key("tree-flt-in"), &d.flt).Grow(1).MinWidth(0).FontSize(theme.FsBody).
+			in := ui.TextInputBase(c.Key("tree-flt-in"), &d.flt).Bind(&d.fltInput).Label("过滤文件名").Grow(1).MinWidth(0).FontSize(theme.FsBody).
 				Background(ui.Transparent).BorderWidth(0).Padding(0).FocusRing(false).AutoFocus().Placeholder("过滤文件名…")
 			in.OnShortcut(0, ui.KeyEscape, a.toggleTreeFilter)
 			if d.fltActive() {
 				d.fltCompute()
 				ui.Text(c, itoa(d.fltN)+" 项").FontSize(theme.FsCap).TextColor(t.Tx3).Shrink(0)
-				kit.Ib(c, "x", kit.IbOpt{Small: true, Tip: "清空"}).OnClick(func() { d.flt = "" })
+				kit.Ib(c, "x", kit.IbOpt{Small: true, Tip: "清空"}).OnClick(d.clearTreeFilter)
 			}
 		})
 	})
@@ -131,7 +139,7 @@ func (a *App) treeFiltered(c *ui.Context, dir string, depth int) {
 	if dir == "" && d.fltN == 0 {
 		ui.Column(c).Key("tree-flt-empty").PaddingX(14).PaddingY(10).Gap(6).Children(func() {
 			ui.Text(c, "没有名称含「"+strings.TrimSpace(d.flt)+"」的文件").TextColor(a.tk.Tx3).FontSize(theme.FsCap)
-			kit.Btn(c, "清空过滤", kit.BtnOpt{Small: true}).OnClick(func() { d.flt = "" })
+			kit.Btn(c, "清空过滤", kit.BtnOpt{Small: true}).OnClick(d.clearTreeFilter)
 		})
 		return
 	}

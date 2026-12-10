@@ -244,21 +244,42 @@ ${Array.from({ length: 24 }, (_, index) => `${String(index + 1).padStart(2, '0')
     return `<${tag} class="row tr ${o.dir ? 'dir' : ''} ${o.on ? 'on' : ''} ${o.g ? 'g' + o.g.toLowerCase() : ''}" style="--d:${d}" ${o.action ? `type="button" data-action="${o.action}" data-path="${encodeURIComponent(o.path)}"` : ''}>${o.dir ? ic(o.open ? 'chevD' : 'chevR', 's12 car') : '<span style="width:12px"></span>'}${ic(o.dir ? 'folder' : o.icon || 'fileText', 's12')}<span class="ell">${esc(name)}</span>${o.g ? `<span class="g">${o.g}</span>` : ''}</${tag}>`;
   };
   const treeInput = (depth, draft) => `<form class="tree-create" style="--d:${depth}"><div class="tr f ai"><span style="width:12px"></span>${ic(draft.folder ? 'folder' : 'file', 's12')}${draft.pending ? `<span class="ell">${esc(draft.value)}</span><span class="t3 fs-cap" role="status">正在创建…</span>` : `<input class="inp grow" id="tree-name" aria-label="${draft.folder ? '文件夹名' : '文件名'}" placeholder="${draft.folder ? '文件夹名' : '文件名'}" autocomplete="off" spellcheck="false" ${draft.error ? 'aria-invalid="true" aria-describedby="tree-error"' : ''}>`}</div>${draft.location ? `<div class="t3 fs-cap tree-location" role="status">${esc(draft.location)}</div>` : ''}${draft.error ? `<div class="c-err fs-cap" role="alert" id="tree-error">${esc(draft.error)}</div>` : ''}</form>`;
-  const treeRows = (tree, selected, closePreview, parent = '', depth = 0) => {
+  const treeRows = (tree, selected, closePreview, visible, parent = '', depth = 0) => {
     let rows = tree.draft?.parent === parent ? treeInput(depth, tree.draft) : '';
     for (const [path, item] of tree.items) {
       const slash = path.lastIndexOf('/');
-      if (path.slice(0, Math.max(0, slash)) !== parent) continue;
-      const dir = item.icon === 'folder', open = tree.open.has(path);
+      if (path.slice(0, Math.max(0, slash)) !== parent || visible && !visible.has(path) || !tree.showHidden && path.split('/').some(part => part.startsWith('.'))) continue;
+      const dir = item.icon === 'folder', open = !!visible || tree.open.has(path);
       rows += tr(depth, path.slice(slash + 1), { ...item, path, dir, open, on: selected === path, action: closePreview && path === 'src/router.rs' ? 'tree-file-open' : 'tree-select' });
-      if (dir && open) rows += treeRows(tree, selected, closePreview, path, depth + 1);
+      if (dir && open) rows += treeRows(tree, selected, closePreview, visible, path, depth + 1);
     }
     return rows;
   };
+  IDE.treeResults = (tree, selected, closePreview) => {
+    const query = tree.filterOpen && tree.query.trim().toLowerCase();
+    const visible = query ? new Set() : null;
+    let count = 0;
+    if (query) for (const [path, item] of tree.items) {
+      if (item.icon === 'folder' || !tree.showHidden && path.split('/').some(part => part.startsWith('.')) || !path.toLowerCase().includes(query)) continue;
+      count++;
+      for (let dir = path; dir; dir = dir.slice(0, Math.max(0, dir.lastIndexOf('/')))) visible.add(dir);
+    }
+    const empty = `<div class="t3 fs-cap">没有名称含「${esc(query || '')}」的文件</div>${btn('清空过滤', 'sm', '', 'data-action="tree-filter-clear"')}`;
+    return { count, rows: tree.shut ? '' : query && !count ? empty : treeRows(tree, selected, closePreview, visible) };
+  };
+  const fileToolsMenu = (tree, platform) => {
+    const item = (id, icon, title, extra = '', tail = '') => `<button type="button" class="mi" data-action="${id}" ${extra}>${ic(icon, 's12')}<span class="grow ell">${title}</span>${tail}</button>`;
+    const check = on => `role="menuitemcheckbox" aria-checked="${on}"`;
+    return `<div class="pop tree-menu" role="menu" aria-label="文件树更多操作">${item('tree-new-file', 'filePlus', '新建文件…', tree.draft?.pending ? 'disabled' : 'role="menuitem"')}${item('tree-new-folder', 'folderPlus', '新建文件夹…', tree.draft?.pending ? 'disabled' : 'role="menuitem"')}<div class="sep"></div>${item('tree-refresh', 'refresh', '刷新', 'role="menuitem"')}${item('tree-collapse', 'collapseAll', '全部折叠', tree.open.size ? 'role="menuitem"' : 'disabled')}${item('tree-filter', 'filter', '过滤文件', check(tree.filterOpen), `<span class="t3 fs-cap">${platform === 'mac' ? '⌘F' : 'Ctrl+F'}</span>${tree.filterOpen ? ic('check', 's12') : ''}`)}${item('tree-hidden', 'eye', '显示隐藏文件', check(tree.showHidden), tree.showHidden ? ic('check', 's12') : '')}<div class="sep"></div>${item('tree-show-project', 'folderOpen', platform === 'mac' ? '在访达中显示项目' : '在文件管理器中显示项目', 'disabled title="演示项目没有真实目录"')}</div>`;
+  };
   /** 文件树。head:是否带区块标题 */
-  IDE.tree = (tree, selected, treeClosePreview = false, head = true) => `${head ? `<div class="grp-h tree-h"><button type="button" class="f ai g1 grow" data-action="tree-root" aria-expanded="${!tree.shut}">${ic(tree.shut ? 'chevR' : 'chevD', 's12')}ROUTER-DEMO</button><span class="tree-tools">${ib('filePlus', 'sm', '新建文件', `type="button" data-action="tree-new-file" aria-label="新建文件" ${tree.draft?.pending ? 'disabled' : ''}`)}${ib('folderPlus', 'sm', '新建文件夹', `type="button" data-action="tree-new-folder" aria-label="新建文件夹" ${tree.draft?.pending ? 'disabled' : ''}`)}${ib('collapseAll', 'sm', '全部收起')}${ib('refresh', 'sm', '刷新')}${ib('more', 'sm', '更多操作')}</span></div>` : ''}
-    <div class="stagger side-scroll">${tree.shut ? '' : treeRows(tree, selected, treeClosePreview)}</div>
+  IDE.tree = (tree, selected, treeClosePreview = false, platform = 'mac', head = true) => {
+    const { count, rows } = IDE.treeResults(tree, selected, treeClosePreview);
+    return `${head ? `<div class="grp-h tree-h"><button type="button" class="f ai g1 grow" data-action="tree-root" aria-expanded="${!tree.shut}">${ic(tree.shut ? 'chevR' : 'chevD', 's12')}ROUTER-DEMO</button><span class="tree-tools">${ib('filePlus', 'sm', '新建文件', `type="button" data-action="tree-new-file" aria-label="新建文件" ${tree.draft?.pending ? 'disabled' : ''}`)}${ib('folderPlus', 'sm', '新建文件夹', `type="button" data-action="tree-new-folder" aria-label="新建文件夹" ${tree.draft?.pending ? 'disabled' : ''}`)}${ib('collapseAll', 'sm', '全部收起', 'data-action="tree-collapse"')}${ib('refresh', 'sm', '刷新', 'data-action="tree-refresh"')}${ib('more', 'sm', '更多操作', `data-action="tree-more" aria-label="更多操作" aria-haspopup="menu" aria-expanded="${tree.menu}"`)}</span>${tree.menu ? fileToolsMenu(tree, platform) : ''}</div>` : ''}
+    ${tree.filterOpen ? `<div class="inp search-field tree-filter">${ic('filter', 's12')}<input id="tree-filter-input" class="grow" aria-label="过滤文件名" placeholder="过滤文件名…" autocomplete="off" spellcheck="false"><span class="t3 fs-cap" id="tree-filter-count">${tree.query.trim() ? `${count} 项` : ''}</span>${ib('x', 'sm', '清空', `data-action="tree-filter-clear" aria-label="清空" ${tree.query.trim() ? '' : 'hidden'}`)}</div>` : ''}
+    <div id="tree-results" class="stagger side-scroll">${rows}</div>
     ${head ? `<div class="sep" style="margin:8px 2px"></div><div class="grp-h">${ic('chevD', 's12')}大纲<span class="grow"></span></div><div style="height:72px;margin:0 4px;border:1px solid var(--bd-1);border-radius:6px;overflow:hidden"><div class="sash" style="height:3px;background:var(--ac-line);opacity:.6"></div><div style="padding:4px 8px;font-size:11px" class="t2">fn match_path …</div></div><div class="grp-h" style="border-top:1px solid var(--bd-soft)">${ic('chevD', 's12')}时间线<span class="grow"></span>${ib('refresh', 'sm', '刷新')}</div><div style="height:64px;margin:0 4px 4px;border:1px solid var(--bd-1);border-radius:6px;overflow:hidden">${[['fix(router)…', 1], ['test: …', 0]].map(([m, on]) => `<div class="row ${on ? 'on' : ''}" style="height:26px;padding:0 6px">${ic('commit', 's12')}<span class="ell grow">${m}</span></div>`).join('')}</div>` : ''}`;
+  };
 
   /** 搜索命中行。rep:替换预览(红色删除线旧文 + 绿色新文) */
   const hit = (pre, m, post, ln, rep, selected) => `<div class="row hitrow${selected ? ' on' : ''}" ${selected !== undefined ? 'data-action="search-hit"' : ''} style="padding-left:26px"><span class="ell mono">${pre}${rep ? `<del>${m}</del><ins>${rep}</ins>` : `<mark class="hit">${m}</mark>`}${post}</span><span class="acts">${ib('x', 'sm', '忽略此处')}</span><span class="aux swap">${ln}</span></div>`;

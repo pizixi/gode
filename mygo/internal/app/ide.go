@@ -254,6 +254,8 @@ type ide struct {
 	revealed    string          // 上次自动在文件树里定位的标签路径(ide_reveal.go)
 	revealTo    string          // 待滚入可见的树行路径(自动定位后一次性消费)
 	fltOpen     bool            // 文件树过滤条已展开(ide_tree_filter.go)
+	fltInput    ui.Handle
+	treeMore    ui.Handle
 	flt         string          // 过滤关键字
 	fltKey      string          // 过滤结果缓存的键(关键字 + 文件清单版本)
 	fltVis      map[string]bool // 过滤后应显示的路径(命中文件 + 祖先目录)

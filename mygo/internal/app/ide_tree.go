@@ -29,7 +29,7 @@ func (a *App) filesView(c *ui.Context) {
 	t := a.tk
 	d := a.ide
 	d.treeIdx, d.treeHit = 0, -1
-	// 外层竖排:顶部是固定的「打开的编辑器」与根标题(含新建 / 过滤 / 全部收起 / 刷新,不随树滚动,
+	// 外层竖排:顶部是固定的「打开的编辑器」与根标题(含新建 / 全部收起 / 刷新 / 更多操作,不随树滚动,
 	// 长列表里也能随时收起),中间的文件树自己是滚动容器(虚拟列表,只构建视口内的行),
 	// 「大纲 / 时间线」像 VS Code 的分区那样钉在底部。
 	// 曾经整块放在一个 VScroll 里:里面的 ui.List 量不到视口,685 行全部每帧构建(一帧 40 ms+,展开大目录后
@@ -103,8 +103,6 @@ func (a *App) filesView(c *ui.Context) {
 							if !a.multiRoot() {
 								newButton("tree-new-folder", "folderPlus", "新建文件夹", true)
 							}
-							flt := kit.Ib(c, "filter", kit.IbOpt{Small: true, Tip: map[bool]string{true: "关闭过滤", false: "过滤文件(⌘F)"}[d.fltOpen]})
-							flt.OnClick(a.toggleTreeFilter)
 							hasOpen := a.treeOpenCount() > 0
 							shut := kit.Ib(c, "collapseAll", kit.IbOpt{Small: true, Tip: map[bool]string{true: "全部收起", false: "没有展开的文件夹"}[hasOpen]})
 							if hasOpen {
@@ -113,7 +111,8 @@ func (a *App) filesView(c *ui.Context) {
 								shut.Opacity(0.4).Cursor(ui.CursorDefault)
 							}
 							kit.Ib(c, "refresh", kit.IbOpt{Small: true, Tip: "刷新"}).OnClick(d.dropLists)
-							kit.MenuBtn(kit.Ib(c, "more", kit.IbOpt{Small: true, Tip: "更多操作"}), a.treeHeadMenu)
+							more := kit.Ib(c.Key("tree-more"), "more", kit.IbOpt{Small: true, Tip: "更多操作"}).Bind(&d.treeMore)
+							kit.MenuBtn(more, a.treeHeadMenu)
 						})
 					})
 					a.treeFilterBar(c)

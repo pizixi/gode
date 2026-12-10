@@ -17,6 +17,7 @@
     ['src', 'folder'], ['src/handlers', 'folder'], ['src/main.rs', 'code'], ['src/router.rs', 'code', 'M'], ['src/server.rs', 'code'],
     ['tests', 'folder'], ['tests/router_test.rs', 'code', 'M'], ['tests/case_test.rs', 'code', 'A'], ['docs', 'folder'], ['Cargo.toml', 'gear'], ['README.md', 'fileText'],
   ].map(([path, icon, g]) => [path, { icon, g }])), open: new Set(['src', 'tests']), shut: false, selected: null, draft: null, opened: '' };
+  Object.assign(tree, { menu: params.get('tree-menu') === '1', filterOpen: params.has('tree-filter'), query: params.get('tree-filter') || '', showHidden: true });
   const treeParent = path => path.slice(0, Math.max(0, path.lastIndexOf('/')));
   const treeSelection = page => tree.selected ?? (page !== 'empty' && state.treeFileOpen ? 'src/router.rs' : '');
   function beginTreeCreate(folder) {
@@ -26,6 +27,8 @@
     while (parent && tree.items.get(parent)?.icon !== 'folder') parent = treeParent(parent);
     for (let dir = parent; dir; dir = treeParent(dir)) tree.open.add(dir);
     tree.shut = false;
+    tree.menu = tree.filterOpen = false;
+    tree.query = '';
     tree.draft = { parent, folder, value: '', error: '', pending: false, location: parent !== requested ? `创建位置：${parent || '项目根目录'}` : '' };
   }
   const createPreview = params.get('tree-create');
@@ -81,7 +84,7 @@
   state.replacement = params.get('replace');
   state.searchIgnored = params.get('ignored') === '1';
   state.searchDetails = params.get('details') === '1' || (state.searchIgnored && params.get('details') !== '0');
-  const sidebarBody = page => page === 'welcome' ? '' : state.nav === 'scm' ? IDE.scm({ graph: true }) : state.nav === 'search' ? IDE.search({ rep: true, selected: editorPreview.searchHit, replacement: state.replacement, details: state.searchDetails, includeIgnored: state.searchIgnored }) : IDE.tree(tree, treeSelection(page), page === 'work' && treeClosePreview);
+  const sidebarBody = page => page === 'welcome' ? '' : state.nav === 'scm' ? IDE.scm({ graph: true }) : state.nav === 'search' ? IDE.search({ rep: true, selected: editorPreview.searchHit, replacement: state.replacement, details: state.searchDetails, includeIgnored: state.searchIgnored }) : IDE.tree(tree, treeSelection(page), page === 'work' && treeClosePreview, state.platform);
   const sidebar = page => `<aside class="ide-proto-side${params.get('side-scroll') === '1' ? ' side-scroll-preview' : ''}">${state.scheme !== 'c' ? `<div class="ide-proto-tools">${buttons()}</div>` : ''}<div class="side-title">${navs.find(([id]) => id === state.nav)[2]}</div><div class="side-body">${sidebarBody(page)}</div></aside>`;
   const editorPreview = params.get('find-sticky') === '1' ? { ov: 'find', sticky: true, scroll: 17 } : {};
   editorPreview.previewTab = params.get('preview-tab');
@@ -255,6 +258,18 @@
       $(`.tr[data-path="${encodeURIComponent(path)}"]`)?.scrollIntoView({ block: 'nearest' });
     }, delay);
   }
+  function toggleTreeFilter() {
+    tree.menu = false;
+    tree.filterOpen = !tree.filterOpen;
+    if (!tree.filterOpen) tree.query = '';
+    render();
+    $(tree.filterOpen ? '#tree-filter-input' : '[data-action="tree-more"]')?.focus();
+  }
+  function closeTreeMenu() {
+    tree.menu = false;
+    $('.tree-menu')?.remove();
+    $('[data-action="tree-more"]')?.setAttribute('aria-expanded', 'false');
+  }
   function closePalettePreview() {
     state.paletteLoad = false;
     const dialog = $('#palette-loading');
@@ -342,6 +357,7 @@
       $('.ide-proto-content').insertAdjacentHTML('beforeend', IDE.editorRulesMenu(state.editorRules));
     }
     for (const input of $('#vmain').querySelectorAll('[data-search-value]')) input.value = state[input.dataset.searchValue] || '';
+    if ($('#tree-filter-input')) $('#tree-filter-input').value = tree.query;
     fitRightTabs();
     const nameInput = $('#tree-name');
     if (nameInput && tree.draft) {
@@ -367,6 +383,7 @@
     Object.assign(state, { wallpaper: '', path: '', error: '', loading: false });
   }
   document.addEventListener('click', event => {
+    if (tree.menu && !event.target.closest('[data-action="tree-more"]')) closeTreeMenu();
     const draftTab = event.target.closest('[data-untitled-tab]');
     if (draftTab) {
       untitled = untitledTabs.find(tab => tab.number === Number(draftTab.dataset.untitledTab));
@@ -390,6 +407,16 @@
     }
     switch (id) {
       case 'tree-new-file': case 'tree-new-folder': beginTreeCreate(id === 'tree-new-folder'); break;
+      case 'tree-more':
+        tree.menu = !tree.menu;
+        render();
+        $(tree.menu ? '.tree-menu button:not(:disabled)' : '[data-action="tree-more"]')?.focus();
+        return;
+      case 'tree-filter': return toggleTreeFilter();
+      case 'tree-filter-clear': tree.query = ''; render(); $('#tree-filter-input')?.focus(); return;
+      case 'tree-collapse': tree.open.clear(); break;
+      case 'tree-hidden': tree.showHidden = !tree.showHidden; break;
+      case 'tree-refresh': break;
       case 'tree-root': tree.selected = ''; tree.shut = !tree.shut; break;
       case 'tree-select': {
         const path = decodeURIComponent(control.dataset.path);
@@ -515,6 +542,20 @@
     render();
   });
   document.addEventListener('keydown', event => {
+    if (event.isComposing) return;
+    if (tree.menu && event.key === 'Escape') { closeTreeMenu(); $('[data-action="tree-more"]')?.focus(); return; }
+    if (event.target.closest('.tree-menu') && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+      event.preventDefault();
+      const items = [...$('.tree-menu').querySelectorAll('button:not(:disabled)')];
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : (items.indexOf(event.target) + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+      items[next]?.focus();
+      return;
+    }
+    if (state.nav === 'files' && event.target.id !== 'tree-name' && event.target.closest('.ide-proto-side .side-body') && !event.shiftKey && !event.altKey && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
+      event.preventDefault();
+      return toggleTreeFilter();
+    }
+    if (event.target.id === 'tree-filter-input' && event.key === 'Escape') { event.preventDefault(); return toggleTreeFilter(); }
     if (event.target.id === 'tree-name' && event.key === 'Escape' && !event.isComposing) {
       const folder = tree.draft.folder;
       tree.draft = null;
@@ -555,6 +596,14 @@
     handle.onlostpointercapture = () => { handle.onpointermove = null; handle.classList.remove('dragging'); };
   });
   document.addEventListener('input', event => {
+    if (event.target.id === 'tree-filter-input') {
+      tree.query = event.target.value;
+      const { count, rows } = IDE.treeResults(tree, treeSelection(state.page), state.page === 'work' && treeClosePreview);
+      $('#tree-results').innerHTML = rows;
+      $('#tree-filter-count').textContent = tree.query.trim() ? `${count} 项` : '';
+      $('.tree-filter [data-action="tree-filter-clear"]').hidden = !tree.query.trim();
+      return;
+    }
     if (event.target.id === 'tree-name' && tree.draft) {
       tree.draft.value = event.target.value;
       if (tree.draft.error) {

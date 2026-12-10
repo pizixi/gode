@@ -18,6 +18,7 @@
     sideScroll,
     ['文件树新建文件与文件夹', '选中文件夹时建在其中，选中文件时建在同级，没有项目内选中项时建在项目根。目录仍在读取时不清除命名；原目录无法显示时保留输入，退到最近可见的父目录或项目根，多根工作区优先留在所属文件夹，并在命名行说明实际创建位置。Enter 创建，Esc 或点别处取消。后台写入期间显示进度，重名或写入失败可改正后重试。成功后只更新受影响的目录链；普通新文本不重复读盘，新文件夹选中并展开。预览：#page=work&amp;tree-create=file、folder、pending、error 或 fallback；演示版：GODE_ED=newfile:src:、newdir:src: 或 tree-create:pending、tree-create:error、tree-create:fallback。', '已实现 · 未实机测试'],
     ['文件树行缓存', '未启用过滤时只构建可见行，重绘时直接比较展开状态并复用现有树行。展开、收起及目录更新后按当前目录内容刷新。', '已实现 · 未实机测试'],
+    ['文件树过滤入口', '项目标题不再单列漏斗；在「更多操作 → 过滤文件」切换过滤条，菜单用勾选表示当前状态。文件树内 Ctrl+F（macOS 为 ⌘F）仍可切换，Esc 关闭并清空；单独清空关键词保留过滤条。预览：#page=work&amp;tree-menu=1 或 #page=work&amp;tree-filter=router；演示版：GODE_ED=treefilter:router。', '已实现 · 未实机测试'],
     ['关闭标签时同步文件树', '关闭选中的文件标签后，文件树选中新显示的文件；当前组为空时可跟随另一组，没有可跟随的文件时清除高亮。文件夹不会被当成关闭的文件，活动标签变化时沿用自动定位设置。预览：#page=work&amp;tree-close=1，可关闭 router.rs 或从文件树重新打开。演示版：GODE_ED=closeall,tree-close 或 closeall,tree-close:closed。', '已实现 · 未实机测试'],
     ['无打开标签', '已有项目或工作区时只保留标签栏和空白编辑区，可从文件树打开文件；仅在未打开项目时显示「开始编辑」「打开」和「终端」入口。底部和右侧面板的显隐独立。预览：#page=empty、#page=welcome；演示版：GODE_ED=closeall 或 closeall:welcome。', '已实现 · 未实机测试'],
     ['按项目恢复', '文件夹按目录、工作区按 ID 独立记住打开与固定的文件标签、活动标签、分栏、光标和文件树，以及两侧与底部面板的首选尺寸和显隐。没有记录时使用默认布局。终端只恢复标签，下次显示时重新启动 Shell，不恢复进程和输出。原有记录仅迁移到它所属的项目。开发版：GODE_ED=projectsession:restored。', '已实现 · 未实机测试'],
