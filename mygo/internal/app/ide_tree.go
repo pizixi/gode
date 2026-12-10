@@ -377,15 +377,13 @@ func (a *App) treeRow(c *ui.Context, e workspace.Entry, depth, row int, fileDir 
 			kit.SelBar(c)
 		}
 		if e.Dir {
-			a.treeDisclosure(c, r, d.open[e.Path] || d.fltActive(), e.Path == fileDir)
 			folderCol := map[bool]ui.Color{true: t.Tx4, false: t.Tx3}[treeDirMuted(e.Name, e.Path, dagg)]
 			if depth == 0 && a.multiRoot() {
 				folderCol = a.rootFolderColor(e.Name) // 多根顶层:活动仓库强调色、非仓库更淡、其余次级色
 			}
-			kit.Ic(c, treeFolderIcon(e.Name), kit.S14).TextColor(folderCol)
+			a.treeFolderMark(c, r, e.Name, d.open[e.Path] || d.fltActive(), e.Path == fileDir, folderCol)
 		} else {
-			ui.Box(c).Size(theme.Px(12), theme.Px(12)).Shrink(0)
-			a.fileIc(c, e.Name)
+			a.fileIc(c, e.Name).Width(theme.Px(kit.S14)).Shrink(0)
 		}
 		plain := !d.fltActive()
 		if d.fltActive() {

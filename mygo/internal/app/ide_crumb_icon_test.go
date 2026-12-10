@@ -6,7 +6,7 @@ import (
 )
 
 func TestCrumbUsesFileTypeIcons(t *testing.T) {
-	if treeFolderIcon(".git") != "branch" {
+	if treeFolderIcon(".git", false) != "branch" {
 		t.Fatalf(".git 文件夹")
 	}
 	if fileIconID("main.go") != "badge:GO" {
@@ -20,6 +20,14 @@ func TestCrumbUsesFileTypeIcons(t *testing.T) {
 	}
 	if fileIconID("notes.txt") != "fileText" {
 		t.Fatalf("未知扩展名")
+	}
+}
+
+func TestProjectFolderIconShowsExpandedState(test *testing.T) {
+	for _, name := range []string{"src", "compact/only/a/b"} {
+		if treeFolderIcon(name, false) != "folder" || treeFolderIcon(name, true) != "folderOpen" {
+			test.Errorf("文件夹 %q 应使用闭合与翻开的图标表示状态", name)
+		}
 	}
 }
 

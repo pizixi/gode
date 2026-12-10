@@ -60,7 +60,7 @@ func (a *App) crumbPartMenu(m *ui.Menu, tb *ideTab, partIx int) {
 		p := e.Path
 		var it *ui.MenuItem
 		if e.Dir {
-			it = mItem(m, treeFolderIcon(e.Name), e.Name)
+			it = mItem(m, treeFolderIcon(e.Name, false), e.Name)
 		} else {
 			it = a.mItemFile(m, e.Name)
 		}

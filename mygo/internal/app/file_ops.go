@@ -326,15 +326,14 @@ func (a *App) fileOpInput(c *ui.Context, depth int, isDir bool, icon string) {
 	key := "fo-" + a.fo.kind + "-" + a.fo.dir + a.fo.path
 	column := ui.Column(c.Key(key + "-col")).FillWidth().Shrink(0)
 	column.Children(func() {
-		ui.Row(c).Key(key + "-row").Height(theme.Px(24)).PaddingStart(6 + float32(depth)*14).PaddingEnd(6).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Size(12, 12).Shrink(0)
+		indent := 6 + float32(depth)*14
+		ui.Row(c).Key(key + "-row").Height(theme.Px(24)).PaddingStart(indent).PaddingEnd(6).Gap(6).AlignItems(ui.Center).Children(func() {
 			label := "文件名"
 			if isDir {
-				kit.Ic(c, "folder", kit.S12)
 				label = "文件夹名"
-			} else {
-				kit.Ic(c, icon, kit.S12)
+				icon = treeFolderIcon(path.Base(a.fo.path), a.fo.kind == "rename" && a.ide.open[a.fo.path])
 			}
+			kit.Ic(c, icon, kit.S14)
 			if a.fo.creating() {
 				a.fo.focus = false
 				ui.Text(c, a.fo.buf).Grow(1).SingleLine()
@@ -360,17 +359,18 @@ func (a *App) fileOpInput(c *ui.Context, depth int, isDir bool, icon string) {
 				in.OnShortcut(0, ui.KeyEscape, func() { a.fo = fileOp{} })
 			})
 		})
+		nameStart := indent + theme.Px(kit.S14) + 6
 		if a.fo.locate != nil {
-			ui.Text(c, "正在定位创建位置…").FontSize(theme.FsCap).TextColor(t.Tx3)
+			ui.Text(c, "正在定位创建位置…").FontSize(theme.FsCap).TextColor(t.Tx3).PaddingStart(nameStart)
 		} else if a.fo.fallback {
 			destination := a.fo.dir
 			if destination == "" {
 				destination = "项目根目录"
 			}
-			ui.Text(c, "创建位置："+destination).FontSize(theme.FsCap).TextColor(t.Tx2).Tooltip(destination)
+			ui.Text(c, "创建位置："+destination).FontSize(theme.FsCap).TextColor(t.Tx2).PaddingStart(nameStart).Tooltip(destination)
 		}
 		if a.fo.err != "" {
-			ui.Text(c, a.fo.err).FontSize(theme.FsCap).TextColor(t.Err).PaddingStart(6+float32(depth)*14+29).Margin(1, 0, 3, 0)
+			ui.Text(c, a.fo.err).FontSize(theme.FsCap).TextColor(t.Err).PaddingStart(nameStart).Margin(1, 0, 3, 0)
 		}
 	})
 	if !a.fo.creating() && !requestFocus && (column.FocusLeft() || column.PressedOutside()) {

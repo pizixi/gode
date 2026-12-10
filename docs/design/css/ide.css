@@ -104,10 +104,10 @@
 /* 文件树 */
 .tr { padding: 0 8px 0 calc(6px + var(--d, 0) * 12px); gap: 5px; }
 button.tr { width: 100%; text-align: start; }
-.tr .car { color: var(--tx-4); } .tr .g { margin-left: auto; font-size: 10px; font-weight: var(--fw-bold); flex: none; }
+.tr .g { margin-left: auto; font-size: 10px; font-weight: var(--fw-bold); flex: none; }
 .tr.gm { color: var(--warn); } .tr.ga { color: var(--ok); }
 .tr.dir { color: var(--tx-1); }
-.tr.file-parent .car { color: var(--ac-tx); background: var(--ac-soft); border-radius: var(--r-sm); }
+.tr.file-parent .tree-icon { color: var(--ac-tx); background: var(--ac-soft); border-radius: var(--r-sm); }
 .tree-tools { display: inline-flex; flex: none; }
 .tree-h { position: relative; }
 .tree-menu { position: absolute; z-index: 5; inset: 100% 3px auto auto; width: min(190px, 100%); color: var(--tx-1); font-size: var(--fs-body); letter-spacing: normal; }
@@ -121,7 +121,7 @@ button.tr { width: 100%; text-align: start; }
 .tree-create { margin: 0; }
 .tree-create .tr { min-height: 24px; }
 .tree-create input { height: 20px; color: var(--tx-1); box-shadow: inset 0 0 0 1px var(--ac); }
-.tree-create [role="alert"], .tree-create .tree-location { padding-inline-start: calc(35px + var(--d) * 12px); }
+.tree-create [role="alert"], .tree-create .tree-location { padding-inline-start: calc(25px + var(--d) * 12px); }
 
 /* 源代码管理 */
 .commit-box { margin: 0 2px 8px; border-radius: var(--r-md); background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--bd-2); padding: 7px 9px; color: var(--tx-3); min-height: 54px; position: relative; white-space: normal; }
