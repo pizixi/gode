@@ -1,5 +1,64 @@
 package demo
 
+const markdownHandoff = `<div align="center">
+
+<h1>交接手册</h1>
+
+适用于 **所有维护者** · [操作步骤](#操作步骤)
+
+<a href="../logo.svg"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../logo-dark.svg">
+  <img src="../logo.svg" alt="示意图" width="160">
+</picture></a>
+
+[![服务状态](https://example.org/images/status.svg)](https://example.org/status)
+![文档版本](https://example.net/docs/version.svg)
+
+</div>
+
+<p align="right">维护组 · 交接记录</p>
+
+## 操作步骤
+
+1. 检查工作区。
+2. 核对[变更记录][changes]。
+
+<details>
+<summary>展开<strong>操作示例</strong></summary>
+
+~~~sh
+git status --short
+~~~
+
+<details><summary>更多说明</summary>
+
+命令只读取当前状态。
+
+</details>
+
+[changes]: changes.markdown
+
+</details>
+`
+
+const markdownChanges = `# 变更记录
+
+<p style="text-align: right">发布小组 · 本周</p>
+
+<details open><summary>命令与输出</summary>
+
+<pre><code class="language-sh">git diff --stat
+git status --short</code></pre>
+
+| 变更 | 状态 |
+| --- | --- |
+| 文档预览 | 可阅读 |
+
+</details>
+
+![部署拓扑（示例缺图）](missing-topology.svg)
+`
+
 const markdownGuide = `# 项目手册
 
 这是含有 **粗体**、*斜体*、~~废弃说明~~、` + "`行内代码`" + ` 和[链接](https://mygo.run/zh)的文档。

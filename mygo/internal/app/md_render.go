@@ -28,13 +28,31 @@ func (a *App) mdHTMLBlock(c *ui.Context, raw string) {
 		})
 		return
 	}
-	if vis := mdcompat.VisibleTextFromHTML(raw); vis != "" && vis != strings.TrimSpace(raw) {
+	a.mdHTMLFallback(c, raw)
+}
+
+func (a *App) mdHTMLFallback(c *ui.Context, raw string) {
+	if len(raw) > 64<<10 {
+		a.previewTableText(c, raw, true)
+		return
+	}
+	box := ui.Column(c).MinWidth(0)
+	type fragment struct{ raw, visible string }
+	value := ui.Local(box, "html", func() fragment { return fragment{} })
+	if value.raw != raw {
+		*value = fragment{raw: raw, visible: mdcompat.VisibleTextFromHTML(raw)}
+	}
+	box.Children(func() { a.mdHTMLText(c, raw, value.visible) })
+}
+
+func (a *App) mdHTMLText(c *ui.Context, raw, vis string) {
+	t := a.tk
+	if vis != "" && vis != strings.TrimSpace(raw) {
 		ui.Text(c, vis).TextColor(t.Tx1).FontSize(a.FlowCapFont())
 		return
 	}
-	key := foldKey("html", mdShortHash(raw))
 	if len(raw) > 600 {
-		a.foldBody(c, key, raw, true, false, func() { a.copyOut(raw, "HTML") })
+		a.foldBody(c, foldKey("html", mdShortHash(raw)), raw, false, false, func() { a.copyOut(raw, "HTML") })
 		return
 	}
 	// 复制按钮只有一个图标,浮在右上角,不单独占一行;正文右侧留出按钮的位置,免得第一行被盖住。

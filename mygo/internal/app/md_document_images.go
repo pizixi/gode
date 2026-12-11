@@ -86,7 +86,15 @@ func mdDocumentImages(project workspace.FS, document string) func(string) (ui.Im
 			data = []byte(text)
 		}
 		if vector {
-			return ui.ParseSVG(data)
+			picture, err := ui.ParseSVG(data)
+			if err != nil {
+				return nil, err
+			}
+			width, height := picture.Size()
+			if !(width > 0 && height > 0 && width <= 8192 && height <= 8192 && width*height <= 16<<20) {
+				return nil, errors.New("图片尺寸超过预览上限")
+			}
+			return picture, nil
 		}
 		config, _, err := image.DecodeConfig(bytes.NewReader(data))
 		if err != nil {
@@ -95,6 +103,6 @@ func mdDocumentImages(project workspace.FS, document string) func(string) (ui.Im
 		if config.Width <= 0 || config.Height <= 0 || config.Width > 8192 || config.Height > 8192 || int64(config.Width)*int64(config.Height) > 16<<20 {
 			return nil, errors.New("图片尺寸超过预览上限")
 		}
-		return ui.DecodeBitmap(data)
+		return ui.DecodeBitmapScaled(data, 4096)
 	}
 }

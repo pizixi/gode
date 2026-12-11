@@ -151,6 +151,7 @@
   state.paletteIgnored = params.get('palette-ignored') === '1';
   state.restore = params.get('restore') !== '0';
   const sessionEditor = () => {
+    if (state.page === 'work' && state.markdown?.startsWith('mixed')) return IDE.mixedMarkdown(state.markdown, THEMES.find(theme => theme.id === state.theme)?.dark);
     if (state.page === 'work' && state.markdown) return IDE.markdownGuide(state.markdown, state.mdPart, state.mdSourceExample);
     if (state.page === 'work' && state.tablePreview) return IDE.tablePreview(state);
     if (state.page === 'work' && state.completion) return IDE.completionExample(state.completion, state.completionChoice);
@@ -541,6 +542,7 @@
         return;
       }
       case 'md-retry': state.markdown = 'guide'; break;
+      case 'md-image-retry': state.markdown = 'mixed'; break;
       case 'md-page-prev': state.mdPart = 0; break;
       case 'md-page-next': state.mdPart = 1; break;
       case 'md-edit-code': {

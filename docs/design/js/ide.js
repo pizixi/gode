@@ -4,6 +4,11 @@
   const { ic, btn, ib, chip, tag, cnt, kbd, rust } = U;
   const IDE = {};
 
+  IDE.mixedMarkdown = (mode, dark) => {
+    const diagram = mode === 'mixed-missing' ? '<span class="md-image-note">示意图 · 图片不可用 <button class="btn sm" data-action="md-image-retry">重试</button></span>' : mode === 'mixed-loading' ? '<span class="md-image-note" role="status">示意图 · 正在载入图片…</span>' : `<svg viewBox="0 0 240 160" width="160" class="md-figure" role="img" aria-label="示意图"><rect width="240" height="160" rx="24" fill="${dark ? '#293653' : '#e8eeff'}"/><circle cx="84" cy="80" r="40" fill="#4f6bed"/><rect x="132" y="48" width="64" height="64" rx="12" fill="#f5a524"/></svg>`;
+    return `<div class="etabs"><span class="etab on">交接手册.md</span></div><article class="md-guide md-page md-mixed"><header><h1>交接手册</h1><p>适用于 <strong>所有维护者</strong> · <a href="#md-steps">操作步骤</a></p>${diagram}<div class="md-image-row"><a class="md-image-note" href="https://example.org/status" title="外部图片未加载 · 打开链接">服务状态</a><span class="md-image-note" title="外部图片未加载">文档版本</span></div></header><p class="md-align-end">维护组 · 交接记录</p><h2 id="md-steps">操作步骤</h2><ol><li>检查工作区。</li><li>核对变更记录。</li></ol><details ${mode === 'mixed-open' ? 'open' : ''}><summary>展开操作示例</summary><div class="md-code-card"><header>Shell</header><pre>git status --short</pre></div><details><summary>更多说明</summary><p>命令只读取当前状态。</p></details></details></article>`;
+  };
+
   IDE.longMarkdownCode = '保留缩进：\t这条记录包含完整的内容。\n'.repeat(210) + '最后一行\n';
   IDE.markdownGuide = (mode, part, source) => {
     if (mode === 'loading') return '<div class="etabs"><span class="etab on">文档预览.md</span></div><div class="draft-note" role="status">正在排版 Markdown…</div>';

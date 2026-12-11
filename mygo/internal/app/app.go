@@ -70,6 +70,7 @@ type App struct {
 	mmView                           mmViewer
 	md                               *markdown.Options
 	mdParsing                        bool
+	mdPictures                       mdPictureCache
 	mdThemeKey                       string
 	folds                            map[string]bool
 	foldAt                           map[string]time.Time

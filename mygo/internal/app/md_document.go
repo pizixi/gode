@@ -20,7 +20,8 @@ const mdExtensions = parser.Default | parser.ExtDollarMath
 
 func (a *App) mdDocumentOptions(tab *ideTab, md *mdState) *markdown.Options {
 	base := a.mdOptions()
-	if md.viewBase == base && md.viewPath == tab.path && md.viewOptions != nil {
+	sameImages := md.images != nil && md.images.project == a.ide.fs && md.viewPath == tab.path
+	if sameImages && md.viewBase == base && md.viewReader == md.reader && md.viewOptions != nil {
 		return md.viewOptions
 	}
 	look := *base.Theme
@@ -35,7 +36,7 @@ func (a *App) mdDocumentOptions(tab *ideTab, md *mdState) *markdown.Options {
 	}
 	look.Headings[5].Color = a.tk.Tx2
 	options := &markdown.Options{
-		Theme: &look, Extensions: mdExtensions, HTML: a.mdHTMLBlock,
+		Theme: &look, Extensions: mdExtensions, HTML: a.mdHTMLFallback,
 		Math: func(c *ui.Context, tex string) {
 			ui.Column(c).FillWidth().MinWidth(0).Background(a.tk.Fill1).Radius(a.tk.RSm()).Label("块级公式（TeX）").Children(func() {
 				kit.HScroll(c).MinWidth(0).Children(func() {
@@ -43,7 +44,7 @@ func (a *App) mdDocumentOptions(tab *ideTab, md *mdState) *markdown.Options {
 				})
 			})
 		},
-		LoadImage: mdDocumentImages(a.ide.fs, tab.path), OnLink: func(dest string) { a.openDocumentLink(tab, dest) },
+		OnLink: func(dest string) { a.openDocumentLink(tab, dest) },
 		LinkMenu: func(menu *ui.Menu, dest string) {
 			if target, memory := a.documentLinkPath(tab, dest); memory {
 				if menuItem(menu, "在工作区打开").Chosen() {
@@ -58,7 +59,53 @@ func (a *App) mdDocumentOptions(tab *ideTab, md *mdState) *markdown.Options {
 		},
 	}
 	a.setDocumentCodeRenderer(options, nil)
-	md.viewBase, md.viewPath, md.viewOptions = base, tab.path, options
+	if !sameImages {
+		_, document := mdDocumentRoot(a.ide.fs, tab.path)
+		md.images = &mdImageContext{key: new(byte), project: a.ide.fs, document: document, load: mdDocumentImages(a.ide.fs, tab.path)}
+	}
+	var layout *mdHTMLLayout
+	var tables map[int]string
+	if reader := md.reader; reader != nil {
+		layout, tables = reader.layout, reader.tables
+		if tables != nil {
+			options.Extensions &^= parser.ExtTables
+		}
+	}
+	var aligned *markdown.Options
+	if layout != nil {
+		options.AnchorBlock = layout.anchor
+		aligned = &markdown.Options{Theme: &look, Extensions: options.Extensions, OnLink: options.OnLink, LinkMenu: options.LinkMenu, ShareSelection: true}
+	}
+	codeBlock := options.Block
+	options.Block = func(c *ui.Context, doc *parser.Document, index int) bool {
+		block := doc.Block(index)
+		if tables != nil {
+			if raw, ok := tables[block.Start]; ok && block.Kind == parser.CodeBlock {
+				a.previewTableText(c.Key(index), raw, true)
+				return true
+			}
+			if block.Kind == parser.Paragraph {
+				if raw := doc.Source()[block.Start:block.End]; mdHasTableDelimiter(raw) {
+					a.previewTableText(c.Key(index), raw, true)
+					return true
+				}
+			}
+		}
+		if layout != nil && block.Kind == parser.Quote {
+			if tag := layout.details[block.Start]; tag != nil {
+				a.mdDetailsHeader(c, tag)
+				return !tag.open
+			}
+		}
+		if a.mdPictureRow(c, md, doc, index, layout, options) {
+			return true
+		}
+		if layout != nil && (block.Parent == 0 || layout.details[doc.Block(block.Parent).Start] != nil) && mdAlignedBlock(c, doc, index, mdTextAlign(layout.alignAt(block.Start)), aligned) {
+			return true
+		}
+		return codeBlock(c, doc, index)
+	}
+	md.viewBase, md.viewPath, md.viewReader, md.viewOptions = base, tab.path, md.reader, options
 	return options
 }
 

@@ -533,6 +533,18 @@ func (a *App) EditorDemo(spec string) {
 				if arg == "error" && a.runDemo && isMarkdownFile(tb.path) {
 					a.mdEnsure(tb).failed = true
 				}
+				if a.runDemo && isMarkdownFile(tb.path) {
+					switch arg {
+					case "image-loading":
+						a.mdEnsure(tb).pictureReady = a.now().Add(2 * time.Second)
+					case "details-open", "details-closed":
+						if reader := a.mdEnsure(tb).reader; reader != nil && reader.layout != nil {
+							for _, tag := range reader.layout.details {
+								tag.open = arg == "details-open"
+							}
+						}
+					}
+				}
 			}
 			continue
 		case "wrap": // 切换自动换行

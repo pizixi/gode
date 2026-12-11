@@ -45,6 +45,10 @@ type mdState struct {
 	hasTable              bool
 	largeTable            bool
 	reader                *mdReadPreview
+	readerJob             *byte
+	viewReader            *mdReadPreview
+	images                *mdImageContext
+	pictureReady          time.Time
 	viewBase, viewOptions *markdown.Options
 	viewPath              string
 	demoReady             time.Time
@@ -149,6 +153,9 @@ func mdUnsafe(body string) string {
 
 func mdUnsafeSegs(segs []*mdSeg) string {
 	for _, s := range segs {
+		if s.html {
+			return "HTML"
+		}
 		if s.anchor {
 			return "章节链接"
 		}
@@ -250,7 +257,7 @@ func (a *App) mdEnsure(tb *ideTab) *mdState {
 func (md *mdState) install(prepared *mdState) {
 	prepared.readOnly = md.readOnly
 	prepared.demoReady = md.demoReady
-	prepared.viewBase, prepared.viewPath, prepared.viewOptions = md.viewBase, md.viewPath, md.viewOptions
+	prepared.pictureReady = md.pictureReady
 	*md = *prepared
 }
 
@@ -264,7 +271,8 @@ func prepareMdState(filename, src string, version uint64) (result *mdState) {
 	}()
 	md := &mdState{ver: version, loaded: true}
 	front, body := mdSplitFront(src)
-	segs := mdSplitSegs(body)
+	structure := mdStructure(body)
+	segs := mdSplitParsed(structure)
 	md.front = front
 	md.unsafe = mdUnsafeSegs(segs)
 	md.hasTable = mdSegsHaveTable(segs) || md.unsafe != "" && mdHasTableDelimiter(body)
@@ -273,7 +281,7 @@ func prepareMdState(filename, src string, version uint64) (result *mdState) {
 		md.unsafe = "大量混排区块"
 	}
 	if md.unsafe != "" {
-		md.reader = prepareMdReadPreview(body, md.largeTable, segs)
+		md.reader = prepareMdReadPreview(structure, md.largeTable, segs)
 		return md
 	}
 	if md.hasTable || slices.ContainsFunc(segs, func(seg *mdSeg) bool { return seg.native != "" }) {

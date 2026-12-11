@@ -3,11 +3,13 @@ package app
 import (
 	"regexp"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/markdown/parser"
+	"gode/internal/diag"
 	"gode/internal/kit"
 	"gode/internal/theme"
 )
@@ -326,69 +328,94 @@ func fmStrip(front string) string {
 }
 
 type mdReadPreview struct {
-	body      string
-	tables    map[int]string
-	base, opt *markdown.Options
+	body   string
+	tables map[int]string
+	layout *mdHTMLLayout
 }
 
-func prepareMdReadPreview(body string, plain bool, segments []*mdSeg) *mdReadPreview {
-	if !plain {
-		return &mdReadPreview{body: body}
-	}
-	preview := &mdReadPreview{tables: make(map[int]string)}
-	if segments == nil {
-		segments = mdSplitSegs(body)
-	}
-	var source strings.Builder
-	for _, segment := range segments {
-		source.WriteString(segment.pre)
-		switch {
-		case segment.table:
-			source.WriteString("\n\n")
-			preview.tables[source.Len()] = segment.raw
-			source.WriteString("```\n```\n\n")
-		default:
-			source.WriteString(segment.raw)
+func prepareMdReadPreview(doc *parser.Document, plain bool, segments []*mdSeg) *mdReadPreview {
+	defer diag.SpanSlow("markdown", "准备只读文档", 30*time.Millisecond)()
+	preview := &mdReadPreview{body: doc.Source()}
+	if plain {
+		preview.tables = make(map[int]string)
+		if segments == nil {
+			segments = mdSplitParsed(doc)
 		}
-		source.WriteString(segment.post)
+		var source strings.Builder
+		for _, segment := range segments {
+			source.WriteString(segment.pre)
+			if segment.table {
+				source.WriteString("\n\n")
+				preview.tables[source.Len()] = segment.raw
+				source.WriteString("```\n```\n\n")
+			} else {
+				source.WriteString(segment.raw)
+			}
+			source.WriteString(segment.post)
+		}
+		preview.body = source.String()
+		if strings.Contains(preview.body, "<") {
+			doc = mdStructure(preview.body)
+		}
 	}
-	preview.body = source.String()
+	if strings.Contains(preview.body, "<") {
+		preview.layout = newMDHTMLLayout(doc, preview.tables)
+		if preview.layout != nil {
+			preview.body = preview.layout.body
+			if plain {
+				preview.tables = preview.layout.tables
+			}
+		}
+	}
 	return preview
+}
+
+func mdManualReader(body string, plain bool) (reader *mdReadPreview) {
+	defer func() {
+		if failure := recover(); failure != nil {
+			diag.Report("Markdown 只读排版", failure)
+			reader = nil
+		}
+	}()
+	return prepareMdReadPreview(mdStructure(body), plain, nil)
 }
 
 func (a *App) mdDoc(c *ui.Context, tab *ideTab, md *mdState) {
 	if md.reader == nil {
-		_, body := mdSplitFront(strings.TrimPrefix(tab.buf.String(), "\ufeff"))
-		md.reader = prepareMdReadPreview(body, md.largeTable, nil)
-	}
-	a.mdFrontCard(c, tab.id, md.front, 0, 0)
-	reader, base := md.reader, a.mdDocumentOptions(tab, md)
-	if reader.tables != nil && reader.base != base {
-		reader.base = base
-		fallback := base.Block
-		reader.opt = &markdown.Options{
-			Theme: base.Theme, OnLink: base.OnLink, LinkMenu: base.LinkMenu, HTML: base.HTML,
-			LoadImage: base.LoadImage, CodeBlock: base.CodeBlock, Math: base.Math, Extensions: base.Extensions &^ parser.ExtTables,
-			Block: func(c *ui.Context, doc *parser.Document, index int) bool {
-				block := doc.Block(index)
-				if raw, ok := reader.tables[block.Start]; ok && block.Kind == parser.CodeBlock {
-					a.previewTableText(c.Key(index), raw, true)
-					return true
-				}
-				if block.Kind == parser.Paragraph {
-					raw := doc.Source()[block.Start:block.End]
-					if mdHasTableDelimiter(raw) {
-						a.previewTableText(c.Key(index), raw, true)
-						return true
+		if md.readerJob == nil {
+			_, body := mdSplitFront(strings.TrimPrefix(tab.buf.String(), "\ufeff"))
+			plain := md.largeTable
+			switch {
+			case !plain && !strings.Contains(body, "<"):
+				md.reader = &mdReadPreview{body: body}
+			case len(body) > 64<<10 && a.win != nil:
+				job := new(byte)
+				md.readerJob = job
+				buffer, version := tab.buf, tab.buf.Version()
+				a.bg("准备 Markdown 只读预览", func() func() {
+					reader := mdManualReader(body, plain)
+					return func() {
+						if md.readerJob != job {
+							return
+						}
+						md.readerJob = nil
+						if tab.md == md && tab.buf == buffer && buffer.Version() == version && md.readOnly {
+							md.reader, md.failed = reader, reader == nil
+						}
 					}
-				}
-				return fallback != nil && fallback(c, doc, index)
-			},
+				})
+			default:
+				md.reader = mdManualReader(body, plain)
+				md.failed = md.reader == nil
+			}
+		}
+		if md.reader == nil {
+			a.mdBanner(c, tab, false, "正在排版 Markdown…", nil)
+			return
 		}
 	}
-	if reader.opt != nil {
-		base = reader.opt
-	}
-	base.Anchor, base.AnchorVersion = md.anchor, md.anchorVersion
-	markdown.View(c, reader.body, base)
+	a.mdFrontCard(c, tab.id, md.front, 0, 0)
+	options := a.mdDocumentOptions(tab, md)
+	options.Anchor, options.AnchorVersion = md.anchor, md.anchorVersion
+	markdown.View(c, md.reader.body, options)
 }

@@ -23,6 +23,7 @@ type mdSeg struct {
 	native        string
 	code          bool
 	anchor        bool
+	html          bool
 	offset        int
 	base, options *markdown.Options
 	pre           string
@@ -344,8 +345,19 @@ func mdNewSeg(lines []string, table bool) *mdSeg {
 
 // mdSplitSegs 按原文边界切分原生文档块、可编辑表格和正文；首尾的表格保留相邻输入位置。
 func mdSplitSegs(body string) []*mdSeg {
+	return mdSplitParsed(mdStructure(body))
+}
+
+func mdStructure(body string) *parser.Document {
+	doc := parser.New(mdExtensions &^ parser.ExtTables)
+	doc.Set(body)
+	return doc
+}
+
+func mdSplitParsed(doc *parser.Document) []*mdSeg {
+	body := doc.Source()
 	lines := mdLinesKeep(body)
-	native := mdNativeRanges(body)
+	native := mdNativeRanges(doc)
 	var segs []*mdSeg
 	var rich []string
 	flush := func() {
@@ -364,7 +376,7 @@ func mdSplitSegs(body string) []*mdSeg {
 			}
 			source := body[start:offset]
 			raw := strings.TrimSuffix(source, "\n")
-			segs = append(segs, &mdSeg{raw: raw, post: source[len(raw):], native: source, code: block.code, anchor: block.anchor, offset: start})
+			segs = append(segs, &mdSeg{raw: raw, post: source[len(raw):], native: source, code: block.code, anchor: block.anchor, html: block.html, offset: start})
 			continue
 		}
 		if j := mdTableAt(lines, i); j > 0 {
@@ -399,18 +411,18 @@ type mdNativeRange struct {
 	end    int
 	code   bool
 	anchor bool
+	html   bool
 }
 
-func mdNativeRanges(body string) map[int]mdNativeRange {
-	doc := parser.New(mdExtensions &^ parser.ExtTables)
-	doc.Set(body)
+func mdNativeRanges(doc *parser.Document) map[int]mdNativeRange {
+	body := doc.Source()
 	var result map[int]mdNativeRange
 	for index := range doc.Children(0) {
 		root := doc.Block(index)
 		if root.End <= root.Start || root.End > len(body) {
 			continue
 		}
-		native, anchor := mdNativeBlock(doc, index)
+		native, anchor, hasHTML := mdNativeBlock(doc, index)
 		if !native {
 			continue
 		}
@@ -418,15 +430,17 @@ func mdNativeRanges(body string) map[int]mdNativeRange {
 		if result == nil {
 			result = make(map[int]mdNativeRange)
 		}
-		result[start] = mdNativeRange{end: root.End, code: root.Kind == parser.CodeBlock, anchor: anchor}
+		result[start] = mdNativeRange{end: root.End, code: root.Kind == parser.CodeBlock, anchor: anchor, html: hasHTML}
 	}
 	return result
 }
 
-func mdNativeBlock(doc *parser.Document, index int) (native, anchor bool) {
+func mdNativeBlock(doc *parser.Document, index int) (native, anchor, hasHTML bool) {
 	for child := index; child < doc.Block(index).Next; child++ {
 		block := doc.Block(child)
 		switch block.Kind {
+		case parser.HTMLBlock:
+			return true, false, true
 		case parser.CodeBlock, parser.MathBlock, parser.ThematicBreak:
 			native = true
 		case parser.Quote:
@@ -435,20 +449,23 @@ func mdNativeBlock(doc *parser.Document, index int) (native, anchor bool) {
 			}
 		case parser.Paragraph, parser.Heading:
 			raw := doc.Source()[block.Start:block.End]
-			if !strings.ContainsAny(raw, "!$\\#") || mdHasTableDelimiter(raw) {
+			if !strings.ContainsAny(raw, "!$\\#<") || mdHasTableDelimiter(raw) {
 				continue
 			}
 			for _, inline := range doc.Inlines(child) {
+				if inline.Kind == parser.HTML {
+					return true, false, true
+				}
 				if inline.Kind == parser.Image || inline.Kind == parser.Math {
 					native = true
 				}
 				if inline.Kind == parser.Link && strings.HasPrefix(inline.Dest, "#") {
-					return true, true
+					return true, true, false
 				}
 			}
 		}
 	}
-	return native, false
+	return native, false, false
 }
 
 func mdSegsHaveTable(segs []*mdSeg) bool {
