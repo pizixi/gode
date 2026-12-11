@@ -219,12 +219,23 @@ func readLimitedFile(path string, limit int) (string, error) {
 		return "", err
 	}
 	defer f.Close()
-	// 文件可能在 stat 后增长，读入仍以实际字节数为准。
-	b, err := io.ReadAll(io.LimitReader(f, int64(limit)+1))
-	if len(b) > limit {
-		return "", ErrTooLarge
+	return readSizedText(f, int(st.Size()), limit)
+}
+
+func readSizedText(reader io.Reader, size, limit int) (string, error) {
+	var text strings.Builder
+	text.Grow(size)
+	scratch := make([]byte, min(max(size, 512), 32<<10))
+	count, err := io.CopyBuffer(&text, io.LimitReader(reader, int64(limit)), scratch)
+	if err == nil && count == int64(limit) {
+		var extra [1]byte
+		if read, probeErr := io.ReadFull(reader, extra[:]); read != 0 {
+			return "", ErrTooLarge
+		} else if probeErr != io.EOF {
+			err = probeErr
+		}
 	}
-	return string(b), err
+	return text.String(), err
 }
 
 // Write 先写临时文件再替换目标，避免把未完成的内容留在目标路径。

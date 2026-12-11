@@ -1,9 +1,12 @@
 package workspace
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -116,5 +119,45 @@ func TestDiskWriteFollowsSymlink(t *testing.T) {
 	}
 	if got, err := fs.Read("source.txt"); err != nil || got != "新内容" {
 		t.Fatalf("链接目标内容 %q，错误 %v", got, err)
+	}
+}
+
+func TestReadSizedTextChecksActualSize(test *testing.T) {
+	for _, sample := range []struct {
+		name, data  string
+		size, limit int
+		tooLarge    bool
+	}{
+		{"空文件", "", 0, 0, false}, {"已缩短", "a", 3, 3, false},
+		{"等于上限", "x\x00\xff", 3, 3, false}, {"从零增长", "abc", 0, 3, false},
+		{"增长越界", "abcd", 3, 3, true}, {"零额度", "x", 0, 0, true},
+	} {
+		got, err := readSizedText(strings.NewReader(sample.data), sample.size, sample.limit)
+		if sample.tooLarge {
+			if !errors.Is(err, ErrTooLarge) || got != "" {
+				test.Errorf("%s：超限应拒绝整个文件，得到 %q，%v", sample.name, got, err)
+			}
+		} else if err != nil || got != sample.data {
+			test.Errorf("%s：应保留原字节，得到 %q，%v", sample.name, got, err)
+		}
+	}
+}
+
+func BenchmarkReadWorkspaceText(bench *testing.B) {
+	for _, size := range []int{4 << 10, 1 << 20, MaxRead} {
+		bench.Run(strconv.Itoa(size>>10)+"KiB", func(bench *testing.B) {
+			root := NewOS(bench.TempDir())
+			if err := os.WriteFile(root.Abs("sample.txt"), []byte(strings.Repeat("x", size)), 0o600); err != nil {
+				bench.Fatal(err)
+			}
+			bench.SetBytes(int64(size))
+			bench.ReportAllocs()
+			for bench.Loop() {
+				text, err := root.Read("sample.txt")
+				if err != nil || len(text) != size {
+					bench.Fatalf("读取字节数 %d，错误 %v", len(text), err)
+				}
+			}
+		})
 	}
 }

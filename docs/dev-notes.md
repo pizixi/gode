@@ -25,6 +25,8 @@
 
 ## 性能排查
 
+- 工作区有界读取：Windows x64、Go 1.27.4，用 `go test -run '^$' -bench '^BenchmarkReadWorkspaceText$' -benchmem -benchtime=350ms -count=5 ./internal/workspace` 对比 `ceecef1` 的读取方法与按长度预分配的方法。同一临时文件重复读取，8 MiB 的五轮中位数从 6.32 ms、24.28 MiB 分配降到 3.35 ms、8.03 MiB 分配；1 MiB 从 0.62 ms、3.13 MiB 降到 0.33 ms、1.03 MiB。这是热文件读取微基准，不是峰值工作集、冷启动或点击到首帧时间。文件在检查大小后变长仍校验实际字节数。
+
 - 先看 `logs/gode.log` 的 `构建界面` 慢帧、慢操作与卡死看门狗；崩溃记录在 `crashes/`。要区分磁盘、Git / LSP 子进程和绘制成本，不把耗时工作移回界面线程。
 - 大文件曾因括号深度只缓存定稿行而重复分词。`ide_brackets.go` 暂存未定稿行，编辑或词法定稿时截断对应后缀，避免同一段落反复扫描。
 - Windows 终端按当前绘制裁剪区遍历可见行，合并同色 ANSI 背景。各终端标签共用有上限的字形缓存，字体变更时重建；选择、高亮和主题切换不重新整形。普通 ASCII 快照不另外存每格的宽度。
