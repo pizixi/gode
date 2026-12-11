@@ -25,6 +25,11 @@ func TestDemoWorkspaceLifecycle(t *testing.T) {
 	if !ok || m.Roots()[0].Name != "router-demo" {
 		t.Fatal("文件系统应是多根,主文件夹在最前")
 	}
+	for _, filename := range []string{"/demo/web-dashboard/src/charts.ts", projects.Clean("/demo/web-dashboard/src/charts.ts")} {
+		if got := a.wsRel(filename); got != "web-dashboard/src/charts.ts" {
+			t.Fatalf("演示虚拟路径和系统规范路径应解析到同一个文件：%q → %q", filename, got)
+		}
+	}
 	if a.ide.git["web-dashboard/src/charts.ts"] != "M" || a.ide.git["router-demo/src/router.rs"] != "M" {
 		t.Fatalf("树上的状态色应带文件夹前缀:%v", a.ide.git)
 	}

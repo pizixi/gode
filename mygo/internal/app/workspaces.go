@@ -90,7 +90,8 @@ func (a *App) seedDemoRegistry() {
 	for _, f := range demo.Discovered() {
 		known[projects.Clean(f.Path)] = true
 	}
-	r.Exists = func(p string) bool { return known[p] || strings.HasPrefix(p, "/demo/") }
+	demoPrefix := projects.Clean("/demo") + string(filepath.Separator)
+	r.Exists = func(p string) bool { return known[p] || strings.HasPrefix(p, demoPrefix) }
 	_, _ = r.AddProject("/demo/design-assets")
 	_, _ = r.AddProject("/demo/empty-lab")
 	_, _ = r.SaveWorkspace(projects.Workspace{ID: "ws-fullstack", Name: "全栈工作区", Folders: []projects.Folder{
@@ -137,15 +138,8 @@ func (a *App) projectByPath(path string) (projects.ProjectInfo, bool) {
 // isRepoDir 这个文件夹是不是仓库(侧栏的「非仓库」标签)。演示按沙盒数据,真实看 .git。
 func (a *App) isRepoDir(path string) bool {
 	if a.demoWs() {
-		if path == "/demo/empty-lab" || path == "/demo/design-assets" {
-			return false
-		}
-		for _, f := range demo.WorkspaceFolders() {
-			if f.Path == path {
-				return f.Repo != nil
-			}
-		}
-		return true
+		folder := projects.Clean(path)
+		return folder != projects.Clean("/demo/empty-lab") && folder != projects.Clean("/demo/design-assets")
 	}
 	return dirHasGit(path)
 }
@@ -193,8 +187,9 @@ func (a *App) activateWorkspace(w projects.Workspace) bool {
 		all := demo.WorkspaceFolders()
 		for _, f := range w.Folders {
 			for _, d := range all {
-				if d.Path == f.Path {
-					src = append(src, folderSrc{name: f.Label(), path: d.Path, fs: d.FS, repo: d.Repo, git: d.Git, head: d.Head, nested: d.Nested})
+				if projects.Clean(d.Path) == f.Path {
+					src = append(src, folderSrc{name: f.Label(), path: f.Path, fs: d.FS, repo: d.Repo, git: d.Git, head: d.Head, nested: d.Nested})
+					break
 				}
 			}
 		}
@@ -467,11 +462,15 @@ func (a *App) initRepo(i int) {
 
 // wsRelMulti 工具调用里的绝对路径 → 文件树路径(多根):找到包含它的文件夹。
 func (a *App) wsRelMulti(p string) (string, bool) {
+	target := p
+	if a.demoWs() && strings.HasPrefix(filepath.ToSlash(p), "/demo/") {
+		target = projects.Clean(p)
+	}
 	for _, e := range a.repos {
 		if e.kind != "" { // 嵌套仓库的目录在父文件夹里,由父文件夹那一项换算
 			continue
 		}
-		if rel, ok := relUnder(e.dir, p); ok {
+		if rel, ok := relUnder(e.dir, target); ok {
 			if rel == "" {
 				return e.name, true
 			}

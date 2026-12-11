@@ -259,6 +259,9 @@ func TestFileTreeMultiRootTop(t *testing.T) {
 	a, tt := newTestApp(t)
 	a.ActivateWorkspace("ws-fullstack")
 	tt.Frame()
+	if !a.multiRoot() {
+		t.Fatal("应先打开带有主文件夹的演示工作区")
+	}
 	a.beginNew("", false)
 	if a.fo.dir != a.repos[0].name {
 		t.Fatalf("多根时顶层新建应落在主文件夹:%q", a.fo.dir)
