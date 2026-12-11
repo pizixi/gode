@@ -9,6 +9,7 @@
 - 差异视图区分工作区、暂存区和 HEAD。合并冲突在所有冲突项处理完后写盘并暂存；可以用 `GODE_ED=conflict` 打开演示场景。
 - 语言服务器按工作区根目录与服务器组合维护连接。请求先等待已排队的同步完成，结果经主线程应用；未就绪时，本地符号索引仍用于常见导航。
 - 快速打开参考 [VS Code 的文件与位置筛选](https://github.com/microsoft/vscode/blob/main/src/vs/workbench/contrib/search/browser/anythingQuickAccess.ts)：分离文件名和行列，只对路径打分。gode 的项目候选上限仍为 5,000，打分时只留前 20 项，同分沿用目录顺序；只改行列时复用排序。显式磁盘路径单独在后台检查，不为它扫描整个项目。
+- 缩进参考 [VS Code 的正文采样](https://github.com/microsoft/vscode/blob/main/src/vs/editor/common/model/indentationGuesser.ts)。未设置 `editor.indent` 时使用 MyGo 的 `IndentDetect`，由控件缓存缓冲区样本，不在状态栏逐帧扫描正文。旧值 `0/1/2/3` 仍分别代表两空格、四空格、Tab、八空格；`.editorconfig` 仅覆盖它声明的属性。
 - 补全参考 [VS Code 接受候选的实现](https://github.com/microsoft/vscode/blob/main/src/vs/editor/contrib/suggest/browser/suggestController.ts) 和 [LSP 补全协议](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#textDocument_completion)。有些服务器直接给 `additionalTextEdits`，有些要把原始候选送回 `completionItem/resolve` 才给。只在接受时提交当前文档的文本编辑，不执行候选附带的命令；本地词表不推测导入。
 - Windows 终端优先使用内嵌的微软 ConPTY，未内嵌或不可用时使用系统版本；macOS、Linux 使用系统 PTY。按窗口大小同步行列；项目切换时清理旧终端。OSC 133 标记命令边界，便于终端识别命令块。
 - Windows 10 的旧版 ConPTY 会用两格存放部分补充平面图标，重绘时在色段末尾补默认底色的空格。用含 `U+F035B`、`U+F04C5` 和 `U+E0B0` 的合成状态栏可对照输出。内嵌 ConPTY 采用字素模式，不在绘制层删空格或拉伸分隔符。`gon-mygo` 使用的 `1.26.261109003-preview` 晚于原先只选择稳定版时取得的 `1.25.261109001`。`scripts/conpty.ps1` 在构建时选已上架的最新版（含预览版），校验 NuGet 目录提供的 SHA-512 后复用下载包。运行时按架构与内容哈希缓存，只在首次启动终端时校验组件，MIT 许可随组件释放。

@@ -206,7 +206,7 @@ func (a *App) indentSource(tab *ideTab) string {
 		return "项目规则读取异常，其他设置仍可用"
 	case tab.rules.hasIndent():
 		return "项目 .editorconfig"
-	case a.prefs.Has(pEdIndent):
+	case a.indentPreference().value != indentFollow:
 		return "全局偏好"
 	default:
 		return "文件与语言检测"

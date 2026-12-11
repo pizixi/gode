@@ -8,17 +8,15 @@ import (
 	"path"
 	"regexp"
 	"strings"
+
+	"github.com/egoist/mygo/ui/editor"
 )
 
 // 内置格式化器:语言服务器没有(没装 / 这类文件没有)时的兜底,设计稿 ide-md「格式化的三种结果」。
 // Go 用 go/format,JSON 重新缩进,Markdown 与其余文本整理空白;都是纯函数,便于测试。
 
 // builtinFormat 按文件名挑格式化器;by 是显示给用户看的名字,出错时 out 原样返回。
-// width 是缩进宽度(只有 JSON 用)。
-func builtinFormat(name, src string, width int) (out, by string, err error) {
-	if width <= 0 {
-		width = 2
-	}
+func builtinFormat(name, src string, indent editor.Indentation) (out, by string, err error) {
 	switch strings.ToLower(path.Ext(name)) {
 	case ".go":
 		b, e := format.Source([]byte(src))
@@ -27,18 +25,32 @@ func builtinFormat(name, src string, width int) (out, by string, err error) {
 		}
 		return string(b), "Go", nil
 	case ".json":
-		if !json.Valid([]byte(src)) {
-			return src, "JSON", errors.New("不是合法的 JSON(带注释的 jsonc 暂不支持)")
-		}
 		var buf bytes.Buffer
-		if e := json.Indent(&buf, []byte(src), "", strings.Repeat(" ", width)); e != nil {
-			return src, "JSON", e
+		if err := json.Indent(&buf, []byte(src), "", jsonIndentUnit(src, indent)); err != nil {
+			return src, "JSON", errors.New("不是合法的 JSON(带注释的 jsonc 暂不支持)")
 		}
 		return strings.TrimRight(buf.String(), " \t\r\n") + "\n", "JSON", nil
 	case ".md", ".markdown", ".mdc":
 		return formatMarkdown(src), "Markdown", nil
 	}
 	return formatText(src), "文本", nil
+}
+
+func jsonIndentUnit(src string, indent editor.Indentation) string {
+	if indent.Style == editor.IndentDetect {
+		detected := editor.DetectIndent(src[:min(len(src), 64<<10)])
+		indent.Style = detected.Style
+		if indent.Width == 0 {
+			indent.Width = detected.Width
+		}
+	}
+	if indent.Style == editor.IndentTabs {
+		return "\t"
+	}
+	if indent.Width == 0 {
+		indent.Width = 4
+	}
+	return strings.Repeat(" ", indent.Width)
 }
 
 // formatText 去掉行尾空白与文末多余空行,文末恰好一个换行(空文件保持为空)。保留 CRLF。
@@ -121,9 +133,8 @@ func (a *App) formatBuiltin(tb *ideTab) bool {
 	if tb == nil || tb.buf == nil {
 		return false
 	}
-	width := a.formatIndentWidth(tb)
 	src := tb.buf.String()
-	out, by, err := builtinFormat(tb.path, src, width)
+	out, by, err := builtinFormat(tb.path, src, a.formatIndent(tb))
 	switch {
 	case err != nil:
 		a.toast = "格式化失败(" + by + "):" + firstLine(err.Error())
@@ -178,7 +189,7 @@ func (a *App) beforeSave(tb *ideTab) {
 
 type saveTextRules struct {
 	format, trim bool
-	width        int
+	indent       editor.Indentation
 	final        int8
 }
 
@@ -190,14 +201,14 @@ func (a *App) rulesForSave(tab *ideTab, destination string) saveTextRules {
 	rules.trim = a.prefs.Bool(pTrimSave, false)
 	rules.format = a.prefs.Bool(pFmtSave, false) && a.formatTypeEnabled(formatTypeForFile(destination))
 	if rules.format {
-		rules.width = a.formatIndentWidth(tab)
+		rules.indent = a.formatIndent(tab)
 	}
 	return rules
 }
 
 func (rules saveTextRules) apply(filename, text string) string {
 	if rules.format {
-		if formatted, _, err := builtinFormat(filename, text, rules.width); err == nil {
+		if formatted, _, err := builtinFormat(filename, text, rules.indent); err == nil {
 			text = formatted
 		}
 	} else if rules.trim {
@@ -206,16 +217,10 @@ func (rules saveTextRules) apply(filename, text string) string {
 	return applyFinalNewline(text, rules.final)
 }
 
-func (a *App) formatIndentWidth(tab *ideTab) int {
-	if tab.rules.width > 0 {
-		return tab.rules.width
+func (a *App) formatIndent(tab *ideTab) editor.Indentation {
+	indent := a.editorIndent(tab)
+	if indent.Width == 0 && indent.Style == editor.IndentSpaces {
+		indent.Width = languageIndentWidth(tab)
 	}
-	switch a.prefs.Int(pEdIndent, 1) {
-	case 1, 2:
-		return 4
-	case 3:
-		return 8
-	default:
-		return 2
-	}
+	return indent
 }

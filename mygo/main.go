@@ -202,7 +202,7 @@ func main() {
 	runErr := mygo.App.Run()
 	a.SavePendingWindowAppearance()
 	a.SavePendingShortcuts()
-	a.SavePendingFormatTypes()
+	a.SavePendingSettingPrefs()
 	if runErr != nil {
 		log.Error("运行失败", "err", runErr)
 		os.Exit(1)

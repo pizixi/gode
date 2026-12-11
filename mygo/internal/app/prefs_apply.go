@@ -100,27 +100,9 @@ func (a *App) applyEditorPrefs(tb *ideTab) {
 	size := a.prefs.Int(pEdFont, edFontDefault)
 	// 没改过字号时也要显式写成默认值,不依赖库自带的默认
 	st.Font = codeUIFont(float32(size))
-	switch a.prefs.Int(pEdIndent, 1) {
-	case 0:
-		st.TabSize, st.Indent = 2, editor.IndentSpaces
-	case 1:
-		st.TabSize, st.Indent = 4, editor.IndentSpaces
-	case 3:
-		st.TabSize, st.Indent = 8, editor.IndentSpaces
-	default:
-		st.TabSize, st.Indent = 4, editor.IndentTabs
-	}
-	// 默认「4 空格」只在用户改过时才覆盖语言自己的习惯(Go 用 Tab)
-	if !a.prefs.Has(pEdIndent) {
-		st.TabSize, st.Indent = 0, editor.IndentAuto
-	}
 	a.ensureProjectRules(tb)
-	if tb.rules.width > 0 {
-		st.TabSize = tb.rules.width
-	}
-	if tb.rules.indent != editor.IndentAuto {
-		st.Indent = tb.rules.indent
-	}
+	indent := a.editorIndent(tb)
+	st.Indent, st.TabSize = indent.Style, indent.Width
 	st.SoftWrap = a.prefs.Bool(pEdWrap, false)
 	if a.prefs.Bool(pEdNumbers, true) {
 		st.LineNumbers = editor.LineNumbersOn

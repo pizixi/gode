@@ -143,6 +143,9 @@
   state.tablePart = 0;
   state.encoding = params.get('encoding');
   state.editorRules = params.get('editorconfig');
+  state.indent = IDE.indentOptions.find(([value]) => value === params.get('indent'))?.[0] || (state.editorRules === 'global' ? '4' : 'auto');
+  state.indentMenuOpen = !!state.editorRules;
+  const indentLabel = () => state.editorRules === 'project' ? '空格:2' : state.indent === 'auto' ? '自动缩进' : state.indent === 'tab' ? 'Tab' : `空格:${state.indent}`;
   state.completion = params.get('completion');
   state.completionChoice = 0;
   state.commandNavigation = params.get('term') === 'commands' || params.get('right') === 'commands';
@@ -186,6 +189,7 @@
   const formatSelected = new Set(formatPreview === 'none' ? [] : formatPreview === 'selected' ? ['Go', 'JSON'] : formatTypes.filter(type => formatPreview !== 'python-off' || type !== 'Python'));
   let formatSave = ['on', 'python-off', 'selected', 'none', 'error'].includes(formatPreview);
   let formatSaveError = formatPreview === 'error';
+  let indentSaveError = params.get('indent') === 'error';
   const formatSettings = () => {
     const toggle = (id, label, on, disabled = false) => `<button class="tog${on ? ' on' : ''}" type="button" role="switch" aria-label="${label}" aria-checked="${on}" ${action(id)} ${disabled ? 'disabled' : ''}></button>`;
     return `<div class="set-grp"><div class="gt">Markdown 与格式化</div><div class="card">
@@ -196,7 +200,7 @@
     </div></div>`;
   };
   const editorSettings = () => `<div class="ide-proto-settings"><div class="f ai jb g2"><h2>编辑器</h2><button class="btn" ${action('work')}>关闭</button></div>
-    <div class="set-grp"><div class="gt">字号与缩进</div><div class="card">${desc('自动保存', '', U.seg(['关', '延时', '失焦'], state.autosave, '', 'editor-autosave'))}</div></div>
+    <div class="set-grp"><div class="gt">字号与缩进</div><div class="card">${desc('缩进', '自动检测文件缩进，无法判断时跟随语言；项目 .editorconfig 优先。', `<select data-pick="indent" aria-label="缩进">${IDE.indentOptions.map(([value, label]) => `<option value="${value}" ${value === state.indent ? 'selected' : ''}>${label}</option>`).join('')}</select>`)}${desc('自动保存', '', U.seg(['关', '延时', '失焦'], state.autosave, '', 'editor-autosave'))}</div></div>
     ${formatSettings()}
     <div class="set-grp"><div class="gt">文件树</div><div class="card">
     ${desc(filePreviewLabel, '开启时单击预览、双击保留；关闭时单击直接保留。修改预览文件时会自动保留标签。', `<button type="button" class="tog${state.filePreview ? ' on' : ''}" role="switch" aria-label="${filePreviewLabel}" aria-checked="${state.filePreview}" ${action('toggle-file-preview')}></button>`)}
@@ -405,7 +409,7 @@
     } else if (state.page === 'brand') {
       $('#vmain').innerHTML = brandSpec() + STATUS_BLOCK(state.page);
     } else {
-      $('#vmain').innerHTML = `<div class="ide-proto-stage"><div class="ide-proto-window"><div class="ide-proto-wallpaper"></div><div class="ide-proto-content">${toolbar()}${inSettings() ? settings[state.page]() : work(state.page)}<div class="ide-proto-status">${ic('branch', 's12')} main <span class="grow"></span>UTF-8 · LF</div></div></div></div>${STATUS_BLOCK(state.page)}`;
+      $('#vmain').innerHTML = `<div class="ide-proto-stage"><div class="ide-proto-window"><div class="ide-proto-wallpaper"></div><div class="ide-proto-content">${toolbar()}${inSettings() ? settings[state.page]() : work(state.page)}<div class="ide-proto-status">${ic('branch', 's12')} main <span class="grow"></span>${state.page === 'work' && state.treeFileOpen ? `<button ${action('indent-menu')} aria-haspopup="menu" aria-expanded="${state.indentMenuOpen}">${indentLabel()}</button> · ` : ''}UTF-8 · LF</div></div></div></div>${STATUS_BLOCK(state.page)}`;
       paint();
     }
     if (state.rightOpen && state.rightConfirm && !inSettings() && state.page !== 'brand') {
@@ -444,8 +448,8 @@
     if (state.page === 'shortcuts' && state.shortcutSaveError) {
       $('.ide-proto-content').insertAdjacentHTML('beforeend', `<div class="pop" role="status" style="position:absolute;right:12px;bottom:35px;padding:10px"><strong>快捷键未保存</strong><p class="t3">请检查设置目录权限后重试。</p><button class="btn" ${action('shortcut-retry')}>重试保存</button></div>`);
     }
-    if (state.page === 'editor-settings' && formatSaveError) {
-      $('.ide-proto-content').insertAdjacentHTML('beforeend', `<div class="pop" role="status" style="position:absolute;right:12px;bottom:35px;padding:10px"><strong>格式化设置未保存</strong><p class="t3">请检查设置目录权限后重试。</p><button class="btn" ${action('format-retry')}>重试保存</button></div>`);
+    if (state.page === 'editor-settings' && (formatSaveError || indentSaveError)) {
+      $('.ide-proto-content').insertAdjacentHTML('beforeend', `<div class="pop" role="status" style="position:absolute;right:12px;bottom:35px;padding:10px"><strong>${indentSaveError ? '缩进' : '格式化'}设置未保存</strong><p class="t3">请检查设置目录权限后重试。</p><button class="btn" ${action('format-retry')}>重试保存</button></div>`);
     }
     if (state.page === 'work' && ['overwrite', 'recreate'].includes(state.external)) {
       $('#vmain').insertAdjacentHTML('beforeend', IDE.externalSave(state.external));
@@ -463,8 +467,8 @@
     if (state.commandNavigation && ['terminal', 'right-panel'].includes(state.page)) {
       $('.ide-proto-content').insertAdjacentHTML('beforeend', IDE.commandNavigation());
     }
-    if (state.page === 'work' && state.editorRules) {
-      $('.ide-proto-content').insertAdjacentHTML('beforeend', IDE.editorRulesMenu(state.editorRules));
+    if (state.page === 'work' && state.indentMenuOpen) {
+      $('.ide-proto-content').insertAdjacentHTML('beforeend', IDE.editorRulesMenu(state.editorRules || (state.indent === 'auto' ? 'auto' : 'global'), state.indent));
     }
     for (const input of $('#vmain').querySelectorAll('[data-search-value]')) input.value = state[input.dataset.searchValue] || '';
     if ($('#tree-filter-input')) $('#tree-filter-input').value = tree.query;
@@ -640,9 +644,15 @@
       case 'encoding-open': state.encoding = 'gb18030'; break;
       case 'terminal-command': state.commandNavigation = false; break;
       case 'read-editor-rules': state.editorRules = 'project'; break;
+      case 'indent-menu': state.indentMenuOpen = !state.indentMenuOpen; break;
+      case 'set-indent':
+        state.indent = control.dataset.indent;
+        state.indentMenuOpen = false;
+        if (state.editorRules !== 'project') state.editorRules = state.indent === 'auto' ? 'auto' : 'global';
+        break;
       case 'draft-compare': state.session = 'draft-compare'; break;
       case 'format-save': formatSave = !formatSave; break;
-      case 'format-retry': formatSaveError = false; break;
+      case 'format-retry': formatSaveError = indentSaveError = false; break;
       case 'format-all': case 'format-none':
         if (!formatSave) return;
         formatSelected.clear();

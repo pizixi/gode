@@ -5,28 +5,31 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/richtext"
 )
 
 func TestBuiltinFormat(t *testing.T) {
+	indent := editor.Indentation{Style: editor.IndentSpaces, Width: 2}
 	// Go:gofmt
-	out, by, err := builtinFormat("a.go", "package a\nfunc  f( ){\nx:=1\n_=x}\n", 2)
+	out, by, err := builtinFormat("a.go", "package a\nfunc  f( ){\nx:=1\n_=x}\n", indent)
 	if err != nil || by != "Go" || !strings.Contains(out, "func f() {") {
 		t.Fatalf("Go 格式化不对:%q %q %v", out, by, err)
 	}
-	if _, _, err := builtinFormat("a.go", "package a\nfunc (", 2); err == nil {
+	if _, _, err := builtinFormat("a.go", "package a\nfunc (", indent); err == nil {
 		t.Fatal("语法错误的 Go 应报错")
 	}
 	// JSON:按缩进宽度整理,非法的报错且原样返回
-	out, _, err = builtinFormat("a.json", `{"a":[1,2],"b":{"c":1}}`, 2)
+	out, _, err = builtinFormat("a.json", `{"a":[1,2],"b":{"c":1}}`, indent)
 	if err != nil || !strings.Contains(out, "{\n  \"a\": [") || !strings.HasSuffix(out, "}\n") {
 		t.Fatalf("JSON 格式化不对:%q %v", out, err)
 	}
-	out, _, _ = builtinFormat("a.json", `{"a":1}`, 4)
+	indent.Width = 4
+	out, _, _ = builtinFormat("a.json", `{"a":1}`, indent)
 	if !strings.Contains(out, "\n    \"a\"") {
 		t.Fatalf("4 空格缩进不对:%q", out)
 	}
-	if o, _, err := builtinFormat("a.json", `{"a":`, 2); err == nil || o != `{"a":` {
+	if o, _, err := builtinFormat("a.json", `{"a":`, indent); err == nil || o != `{"a":` {
 		t.Fatal("非法 JSON 应报错并原样返回")
 	}
 	// 文本:去行尾空白,末尾恰好一个换行,保留 CRLF

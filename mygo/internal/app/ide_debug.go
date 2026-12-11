@@ -179,6 +179,16 @@ func (a *App) EditorDemo(spec string) {
 		case "editorconfig":
 			a.demoProjectRules(arg)
 			continue
+		case "indent":
+			if value, ok := map[string]any{"auto": nil, "2": 0, "4": 1, "tab": 2, "8": 3, "error": 1}[arg]; a.runDemo && ok {
+				a.prefs.Update(map[string]any{pEdIndent: value})
+				a.openSettings("editor")
+				a.jumpSettingRow("editor", setRow{key: pEdIndent})
+				if arg == "error" {
+					a.settingSaveWarning("缩进")
+				}
+			}
+			continue
 		case "palette-loading":
 			if a.runDemo {
 				a.OpenPalette("router")
@@ -233,7 +243,7 @@ func (a *App) EditorDemo(spec string) {
 				a.prefs.Update(patch)
 				a.jumpSettingRow("editor", setRow{title: "文件类型"})
 				if arg == "error" {
-					a.formatTypeSaveWarning()
+					a.settingSaveWarning("格式化")
 				}
 			}
 			continue

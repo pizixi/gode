@@ -4,10 +4,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/egoist/mygo/ui"
-	"gode/internal/diag"
 	"gode/internal/kit"
 	"gode/internal/theme"
 )
@@ -87,7 +85,7 @@ func (a *App) formatBatchControls(c *ui.Context) {
 	ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(0).Children(func() {
 		for index, label := range []string{"全选", "全不选"} {
 			if kit.Btn(c.Key(label), label, kit.BtnOpt{Small: true, Disabled: disabled}).Clicked() && !disabled {
-				a.updateFormatPrefs(a.formatBatchPatch(index == 0), label)
+				a.updateSettingPrefs(a.formatBatchPatch(index == 0), "格式化", label)
 			}
 		}
 	})
@@ -146,42 +144,5 @@ func (a *App) writeFormatPref(key string, enabled, defaultValue bool) {
 	if enabled != defaultValue {
 		value = enabled
 	}
-	a.updateFormatPrefs(map[string]any{key: value}, key)
-}
-
-func (a *App) updateFormatPrefs(patch map[string]any, action string) {
-	if a.prefs.Update(patch) {
-		a.set.formatRev++
-		setLog.Info("设置保存时格式化", "操作", action)
-		a.saveFormatTypes()
-	}
-}
-
-func (a *App) saveFormatTypes() {
-	if !a.persistPrefs() {
-		return
-	}
-	store, revision := a.prefs, a.set.formatRev
-	a.bg("保存格式化类型设置", func() func() {
-		defer diag.SpanSlow("settings", "保存格式化类型设置", 100*time.Millisecond)()
-		err := store.Save()
-		return func() {
-			if err == nil {
-				a.set.formatSaved = max(a.set.formatSaved, revision)
-			} else if revision == a.set.formatRev && revision > a.set.formatSaved {
-				setLog.Warn("保存格式化类型设置失败", "err", err)
-				a.formatTypeSaveWarning()
-			}
-		}
-	})
-}
-
-func (a *App) formatTypeSaveWarning() {
-	a.noticeWarn("格式化设置未保存", "请检查设置目录权限后重试。", []noticeAction{{label: "重试保存", run: a.saveFormatTypes}})
-}
-
-func (a *App) SavePendingFormatTypes() {
-	if a.persistPrefs() && a.set.formatSaved < a.set.formatRev {
-		_ = a.prefs.Save()
-	}
+	a.updateSettingPrefs(map[string]any{key: value}, "格式化", key)
 }

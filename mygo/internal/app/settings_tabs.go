@@ -332,7 +332,7 @@ var settingsTabs = []setTabDef{
 		{title: "字号与缩进", rows: []setRow{
 			rStp("editor.fontSize", "字号", "代码文字大小,默认 13(⌘+ / ⌘- / ⌘0 随时调)", 13, 9, 24, 1, "px"),
 			rTog(pEdLig, "字体连字", "=> != -> 画成一个字形;仅对支持连字的字体生效(JetBrains Mono / Fira Code);终端另有自己的开关", true),
-			rSeg("editor.indent", "缩进", "", 1, "2 空格", "4 空格", "Tab"),
+			{key: pEdIndent, title: "缩进", desc: "自动检测文件缩进，无法判断时跟随语言；项目 .editorconfig 优先。", kind: kNone, def: indentFollow, right: (*App).indentPicker},
 			rSeg("editor.autosave", "自动保存", "", 1, "关", "延时", "失焦"),
 		}},
 		{title: "迷你地图", rows: []setRow{
