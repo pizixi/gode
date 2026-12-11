@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -20,22 +22,48 @@ type searchReplaceTask struct {
 	files    int
 }
 
-func (a *App) prepareSearchReplace(picks []search.Match, preview bool) {
-	s := &a.sr
-	if len(picks) == 0 || s.running || s.replaceTask != nil {
-		return
-	}
-	grouped := make(map[string][]search.Match)
-	for _, m := range picks {
-		grouped[m.Path] = append(grouped[m.Path], m)
-	}
-	var files []search.FileResult
-	for _, f := range s.res.Files {
-		if ms := grouped[f.Path]; len(ms) > 0 {
-			files = append(files, search.FileResult{Path: f.Path, Digest: f.Digest, Matches: ms})
+type searchReplacePlan struct {
+	files          []search.FileResult
+	count, ignored int
+}
+
+func (s *searchState) replacePlan(only *search.Match) searchReplacePlan {
+	var plan searchReplacePlan
+	for _, file := range s.res.Files {
+		if only != nil {
+			if file.Path != only.Path || s.isIgnored(*only) {
+				continue
+			}
+			file.Matches = []search.Match{*only}
+		} else if len(s.ignored) != 0 {
+			matches := file.Matches
+			if first := slices.IndexFunc(matches, s.isIgnored); first >= 0 {
+				kept := make([]search.Match, 0, len(matches)-1)
+				kept = append(kept, matches[:first]...)
+				for _, match := range matches[first+1:] {
+					if !s.isIgnored(match) {
+						kept = append(kept, match)
+					}
+				}
+				plan.ignored += len(matches) - len(kept)
+				file.Matches = kept
+			}
+		}
+		if len(file.Matches) != 0 {
+			plan.files = append(plan.files, file)
+			plan.count += len(file.Matches)
 		}
 	}
-	if len(files) == 0 {
+	return plan
+}
+
+func (a *App) prepareSearchReplace(only *search.Match) {
+	s := &a.sr
+	if !s.done || s.running || s.replaceTask != nil || s.sig != s.signature() {
+		return
+	}
+	plan := s.replacePlan(only)
+	if plan.count == 0 {
 		return
 	}
 	r, err := search.NewReplacer(s.q(), s.repl)
@@ -43,13 +71,18 @@ func (a *App) prepareSearchReplace(picks []search.Match, preview bool) {
 		a.toast = "替换失败：" + err.Error()
 		return
 	}
-	if !preview || a.win == nil {
-		a.writeSearchReplacement(r, files)
+	if only != nil {
+		a.writeSearchReplacement(r, plan)
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
+	files := plan.files
 	task := &searchReplaceTask{cancel: cancel, files: len(files)}
-	gen, count := s.gen, len(picks)
+	gen, repl, preserveCase := s.gen, s.repl, s.pc
+	ignored := maps.Clone(s.ignored)
+	current := func() bool {
+		return gen == s.gen && s.sig == s.signature() && s.repl == repl && s.pc == preserveCase && maps.Equal(s.ignored, ignored)
+	}
 	s.replaceTask, s.replaceReport = task, ""
 	a.bg("准备替换预览", func() func() {
 		defer diag.SpanSlow("search", "准备替换预览", 200*time.Millisecond)()
@@ -69,24 +102,31 @@ func (a *App) prepareSearchReplace(picks []search.Match, preview bool) {
 			s.replaceTask = nil
 			stopped := ctx.Err() != nil
 			cancel()
-			if gen != s.gen || stopped {
+			if stopped || !current() {
 				return
 			}
-			body := "涉及 " + itoa(len(files)) + " 个文件。文件已变化或有未保存修改时将跳过。\n\n" + strings.Join(samples, "\n\n")
+			body := "涉及 " + itoa(len(files)) + " 个文件。"
+			if plan.ignored > 0 {
+				body += "已忽略 " + itoa(plan.ignored) + " 处，不会写入。"
+			}
+			body += "文件已变化或有未保存修改时将跳过。\n\n" + strings.Join(samples, "\n\n")
 			if len(files) > len(samples) {
 				body += "\n还有 " + itoa(len(files)-len(samples)) + " 个文件"
 			}
-			a.confirmDlg("替换已列出的 "+itoa(count)+" 处？", body, "执行替换", false, func() {
-				if s.gen == gen && s.replaceTask == nil {
-					a.writeSearchReplacement(r, files)
+			a.confirmDlg("替换已列出的 "+itoa(plan.count)+" 处？", body, "执行替换", false, func() {
+				if !current() || s.replaceTask != nil {
+					a.toast = "替换范围或条件已变化，请重新预览"
+					return
 				}
+				a.writeSearchReplacement(r, plan)
 			})
 		}
 	})
 }
 
-func (a *App) writeSearchReplacement(r search.Replacer, files []search.FileResult) {
+func (a *App) writeSearchReplacement(r search.Replacer, plan searchReplacePlan) {
 	s, d := &a.sr, a.ide
+	files := plan.files
 	fs := d.fs
 	blocked, opened := make(map[string]string), make(map[string]bool)
 	if tab := d.diffSave; tab != nil {
@@ -107,14 +147,15 @@ func (a *App) writeSearchReplacement(r search.Replacer, files []search.FileResul
 	s.replaceTask, s.replaceReport = task, ""
 	a.bg("执行批量替换", func() func() {
 		defer diag.SpanSlow("search", "执行批量替换", 300*time.Millisecond, "files", len(files))()
-		written, skipped, remaining := 0, 0, 0
+		written, skipped, skippedHits, remaining := 0, 0, 0, 0
 		var issues, reload []string
 		updates := make(map[string]string)
 		budget := workspace.MaxRead
-		skip := func(path, why string) {
+		skip := func(file search.FileResult, why string) {
 			skipped++
+			skippedHits += len(file.Matches)
 			if len(issues) < 5 {
-				issues = append(issues, path+"："+why)
+				issues = append(issues, file.Path+"："+why)
 			}
 		}
 		for i, f := range files {
@@ -123,12 +164,12 @@ func (a *App) writeSearchReplacement(r search.Replacer, files []search.FileResul
 				break
 			}
 			if why := blocked[f.Path]; why != "" {
-				skip(f.Path, why)
+				skip(f, why)
 				continue
 			}
 			out, n, err := r.WriteFile(fs, f)
 			if err != nil {
-				skip(f.Path, err.Error())
+				skip(f, err.Error())
 				continue
 			}
 			written += n
@@ -153,8 +194,11 @@ func (a *App) writeSearchReplacement(r search.Replacer, files []search.FileResul
 			}
 			a.reloadReplacedTabs(fs, reload)
 			lines := []string{"已替换 " + itoa(written) + " 处"}
+			if plan.ignored > 0 {
+				lines[0] += " · 已忽略 " + itoa(plan.ignored) + " 处"
+			}
 			if skipped > 0 {
-				lines[0] += " · 跳过 " + itoa(skipped) + " 个文件"
+				lines[0] += " · 跳过 " + itoa(skipped) + " 个文件（" + itoa(skippedHits) + " 处）"
 			}
 			if remaining > 0 {
 				lines[0] += " · 已停止，剩余 " + itoa(remaining) + " 个文件"
@@ -216,23 +260,35 @@ func (a *App) searchReplaceFeedback(c *ui.Context) {
 }
 
 func (a *App) demoSearchReplace(mode string) {
-	if !a.runDemo {
+	if _, sandbox := workspace.Unwrap(a.ide.fs).(*workspace.Mem); !a.runDemo || !sandbox {
 		return
 	}
 	a.OpenSearch()
+	a.sr.demoReplace = mode
 	a.SetSearch("match_path", "find_route", true)
-	report := "已替换 2 处 · 跳过 1 个文件\nsrc/router.rs：有未保存的修改"
+}
+
+func (a *App) showDemoReplacement(mode string) {
+	s := &a.sr
 	switch mode {
 	case "preview":
-		a.confirmDlg("替换已列出的 4 处？", "涉及 2 个文件。文件已变化或有未保存修改时将跳过。\n\nsrc/router.rs:17\nmatch_path → find_route", "执行替换", false, func() {
-			a.sr.replaceReport = report
-		})
+		a.replaceAll()
 	case "writing":
-		a.sr.replaceTask = &searchReplaceTask{writing: true, files: 2, cancel: func() {
-			a.sr.replaceTask = nil
-			a.sr.replaceReport = report
+		files := len(s.replacePlan(nil).files)
+		s.replaceTask = &searchReplaceTask{writing: true, files: files, cancel: func() {
+			s.replaceTask = nil
+			s.replaceReport = "已替换 0 处 · 已停止，剩余 " + itoa(files) + " 个文件"
 		}}
-	case "report":
-		a.sr.replaceReport = report
+	case "report", "protected":
+		if mode == "protected" {
+			for _, file := range s.res.Files {
+				if file.Path == "src/router.rs" && len(file.Matches) > 0 && !s.isIgnored(file.Matches[0]) {
+					s.toggleIgnored(file.Matches[0])
+				}
+			}
+		}
+		if replacer, err := search.NewReplacer(s.q(), s.repl); err == nil {
+			a.writeSearchReplacement(replacer, s.replacePlan(nil))
+		}
 	}
 }

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
 	"path"
 	"strings"
 	"time"
@@ -30,11 +31,12 @@ type searchState struct {
 	done                  bool // 至少搜过一次
 	sig                   string
 	folded                map[string]bool
-	ignored               map[string]bool // 被忽略的匹配:path:line:col
-	selMatch              string          // 最近点开的匹配(mkey),行显示选中外观
+	ignored               map[searchPosition][sha256.Size]byte
+	selMatch              string // 最近点开的匹配(mkey),行显示选中外观
 	markSeq               uint64
 	mark                  searchJump
 	demoJump              bool
+	demoReplace           string
 	replaceTask           *searchReplaceTask
 	replaceReport         string
 	list                  ui.ListState
@@ -60,6 +62,57 @@ type searchMatch = search.Match
 
 func mkey(m search.Match) string { return m.Path + ":" + itoa(m.Line) + ":" + itoa(m.Col) }
 
+type searchPosition struct {
+	path      string
+	line, col int
+}
+
+func positionOf(match search.Match) searchPosition {
+	return searchPosition{path: match.Path, line: match.Line, col: match.Col}
+}
+
+func (s *searchState) isIgnored(match search.Match) bool {
+	_, found := s.ignored[positionOf(match)]
+	return found
+}
+
+func (s *searchState) toggleIgnored(match search.Match) {
+	if s.running || s.replaceTask != nil {
+		return
+	}
+	key := positionOf(match)
+	if s.isIgnored(match) {
+		delete(s.ignored, key)
+	} else {
+		for _, file := range s.res.Files {
+			if file.Path == match.Path {
+				if s.ignored == nil {
+					s.ignored = make(map[searchPosition][sha256.Size]byte)
+				}
+				s.ignored[key] = file.Digest
+				break
+			}
+		}
+	}
+	s.rows = s.flatten()
+}
+
+func (s *searchState) retainIgnored() {
+	if len(s.ignored) == 0 {
+		return
+	}
+	kept := make(map[searchPosition][sha256.Size]byte, len(s.ignored))
+	for _, file := range s.res.Files {
+		for _, match := range file.Matches {
+			key := positionOf(match)
+			if digest, ok := s.ignored[key]; ok && digest == file.Digest {
+				kept[key] = digest
+			}
+		}
+	}
+	s.ignored = kept
+}
+
 func (s *searchState) q() search.Query {
 	return search.Query{Text: s.query, Case: s.cs, Word: s.word, Regex: s.re, Include: s.inc, Exclude: s.exc, PreserveCase: s.pc, NoIgnore: s.includeIgnored}
 }
@@ -71,7 +124,7 @@ func (s *searchState) flatten() []srow {
 		f := &s.res.Files[i]
 		n := 0
 		for _, m := range f.Matches {
-			if !s.ignored[mkey(m)] {
+			if !s.isIgnored(m) {
 				n++
 			}
 		}
@@ -84,19 +137,6 @@ func (s *searchState) flatten() []srow {
 		}
 	}
 	return rows
-}
-
-// live 列出没被忽略的全部匹配。
-func (s *searchState) live() []search.Match {
-	var out []search.Match
-	for _, f := range s.res.Files {
-		for _, m := range f.Matches {
-			if !s.ignored[mkey(m)] {
-				out = append(out, m)
-			}
-		}
-	}
-	return out
 }
 
 // OpenSearch 打开左栏「搜索」(⌘⇧F),有选区就预填。
@@ -198,7 +238,6 @@ func (a *App) searchTick() {
 	if sig == s.sig {
 		return
 	}
-	s.sig = sig
 	a.runSearch(false)
 }
 
@@ -216,13 +255,20 @@ func b2s(b bool) string {
 // runSearch 取消旧搜索并开新的;immediate 为真时不防抖(测试、手动刷新),且无窗口时同步执行。
 func (a *App) runSearch(immediate bool) {
 	s := &a.sr
-	s.sig = s.signature()
+	fs := a.searchFS()
+	if signature := s.signature(); s.sig != signature {
+		s.sig = signature
+		clear(s.ignored)
+		s.replaceReport = ""
+	}
 	if s.cancel != nil {
 		s.cancel()
 	}
 	s.gen++
 	s.mark = searchJump{}
 	gen := s.gen
+	demoReplace := s.demoReplace
+	s.demoReplace = ""
 	if strings.TrimSpace(s.query) == "" {
 		s.res, s.err, s.running, s.done, s.rows = search.Result{}, "", false, false, nil
 		return
@@ -231,7 +277,6 @@ func (a *App) runSearch(immediate bool) {
 	s.cancel = cancel
 	s.running = true
 	q := s.q()
-	fs := a.searchFS()
 	scope, epoch, roots := s.scope, a.ide.filesEpoch, a.searchRoots()
 	catalog := s.catalog
 	a.bg("项目搜索", func() func() {
@@ -263,11 +308,14 @@ func (a *App) runSearch(immediate bool) {
 			} else {
 				a.sr.err, a.sr.res = "", res
 			}
-			a.sr.ignored = map[string]bool{}
+			a.sr.retainIgnored()
 			a.sr.rows = a.sr.flatten()
 			if a.sr.demoJump && len(res.Files) > 0 {
 				a.sr.demoJump = false
 				a.openSearchMatch(res.Files[0].Matches[0], false)
+			}
+			if demoReplace != "" && err == nil && ctx.Err() == nil {
+				a.showDemoReplacement(demoReplace)
 			}
 			log.Debug("搜索完成", "files", len(res.Files), "total", res.Total)
 		}
@@ -288,12 +336,12 @@ func (a *App) replaceOne() {
 	if row.match == nil {
 		return
 	}
-	a.prepareSearchReplace([]search.Match{*row.match}, false)
+	a.prepareSearchReplace(row.match)
 }
 
 // replaceAll 替换列出的匹配并重搜。
 func (a *App) replaceAll() {
-	a.prepareSearchReplace(a.sr.live(), true)
+	a.prepareSearchReplace(nil)
 }
 
 // ───────── 视图 ─────────
@@ -303,7 +351,7 @@ func (a *App) searchView(c *ui.Context) {
 	s := &a.sr
 	s.composing = false
 	if s.folded == nil {
-		s.folded, s.ignored = map[string]bool{}, map[string]bool{}
+		s.folded = map[string]bool{}
 	}
 	a.searchTick()
 	ui.Column(c).Grow(1).MinHeight(0).Children(func() {
@@ -329,7 +377,7 @@ func (a *App) searchView(c *ui.Context) {
 						if s.res.Truncated {
 							tip = "替换已列出的命中"
 						}
-						kit.Ib(c, "check", kit.IbOpt{Small: true, Tip: tip, Disabled: s.running || s.replaceTask != nil}).OnClick(a.replaceAll)
+						kit.Ib(c, "check", kit.IbOpt{Small: true, Tip: tip, Disabled: s.running || s.replaceTask != nil || s.res.Total <= len(s.ignored)}).OnClick(a.replaceAll)
 					}, false)
 					if !box.Composing() {
 						box.OnSubmit(a.replaceOne)
@@ -531,7 +579,7 @@ func (a *App) searchRow(c *ui.Context, r srow, i int) {
 		return
 	}
 	m := *r.match
-	ign := s.ignored[mkey(m)]
+	ign := s.isIgnored(m)
 	row := a.listNavDrop(ui.ButtonBase(c).Key("sm-"+mkey(m)), i, len(s.rows), &s.list, 0, searchDropViewH(s)).Height(theme.Px(20)).PaddingX(4).PaddingStart(22).Gap(4).AlignItems(ui.Center).Radius(t.RSm()).Cursor(ui.CursorPointer)
 	if s.selMatch == mkey(m) {
 		kit.SelStyle(row) // 点开过的匹配:选中外观(方案 B 白色浮起卡)
@@ -576,11 +624,7 @@ func (a *App) searchRow(c *ui.Context, r srow, i int) {
 			if ign {
 				tip, icon = "恢复此处", "refresh"
 			}
-			kit.Ib(c, icon, kit.IbOpt{Small: true, Tip: tip}).OnClick(func() {
-				k := mkey(m)
-				s.ignored[k] = !s.ignored[k]
-				s.rows = s.flatten()
-			})
+			kit.Ib(c, icon, kit.IbOpt{Small: true, Tip: tip, Disabled: s.running || s.replaceTask != nil}).OnClick(func() { s.toggleIgnored(m) })
 		}
 	})
 }

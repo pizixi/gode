@@ -116,6 +116,11 @@
   ])}${startGroup('终端', [['terminal', '打开终端', '打开项目文件夹后可启动终端', 'welcome-terminal']])}</div>`;
   const empty = page => untitled ? IDE.editor({ empty: true, untitled, untitledTabs }) : `<div class="ws-in">${WS.tabStrip({ empty: true, untitledTabs })}<div class="ws-body ws-double-new">${page === 'welcome' ? welcome() : ''}</div></div>`;
   state.replacement = params.get('replace');
+  const ignoredHits = new Set(state.replacement === 'protected' ? [17] : []);
+  const writtenHits = new Set(state.replacement === 'report' ? [17] : []);
+  const searchGroups = () => IDE.searchSelection(ignoredHits, writtenHits);
+  let replaceTimer, replaceReport;
+  if (['report', 'protected'].includes(state.replacement)) replaceReport = [`已替换 ${writtenHits.size} 处${ignoredHits.size ? ' · 已忽略 1 处' : ''} · 跳过 1 个文件（3 处）`, 'tests/router_test.rs：有未保存的修改'];
   state.searchIgnored = params.get('ignored') === '1';
   state.searchDetails = params.get('details') === '1' || (state.searchIgnored && params.get('details') !== '0');
   const activeTreeDir = page => {
@@ -126,7 +131,7 @@
   };
   const projectTree = page => IDE.tree(tree, treeSelection(page), page === 'work' && treeClosePreview, state.platform, activeTreeDir(page));
   const treeOnRight = () => state.rightOpen && state.rightFiles;
-  const sidebarBody = page => page === 'welcome' ? '' : state.nav === 'scm' ? IDE.scm({ graph: true }) : state.nav === 'search' ? IDE.search({ rep: true, selected: editorPreview.searchHit, replacement: state.replacement, details: state.searchDetails, includeIgnored: state.searchIgnored }) : (treeOnRight() ? '<div class="grow t3 fs-cap">文件树已在右侧显示</div>' : projectTree(page)) + IDE.treeSections();
+  const sidebarBody = page => page === 'welcome' ? '' : state.nav === 'scm' ? IDE.scm({ graph: true }) : state.nav === 'search' ? IDE.search({ rep: true, selected: editorPreview.searchHit, replacement: state.replacement, report: replaceReport, groups: searchGroups(), ignoredHits, details: state.searchDetails, includeIgnored: state.searchIgnored }) : (treeOnRight() ? '<div class="grow t3 fs-cap">文件树已在右侧显示</div>' : projectTree(page)) + IDE.treeSections();
   const rightPanel = page => IDE.rightPanel(state, !state.rightFiles ? '' : page === 'welcome' || state.rightEmpty === 'no-project' ? `<div class="right-term-state">打开项目文件夹后可浏览文件${U.btn('打开文件夹…', 'sm ghost', '', action('right-folder'))}</div>` : projectTree(page));
   const sidebar = page => `<aside class="ide-proto-side${params.get('side-scroll') === '1' ? ' side-scroll-preview' : ''}">${state.scheme !== 'c' ? `<div class="ide-proto-tools">${buttons()}</div>` : ''}<div class="side-title">${navs.find(([id]) => id === state.nav)[2]}</div><div class="side-body">${sidebarBody(page)}</div></aside>`;
   const editorPreview = params.get('find-sticky') === '1' ? { ov: 'find', sticky: true, scroll: 17 } : {};
@@ -482,7 +487,7 @@
       dialog.showModal();
     }
     if (state.nav === 'search' && state.replacement === 'preview') {
-      $('#vmain').insertAdjacentHTML('beforeend', IDE.replacePreview());
+      $('#vmain').insertAdjacentHTML('beforeend', IDE.replacePreview(searchGroups()));
       const dialog = $('#replace-preview');
       dialog.addEventListener('cancel', () => { state.replacement = ''; render(); });
       dialog.showModal();
@@ -653,8 +658,30 @@
       case 'external-close': state.external = ''; state.session = 'confirm-tab'; break;
       case 'external-diff': state.external = 'diff'; break;
       case 'search-hit': editorPreview.searchHit = true; break;
-      case 'replace-start': state.replacement = 'writing'; break;
-      case 'replace-cancel': state.replacement = ''; break;
+      case 'replace-ignore': {
+        if (state.replacement === 'writing') return;
+        const line = Number(control.dataset.line);
+        if (ignoredHits.has(line)) ignoredHits.delete(line); else ignoredHits.add(line);
+        break;
+      }
+      case 'replace-start': {
+        state.replacement = 'writing';
+        const groups = searchGroups(), skipped = groups.find(group => group.path.startsWith('tests/'))?.selected.length || 0;
+        const written = groups.find(group => group.path.startsWith('src/'))?.selected || [];
+        replaceTimer = setTimeout(() => {
+          for (const [line] of written) writtenHits.add(line);
+          replaceReport = [`已替换 ${written.length} 处${ignoredHits.size ? ` · 已忽略 ${ignoredHits.size} 处` : ''}${skipped ? ` · 跳过 1 个文件（${skipped} 处）` : ''}`];
+          if (skipped) replaceReport.push('tests/router_test.rs：有未保存的修改');
+          state.replacement = 'report'; render();
+        }, 600);
+        break;
+      }
+      case 'replace-cancel':
+        if (state.replacement === 'writing') {
+          clearTimeout(replaceTimer);
+          replaceReport = [`已替换 0 处 · 已停止，剩余 ${searchGroups().filter(group => group.selected.length).length} 个文件`];
+        }
+        state.replacement = ''; break;
       case 'replace-preview': state.replacement = 'preview'; break;
       case 'diff-refresh':
         if (state.diffOperation !== 'save-stale') state.diffOperation = '';

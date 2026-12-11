@@ -365,27 +365,38 @@ ${Array.from({ length: 24 }, (_, index) => `${String(index + 1).padStart(2, '0')
   IDE.treeSections = () => `<div class="sep" style="margin:8px 2px"></div><div class="grp-h">${ic('chevD', 's12')}大纲<span class="grow"></span></div><div style="height:72px;margin:0 4px;border:1px solid var(--bd-1);border-radius:6px;overflow:hidden"><div class="sash" style="height:3px;background:var(--ac-line);opacity:.6"></div><div style="padding:4px 8px;font-size:11px" class="t2">fn match_path …</div></div><div class="grp-h" style="border-top:1px solid var(--bd-soft)">${ic('chevD', 's12')}时间线<span class="grow"></span>${ib('refresh', 'sm', '刷新')}</div><div style="height:64px;margin:0 4px 4px;border:1px solid var(--bd-1);border-radius:6px;overflow:hidden">${[['fix(router)…', 1], ['test: …', 0]].map(([m, on]) => `<div class="row ${on ? 'on' : ''}" style="height:26px;padding:0 6px">${ic('commit', 's12')}<span class="ell grow">${m}</span></div>`).join('')}</div>`;
 
   /** 搜索命中行。rep:替换预览(红色删除线旧文 + 绿色新文) */
-  const hit = (pre, m, post, ln, rep, selected) => `<div class="row hitrow${selected ? ' on' : ''}" ${selected !== undefined ? 'data-action="search-hit"' : ''} style="padding-left:26px"><span class="ell mono">${pre}${rep ? `<del>${m}</del><ins>${rep}</ins>` : `<mark class="hit">${m}</mark>`}${post}</span><span class="acts">${ib('x', 'sm', '忽略此处')}</span><span class="aux swap">${ln}</span></div>`;
+  const hit = (pre, m, post, ln, rep, selected, ignored) => `<div class="row hitrow${selected ? ' on' : ''}" ${selected !== undefined ? 'data-action="search-hit"' : ''} style="padding-left:26px"><span class="ell mono">${pre}${ignored ? `<s>${m}</s>` : rep ? `<del>${m}</del><ins>${rep}</ins>` : `<mark class="hit">${m}</mark>`}${post}</span><span class="acts">${ib(ignored ? 'refresh' : 'x', 'sm', ignored ? '恢复此处' : '忽略此处', `data-action="replace-ignore" data-line="${ln}"`)}</span><span class="aux swap">${ln}</span></div>`;
   /** 项目内搜索。o.rep:展开替换行(并在命中行显示替换预览) */
-  IDE.replacePreview = () => `<dialog id="replace-preview" aria-label="替换预览"><div class="dlg save-before"><strong>替换已列出的 4 处？</strong><p class="t2">涉及 2 个文件。文件已变化或有未保存修改时将跳过。</p><div class="save-before-files"><div class="t3">src/router.rs:17</div><div class="mono"><del>match_path</del> → <ins>find_route</ins></div><div class="t3">tests/router_test.rs:21</div><div class="mono"><del>match_path</del> → <ins>find_route</ins></div></div><div class="f ai g2"><span class="grow"></span><button class="btn ghost" data-action="replace-cancel" autofocus>取消</button><button class="btn pri" data-action="replace-start">执行替换</button></div></div></dialog>`;
+  const searchExamples = [['src/router.rs', [[17, 'pub fn ', '(&self']]], ['tests/router_test.rs', [[6, 'r.', '("/Users")'], [7, 'r.', '("/users")'], [12, 'router().', '("/users/")']]]];
+  IDE.searchSelection = (hidden, written) => searchExamples.map(([path, hits]) => {
+    const remaining = hits.filter(([line]) => !written.has(line));
+    return { path, remaining, selected: remaining.filter(([line]) => !hidden.has(line)) };
+  }).filter(group => group.remaining.length);
+  IDE.replacePreview = groups => {
+    const files = groups.filter(group => group.selected.length);
+    const count = files.reduce((sum, group) => sum + group.selected.length, 0);
+    const ignored = groups.reduce((sum, group) => sum + group.remaining.length - group.selected.length, 0);
+    return `<dialog id="replace-preview" aria-label="替换预览"><div class="dlg save-before"><strong>替换已列出的 ${count} 处？</strong><p class="t2">涉及 ${files.length} 个文件。${ignored ? `已忽略 ${ignored} 处，不会写入。` : ''}文件已变化或有未保存修改时将跳过。</p><div class="save-before-files">${files.map(group => `<div class="t3">${group.path}:${group.selected[0][0]}</div><div class="mono"><del>match_path</del> → <ins>find_route</ins></div>`).join('')}</div><div class="f ai g2"><span class="grow"></span><button class="btn ghost" data-action="replace-cancel" autofocus>取消</button><button class="btn pri" data-action="replace-start">执行替换</button></div></div></dialog>`;
+  };
   IDE.ignoreRulesToggle = (includeIgnored, action) => {
     const tip = includeIgnored ? '当前包含忽略文件，点击恢复忽略规则' : '当前遵循忽略规则，点击包含忽略文件';
     return ib('filter', `sm search-filter${includeIgnored ? '' : ' on'}`, tip, `type="button" data-action="${action}" aria-label="遵循忽略规则" aria-pressed="${!includeIgnored}"`);
   };
   IDE.search = (o = {}) => { const r = o.rep ? 'find_route' : '';
+    const groups = o.groups, total = groups.reduce((sum, group) => sum + group.remaining.length, 0);
+    const candidates = groups.filter(group => group.selected.length);
     const detailsStyle = o.includeIgnored ? 'sm search-filter on' : o.details ? 'sm on' : 'sm';
     const detailsTip = o.includeIgnored ? '搜索详细信息（已包含忽略文件）' : '搜索详细信息';
     return `<div class="fc g2" style="padding:0 2px 6px"><div class="f g1 ai"><span class="t3" style="width:14px">${ic(o.rep ? 'chevD' : 'chevR', 's12')}</span><div class="inp focus grow">${ic('search', 's12')}<span class="v grow">match_path</span>${tgl('Aa', 0, '区分大小写 ⌥⌘C')}${tgl('ab', 1, '全词匹配 ⌥⌘W')}${tgl('.*', 0, '正则 ⌥⌘R')}</div></div>
-      ${o.rep ? `<div class="f g1 ai"><span style="width:14px"></span><div class="inp grow">${ic('swap', 's12')}<span class="v grow">find_route</span>${tgl('AB', 0, '保留大小写 ⌥⌘P')}${ib('check', 'sm', '预览替换', 'data-action="replace-preview"')}</div></div>` : ''}
+      ${o.rep ? `<div class="f g1 ai"><span style="width:14px"></span><div class="inp grow">${ic('swap', 's12')}<span class="v grow">find_route</span>${tgl('AB', 0, '保留大小写 ⌥⌘P')}${ib('check', 'sm', '预览替换', `data-action="replace-preview" ${!candidates.length || o.replacement === 'writing' ? 'disabled' : ''}`)}</div></div>` : ''}
       <div class="f ai g2 t3 fs-cap search-fields"><span class="grow ell">${o.rep ? '仅替换列出的匹配' : ''}</span>${ib('more', detailsStyle, detailsTip, `type="button" data-action="search-details" aria-label="${detailsTip}" aria-expanded="${!!o.details}"`)}</div>
       ${o.details ? `<div class="fc g2 search-fields">
         <div class="fc g1"><label class="t3 fs-cap" for="search-include">要包含的文件</label><div class="inp search-field"><input id="search-include" class="grow" data-search-value="searchInclude" placeholder="如 src/**, *.rs" spellcheck="false"></div></div>
         <div class="fc g1"><label class="t3 fs-cap" for="search-exclude">要排除的文件</label><div class="inp search-field"><input id="search-exclude" class="grow" data-search-value="searchExclude" placeholder="如 vendor/**" spellcheck="false">${IDE.ignoreRulesToggle(o.includeIgnored, 'search-ignored')}</div></div>
       </div>` : ''}</div>
-    ${o.replacement === 'writing' ? '<div class="row" role="status"><span class="grow">正在写入 2 个文件…</span><button class="btn sm" data-action="replace-cancel">停止</button></div>' : o.replacement === 'report' ? '<div class="row" role="status"><span class="grow">已替换 2 处 · 跳过 1 个文件</span></div><div class="row t3">src/router.rs：有未保存的修改</div>' : ''}
-    <div class="t3 fs-cap f ai" style="padding:0 8px 4px"><span class="grow">2 个文件中 4 处结果</span>${ib('refresh', 'sm', '重新搜索')}${ib('x', 'sm', '清除结果')}</div>
-    <div class="stagger side-scroll"><div class="row proj">${ic('chevD', 's12')}${ic('code', 's12')}<span class="grow ell">router.rs</span>${cnt(2)}</div>${hit('pub fn ', 'match_path', '(&self', 17, r, !!o.selected)}${hit('// ', 'match_path', ' 忽略', 16, r)}
-    <div class="row proj">${ic('chevD', 's12')}${ic('code', 's12')}<span class="grow ell">router_test.rs</span>${cnt(2)}</div>${hit('r.', 'match_path', '("/Users")', 21, r)}${hit('r.', 'match_path', '("/users/")', 29, r)}</div>`; };
+    ${o.replacement === 'writing' ? `<div class="row" role="status"><span class="grow">正在写入 ${candidates.length} 个文件…</span><button class="btn sm" data-action="replace-cancel">停止</button></div>` : o.report ? `<div role="status">${o.report.map(line => `<div class="row t3">${line}</div>`).join('')}</div>` : ''}
+    <div class="t3 fs-cap f ai" style="padding:0 8px 4px"><span class="grow">${groups.length} 个文件中 ${total} 处结果</span>${ib('refresh', 'sm', '重新搜索')}${ib('x', 'sm', '清除结果')}</div>
+    <div class="stagger side-scroll">${groups.map(group => `<div class="row proj">${ic('chevD', 's12')}${ic('code', 's12')}<span class="grow ell">${group.path.split('/').pop()}</span>${cnt(group.selected.length)}</div>${group.remaining.map(([line, pre, post]) => hit(pre, 'match_path', post, line, r, line === 17 ? !!o.selected : undefined, o.ignoredHits.has(line))).join('')}`).join('')}</div>`; };
 
   /** 变更行。acts:悬停时出现的行内操作;g:状态字母(M 修改 / A 新增 / D 删除 / C 冲突) */
   const GC = { A: 'c-ok', M: 'c-warn', D: 'c-err', C: 'c-err' };

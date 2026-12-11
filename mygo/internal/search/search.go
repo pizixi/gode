@@ -3,13 +3,13 @@
 package search
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"errors"
 	"regexp"
 	"regexp/syntax"
 	"slices"
-	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -321,12 +321,16 @@ func (r Replacer) WriteFile(fs workspace.FS, f FileResult) (string, int, error) 
 }
 
 func (r Replacer) rewrite(src string, ms []Match) (string, int, error) {
-	sort.Slice(ms, func(i, j int) bool {
-		if ms[i].Line != ms[j].Line {
-			return ms[i].Line < ms[j].Line
+	order := func(left, right Match) int {
+		if left.Line != right.Line {
+			return cmp.Compare(left.Line, right.Line)
 		}
-		return ms[i].Col < ms[j].Col
-	})
+		return cmp.Compare(left.Col, right.Col)
+	}
+	if !slices.IsSortedFunc(ms, order) {
+		ms = slices.Clone(ms)
+		slices.SortFunc(ms, order)
+	}
 	for len(ms) > 0 && ms[0].Line < 0 {
 		ms = ms[1:]
 	}

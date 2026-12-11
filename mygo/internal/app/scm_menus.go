@@ -280,13 +280,11 @@ func (a *App) searchMatchMenu(m *ui.Menu, mt searchMatch) {
 		a.openSearchMatch(mt, true)
 	}
 	label := "忽略此结果"
-	if s.ignored[mkey(mt)] {
+	if s.isIgnored(mt) {
 		label = "恢复此结果"
 	}
-	if menuItem(m, label).Chosen() {
-		k := mkey(mt)
-		s.ignored[k] = !s.ignored[k]
-		s.rows = s.flatten()
+	if menuItem(m, label).Disabled(s.running || s.replaceTask != nil).Chosen() {
+		s.toggleIgnored(mt)
 	}
 	m.Separator()
 	if menuItem(m, "复制路径与行号").Chosen() {

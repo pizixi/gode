@@ -258,6 +258,25 @@ func TestSearchAndReplacePreserveBOMAndLineEndings(t *testing.T) {
 	}
 }
 
+func TestWriteFileKeepsSelectionOrder(test *testing.T) {
+	fs := workspace.NewMem("项目", map[string]string{"one.txt": "猫猫\n猫"})
+	query := Query{Text: "猫"}
+	result, err := Run(test.Context(), fs, query)
+	if err != nil || result.Total != 3 {
+		test.Fatalf("未得到预期的 3 处命中：%v", err)
+	}
+	file := result.Files[0]
+	file.Matches = []Match{file.Matches[2], file.Matches[0]}
+	writer, err := NewReplacer(query, "狗")
+	if err != nil {
+		test.Fatal(err)
+	}
+	text, count, err := writer.WriteFile(fs, file)
+	if err != nil || count != 2 || text != "狗猫\n狗" || file.Matches[0].Line != 1 {
+		test.Fatalf("写入应按位置处理，但不改变调用方的选择顺序：%q，%d，%v", text, count, err)
+	}
+}
+
 func TestPreview(t *testing.T) {
 	m := Match{Text: "        pub fn match_path(&self) -> Option<&Handler> {", Col: 15, End: 25}
 	pre, hit, post := Preview(m, 40)

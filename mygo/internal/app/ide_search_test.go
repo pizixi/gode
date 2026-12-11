@@ -3,8 +3,6 @@ package app
 import (
 	"strings"
 	"testing"
-
-	"github.com/egoist/mygo/ui"
 )
 
 func TestSearchPanel(t *testing.T) {
@@ -45,24 +43,43 @@ func TestSearchPanel(t *testing.T) {
 func TestSearchReplaceAll(t *testing.T) {
 	a, tt := newTestApp(t)
 	a.OpenSearch()
+	a.sr.inc = "src/router.rs, tests/router_test.rs"
 	a.SetSearch("match_path", "find_route", true)
 	tt.Frame()
-	// 忽略第一处
-	skip := a.sr.res.Files[0].Matches[0]
-	a.sr.ignored[mkey(skip)] = true
-	live := len(a.sr.live())
+	if a.sr.res.Total != 4 || !a.ide.tab("tests/router_test.rs").dirty() {
+		t.Fatal("需要演示项目的 4 处命中，其中 3 处在未保存的测试文件")
+	}
+	var ignored searchMatch
+	before := make(map[string]string)
+	for _, file := range a.sr.res.Files {
+		text, err := a.ide.fs.Read(file.Path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		before[file.Path] = text
+		if file.Path == "src/router.rs" {
+			ignored = file.Matches[0]
+		}
+	}
+	a.sr.toggleIgnored(ignored)
 	a.replaceAll()
+	if a.pd.title != "替换已列出的 3 处？" || !strings.Contains(a.pd.body, "涉及 1 个文件。已忽略 1 处") {
+		t.Fatalf("预览范围不正确：%s，%s", a.pd.title, a.pd.body)
+	}
 	tt.Frame()
-	src, _ := a.ide.fs.Read(skip.Path)
-	lines := strings.Split(src, "\n")
-	if !strings.Contains(lines[skip.Line], "match_path") {
-		t.Fatalf("被忽略的匹配不应替换:%q", lines[skip.Line])
+	if err := tt.Click("执行替换"); err != nil {
+		t.Fatal(err)
 	}
-	// 重搜后只剩被忽略的那一处
-	if a.sr.res.Total != 1 || live < 2 {
-		t.Fatalf("替换后应只剩 1 处,实际 %d(替换前列出 %d)", a.sr.res.Total, live)
+	tt.Frame()
+	for path, original := range before {
+		if text, err := a.ide.fs.Read(path); err != nil || text != original {
+			t.Fatalf("不应写入 %s：%v", path, err)
+		}
 	}
-	_ = ui.Cmd
+	const report = "已替换 0 处 · 已忽略 1 处 · 跳过 1 个文件（3 处）\ntests/router_test.rs：有未保存的修改"
+	if a.sr.replaceReport != report || a.sr.res.Total != 4 || !a.sr.isIgnored(ignored) || !a.ide.tab("tests/router_test.rs").dirty() {
+		t.Fatalf("应保留 4 处结果、忽略标记和草稿；实际结果 %d，报告：%s", a.sr.res.Total, a.sr.replaceReport)
+	}
 }
 
 // 多根工作区:搜索可限定到某个文件夹;限定后结果只来自那个文件夹,空结果写明范围;退出工作区清除范围。
