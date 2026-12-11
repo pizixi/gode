@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"gode/internal/diag"
+	"gode/internal/prefs"
 	"gode/internal/product"
 )
 
@@ -32,32 +34,16 @@ func isSecretPrefKey(k string) bool {
 	return strings.HasSuffix(l, ".key") || strings.HasSuffix(l, "_key")
 }
 
-// stripSecretPrefs 剔除密钥类键,返回剔除后的副本与被剔除的个数。
-func stripSecretPrefs(raw map[string]json.RawMessage) (map[string]json.RawMessage, int) {
-	out := make(map[string]json.RawMessage, len(raw))
-	dropped := 0
-	for k, v := range raw {
-		if isSecretPrefKey(k) {
-			dropped++
-			continue
-		}
-		out[k] = v
-	}
-	return out, dropped
-}
-
-func editorBackupPrefs(raw map[string]json.RawMessage) (map[string]json.RawMessage, int) {
-	clean, _ := stripSecretPrefs(raw)
-	for key := range clean {
-		if key == kWallpaperPath {
-			delete(clean, key)
+func editorBackupPrefs[Value any](raw map[string]Value) (map[string]Value, int) {
+	clean := make(map[string]Value, len(raw))
+	for key, value := range raw {
+		if isSecretPrefKey(key) || strings.EqualFold(key, kWallpaperPath) || strings.EqualFold(key, pTermEnv) {
 			continue
 		}
 		group, _, _ := strings.Cut(key, ".")
 		switch group {
 		case "appearance", "general", "layout", "editor", "explorer", "lsp", "term", "scm", "notify", "privacy", "shortcuts", "about", "brand", "advanced", "adv", "perf":
-		default:
-			delete(clean, key)
+			clean[key] = value
 		}
 	}
 	return clean, len(raw) - len(clean)
@@ -122,33 +108,38 @@ func (a *App) askImportSettings() {
 
 // importSettingsFile 读备份、剔除密钥键,确认后合并进偏好(同名项被覆盖,之后可逐项恢复默认)。
 func (a *App) importSettingsFile(path string) {
-	if a.prefs == nil {
+	if !a.persistPrefs() {
+		a.toast = "请在主窗口导入设置"
 		return
 	}
 	a.bg("read-settings", func() func() {
 		defer diag.SpanSlow("settings", "读取设置备份", 300*time.Millisecond)()
 		raw, err := readSettingsBackup(path)
+		clean, dropped := editorBackupPrefs(raw)
 		return func() {
 			if err != nil {
-				a.toast = "无法导入设置:" + err.Error()
+				a.backupReadWarning(err)
 				setLog.Warn("设置备份无效", "path", path, "err", err)
 				return
 			}
-			clean, dropped := editorBackupPrefs(raw)
 			if len(clean) == 0 {
 				a.toast = "这个备份里没有可导入的偏好"
 				return
 			}
 			body := "将合并 " + itoa(len(clean)) + " 项偏好(来自 " + filepath.Base(path) + "),同名的会被覆盖;不含密钥。"
 			if dropped > 0 {
-				body += "另有 " + itoa(dropped) + " 项密钥或不支持的偏好已忽略。"
+				body += "另有 " + itoa(dropped) + " 项仅限本机或不支持的偏好已忽略。"
 			}
 			a.confirmDlg("导入设置备份?", body, "导入", false, func() { a.applySettingsBackup(path, clean) })
 		}
 	})
 }
 
-func readSettingsBackup(path string) (map[string]json.RawMessage, error) {
+func (a *App) backupReadWarning(err error) {
+	a.noticeWarn("无法导入设置", err.Error(), []noticeAction{{label: "重新选择…", run: a.askImportSettings}})
+}
+
+func readSettingsBackup(path string) (map[string]any, error) {
 	st, err := os.Stat(path)
 	if err != nil {
 		return nil, err
@@ -156,12 +147,23 @@ func readSettingsBackup(path string) (map[string]json.RawMessage, error) {
 	if st.Size() > maxSettingsFile {
 		return nil, bigErr{}
 	}
-	b, err := os.ReadFile(path)
+	if !st.Mode().IsRegular() {
+		return nil, errNotSettings
+	}
+	file, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
-	var raw map[string]json.RawMessage
-	if err := json.Unmarshal(b, &raw); err != nil {
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, maxSettingsFile+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > maxSettingsFile {
+		return nil, bigErr{}
+	}
+	raw, err := prefs.DecodeObject(data)
+	if err != nil {
 		return nil, errNotSettings
 	}
 	return raw, nil
@@ -173,18 +175,21 @@ func (notSettingsErr) Error() string { return "不是有效的设置备份(需�
 
 var errNotSettings = notSettingsErr{}
 
-func (a *App) applySettingsBackup(path string, clean map[string]json.RawMessage) {
-	nb, err := json.Marshal(clean)
-	if err == nil {
-		err = a.prefs.ImportPatch(nb)
-	}
-	if err != nil {
-		a.toast = "合并失败:" + err.Error()
-		setLog.Warn("合并设置失败", "path", path, "err", err)
+func (a *App) applySettingsBackup(path string, clean map[string]any) {
+	if !a.persistPrefs() {
 		return
 	}
-	a.MigrateSettingsPrefs()
+	changed := a.prefs.Update(clean)
+	if migrateIconStyles(a.prefs) || changed {
+		a.queueSettingSave("导入", "合并备份")
+	}
+	for key := range clean {
+		delete(a.set.bufs, key)
+	}
+	if _, imported := clean[pTermScrollback]; imported {
+		a.set.scrollbackDirty = false
+	}
 	a.applyPrefs()
-	a.toast = "已导入 " + itoa(len(clean)) + " 项设置"
+	a.toast = "本次会话已应用 " + itoa(len(clean)) + " 项设置"
 	setLog.Info("导入设置", "path", path, "keys", len(clean))
 }

@@ -21,8 +21,8 @@ func TestIsSecretPrefKey(t *testing.T) {
 			t.Errorf("%q 不该算密钥键", k)
 		}
 	}
-	got, dropped := stripSecretPrefs(map[string]json.RawMessage{"a.token": []byte(`"x"`), "editor.fontSize": []byte(`14`)})
-	if dropped != 1 || len(got) != 1 || got["editor.fontSize"] == nil {
+	got, dropped := editorBackupPrefs(map[string]json.RawMessage{"editor.token": []byte(`"x"`), pTermEnv: []byte(`"LOCAL_FLAG=1"`), "editor.fontSize": []byte(`14`)})
+	if dropped != 2 || len(got) != 1 || got["editor.fontSize"] == nil {
 		t.Fatalf("剔除结果不对: %v dropped=%d", got, dropped)
 	}
 }
@@ -105,6 +105,7 @@ func TestSettingsBackupRoundTrip(t *testing.T) {
 	_ = os.MkdirAll(filepath.Join(home, "Downloads"), 0o755)
 	a := New(Options{Palette: "paper", Scheme: "a", FakeLights: true})
 	a.prefs.Set("editor.fontSize", 17)
+	a.prefs.Set(pTermEnv, "LOCAL_FLAG=1")
 	a.prefs.Set("provider.apiKey", "sk-不该出现")
 	a.exportSettingsJSON()
 	ents, _ := os.ReadDir(filepath.Join(home, "Downloads"))
@@ -113,8 +114,8 @@ func TestSettingsBackupRoundTrip(t *testing.T) {
 	}
 	path := filepath.Join(home, "Downloads", ents[0].Name())
 	b, _ := os.ReadFile(path)
-	if strings.Contains(string(b), "sk-") || strings.Contains(string(b), "apiKey") {
-		t.Fatalf("备份里不应有密钥: %s", b)
+	if strings.Contains(string(b), "sk-") || strings.Contains(string(b), "apiKey") || strings.Contains(string(b), "LOCAL_FLAG") {
+		t.Fatal("备份不应含密钥或本机环境变量")
 	}
 	if !strings.Contains(string(b), "editor.fontSize") {
 		t.Fatalf("备份里应有偏好: %s", b)
@@ -134,5 +135,21 @@ func TestSettingsBackupRoundTrip(t *testing.T) {
 	a.pd.ok()
 	if a.prefs.Int("editor.fontSize", 0) != 17 {
 		t.Fatalf("确认后应导入: %d toast=%q", a.prefs.Int("editor.fontSize", 0), a.toast)
+	}
+}
+
+func TestReadSettingsBackupAcceptsBOMAndRequiresObject(test *testing.T) {
+	path := filepath.Join(test.TempDir(), "配置.mcsettings")
+	for _, sample := range []struct {
+		data string
+		ok   bool
+	}{{"\ufeff{\"editor.fontSize\": 14}", true}, {"null", false}, {"[]", false}} {
+		if err := os.WriteFile(path, []byte(sample.data), 0o600); err != nil {
+			test.Fatal(err)
+		}
+		settings, err := readSettingsBackup(path)
+		if (err == nil) != sample.ok || sample.ok && settings["editor.fontSize"] != float64(14) {
+			test.Fatalf("备份解析结果不正确：%v", err)
+		}
 	}
 }

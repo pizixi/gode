@@ -22,10 +22,6 @@ const (
 	pAboutChan   = "about.channel"
 )
 
-func (a *App) MigrateSettingsPrefs() {
-	migrateIconStyles(a.prefs)
-}
-
 func (a *App) DiffMaxPref() string {
 	return a.prefs.Str(pScmDiffMax, "512 KB")
 }

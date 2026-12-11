@@ -179,6 +179,17 @@ func (a *App) EditorDemo(spec string) {
 		case "editorconfig":
 			a.demoProjectRules(arg)
 			continue
+		case "settings-backup":
+			if a.runDemo {
+				a.openSettings("general")
+				switch arg {
+				case "invalid":
+					a.backupReadWarning(errNotSettings)
+				case "save-error":
+					a.settingSaveWarning("导入")
+				}
+			}
+			continue
 		case "indent":
 			if value, ok := map[string]any{"auto": nil, "2": 0, "4": 1, "tab": 2, "8": 3, "error": 1}[arg]; a.runDemo && ok {
 				a.prefs.Update(map[string]any{pEdIndent: value})

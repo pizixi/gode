@@ -6,7 +6,9 @@
 package prefs
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -20,14 +22,26 @@ var log = diag.L("prefs")
 
 // Store 是偏好存储。零值不可用,用 Open / Memory 创建。并发安全。
 type Store struct {
-	mu     sync.RWMutex
-	saveMu sync.Mutex
-	path   string // 空 = 只在内存(演示与测试)
-	vals   map[string]any
+	mu             sync.RWMutex
+	saveMu         sync.Mutex
+	path           string // 空 = 只在内存(演示与测试)
+	pendingArchive string
+	vals           map[string]any
 }
 
 // Memory 创建只存内存的偏好(不读写磁盘)。
 func Memory() *Store { return &Store{vals: map[string]any{}} }
+
+func DecodeObject(data []byte) (map[string]any, error) {
+	var values map[string]any
+	if err := json.Unmarshal(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")), &values); err != nil {
+		return nil, err
+	}
+	if values == nil {
+		return nil, errors.New("设置文件必须是 JSON 对象")
+	}
+	return values, nil
+}
 
 // Open 读取 path 里的偏好;文件不存在算空,损坏的文件改名留档后从空开始(不丢用户数据也不阻塞启动)。
 func Open(path string) *Store {
@@ -39,12 +53,18 @@ func Open(path string) *Store {
 		}
 		return s
 	}
-	if err := json.Unmarshal(b, &s.vals); err != nil {
-		bak := path + ".broken-" + time.Now().Format("20060102-150405")
-		log.Error("设置文件损坏,已改名留档并使用默认值", "path", path, "bak", bak, "err", err)
-		_ = os.Rename(path, bak)
-		s.vals = map[string]any{}
+	values, err := DecodeObject(b)
+	if err != nil {
+		bak := path + ".broken-" + time.Now().Format("20060102-150405.000000000")
+		if renameErr := os.Rename(path, bak); renameErr != nil {
+			s.pendingArchive = bak
+			log.Error("设置文件无效且未能留档", "path", path, "err", renameErr)
+		} else {
+			log.Warn("设置文件无效，已留档并使用默认值", "path", path, "bak", bak, "err", err)
+		}
+		return s
 	}
+	s.vals = values
 	log.Info("载入设置", "path", path, "项数", len(s.vals))
 	return s
 }
@@ -96,13 +116,13 @@ func (s *Store) Str(key, def string) string {
 func (s *Store) Set(key string, v any) {
 	s.mu.Lock()
 	old, had := s.vals[key]
-	if had && old == v {
+	if had && reflect.DeepEqual(old, v) {
 		s.mu.Unlock()
 		return
 	}
 	s.vals[key] = v
 	s.mu.Unlock()
-	log.Info("设置已修改", "key", key, "value", v)
+	log.Info("设置已修改", "key", key)
 	_ = s.Save()
 }
 
@@ -172,8 +192,8 @@ func (s *Store) ExportJSON() ([]byte, error) {
 
 // ImportPatch 用 JSON 对象合并进当前偏好(不覆盖路径时仍落盘)。
 func (s *Store) ImportPatch(b []byte) error {
-	var raw map[string]any
-	if err := json.Unmarshal(b, &raw); err != nil {
+	raw, err := DecodeObject(b)
+	if err != nil {
 		return err
 	}
 	s.mu.Lock()
@@ -181,8 +201,7 @@ func (s *Store) ImportPatch(b []byte) error {
 		s.vals[k] = v
 	}
 	s.mu.Unlock()
-	_ = s.Save()
-	return nil
+	return s.Save()
 }
 
 // Len 是被改过的项数。
@@ -200,6 +219,13 @@ func (s *Store) Save() error {
 	defer diag.SpanSlow("prefs", "写设置", 30*time.Millisecond)()
 	s.saveMu.Lock()
 	defer s.saveMu.Unlock()
+	if s.pendingArchive != "" {
+		if err := os.Rename(s.path, s.pendingArchive); err != nil && !os.IsNotExist(err) {
+			log.Warn("原设置尚未留档，取消写入", "path", s.path, "err", err)
+			return err
+		}
+		s.pendingArchive = ""
+	}
 	s.mu.RLock()
 	b, err := json.MarshalIndent(s.vals, "", "  ")
 	s.mu.RUnlock()

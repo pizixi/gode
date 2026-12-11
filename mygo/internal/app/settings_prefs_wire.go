@@ -4,33 +4,44 @@ import (
 	"gode/internal/kit"
 )
 
+type settingSaveState struct {
+	revision, saved uint64
+	saving          bool
+	subject         string
+}
+
 func (a *App) updateSettingPrefs(patch map[string]any, subject, action string) {
 	if !a.persistPrefs() || !a.prefs.Update(patch) {
 		return
 	}
-	a.set.prefRev++
-	a.set.prefSubject = subject
+	a.queueSettingSave(subject, action)
+}
+
+func (a *App) queueSettingSave(subject, action string) {
+	a.settingSave.revision++
+	a.settingSave.subject = subject
 	setLog.Info("修改设置", "类别", subject, "操作", action)
 	a.saveSettingPrefs()
 }
 
 func (a *App) saveSettingPrefs() {
-	if !a.persistPrefs() || a.set.prefSaving {
+	state := &a.settingSave
+	if !a.persistPrefs() || state.saving {
 		return
 	}
-	a.set.prefSaving = true
-	store, revision := a.prefs, a.set.prefRev
+	state.saving = true
+	store, revision := a.prefs, state.revision
 	a.bg("保存偏好设置", func() func() {
 		err := store.Save()
 		return func() {
-			a.set.prefSaving = false
+			state.saving = false
 			if err == nil {
-				a.set.prefSaved = revision
+				state.saved = revision
 			}
-			if revision != a.set.prefRev {
+			if revision != state.revision {
 				a.saveSettingPrefs()
 			} else if err != nil {
-				a.settingSaveWarning(a.set.prefSubject)
+				a.settingSaveWarning(state.subject)
 			}
 		}
 	})
@@ -41,7 +52,7 @@ func (a *App) settingSaveWarning(subject string) {
 }
 
 func (a *App) SavePendingSettingPrefs() {
-	if a.persistPrefs() && a.set.prefSaved < a.set.prefRev {
+	if a.persistPrefs() && a.settingSave.saved < a.settingSave.revision {
 		_ = a.prefs.Save()
 	}
 }

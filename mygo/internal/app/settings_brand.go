@@ -29,37 +29,24 @@ var appStyles = []string{"提示符", "经纬", "棋盘", "行", "花括号"}
 //   - 版本 < 4:移除不再使用的托盘偏好。
 //
 // 从没选过的人(键不存在)本来就跟随默认,现在自然变成提示符。
-func migrateIconStyles(p *prefs.Store) {
-	rev := 0
-	if p != nil {
-		rev = p.Int(pIconStyleRev, 0)
+func migrateIconStyles(p *prefs.Store) bool {
+	if p == nil {
+		return false
 	}
-	if p == nil || rev >= 4 {
-		return
+	revision := p.Int(pIconStyleRev, 0)
+	if revision >= 4 {
+		return false
 	}
-	conv := func(key string, table []int) {
-		if !p.Has(key) {
-			return
+	patch := map[string]any{pTrayStyleLegacy: nil, "appearance.trayClick": nil, "general.tray": nil, pIconStyleRev: 4}
+	if revision < 2 && p.Has(pAppStyle) {
+		styles := [...]int{0, 1, 0, 2, 3, 4}
+		old := p.Int(pAppStyle, 0)
+		patch[pAppStyle] = nil
+		if old >= 0 && old < len(styles) && styles[old] != 0 {
+			patch[pAppStyle] = styles[old]
 		}
-		old := p.Int(key, 0)
-		n := 0
-		if old >= 0 && old < len(table) {
-			n = table[old]
-		}
-		if n == 0 {
-			p.Reset(key)
-		} else {
-			p.Set(key, n)
-		}
-		setLog.Info("迁移图标样式偏好", "key", key, "old", old, "new", n)
 	}
-	if rev < 2 {
-		conv(pAppStyle, []int{0, 1, 0, 2, 3, 4})
-	}
-	p.Reset(pTrayStyleLegacy)
-	p.Reset("appearance.trayClick")
-	p.Reset("general.tray")
-	p.Set(pIconStyleRev, 4)
+	return p.Update(patch)
 }
 
 // brandTintPick 「配色」:第一枚「跟随主题」(图标随当前主题变色),其后六枚固定为某一套主题的配色,

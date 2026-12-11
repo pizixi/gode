@@ -52,3 +52,39 @@ func TestMemoryNoDisk(t *testing.T) {
 		t.Fatal("ResetAll")
 	}
 }
+
+func TestOpenBOMAndRecoverFromNull(test *testing.T) {
+	path := filepath.Join(test.TempDir(), "settings.json")
+	if err := os.WriteFile(path, []byte("\ufeff{\"editor.indent\": 1}"), 0o600); err != nil {
+		test.Fatal(err)
+	}
+	if got := Open(path).Int("editor.indent", -1); got != 1 {
+		test.Fatalf("带 BOM 的设置未载入：%d", got)
+	}
+	if err := os.WriteFile(path, []byte("null"), 0o600); err != nil {
+		test.Fatal(err)
+	}
+	store := Open(path)
+	store.Set("future.option", []string{"示例"})
+	store.Set("future.option", []string{"示例"})
+	archives, err := filepath.Glob(path + ".broken-*")
+	if err != nil || len(archives) != 1 || !Open(path).Has("future.option") {
+		test.Fatal("非对象应留档，恢复后的设置仍应可修改")
+	}
+}
+
+func TestImportPatchReportsFailures(test *testing.T) {
+	store := Memory()
+	store.Set("保留", true)
+	if err := store.ImportPatch([]byte("null")); err == nil || !store.Bool("保留", false) {
+		test.Fatal("不能将 null 作为空补丁忽略")
+	}
+	parent := filepath.Join(test.TempDir(), "非目录")
+	if err := os.WriteFile(parent, nil, 0o600); err != nil {
+		test.Fatal(err)
+	}
+	store = Open(filepath.Join(parent, "settings.json"))
+	if err := store.ImportPatch([]byte(`{"editor.fontSize":14}`)); err == nil || store.Int("editor.fontSize", 0) != 14 {
+		test.Fatal("落盘失败应返回错误，保留本次会话的值供重试")
+	}
+}

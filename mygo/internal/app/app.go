@@ -139,6 +139,7 @@ type App struct {
 	paletteOn                  bool
 	qp                         *qpState
 	set                        settingsState
+	settingSave                settingSaveState
 	setTab                     string
 	popup                      string
 	popSeen, popClosing        string

@@ -56,6 +56,7 @@
     sideScroll,
   ];
   const general = [
+    ['本机设置与备份', '本机 settings.json 与设置备份可带 UTF-8 字节顺序标记，顶层必须是 JSON 对象。本机文件损坏时尝试留档，非法备份不会合并。通用偏好修改日志不记录输入值；备份排除终端环境变量、密钥类键和本机壁纸路径。确认导入后先应用到本次会话，保存失败可重试。预览：#page=general&amp;backup=invalid 或 save-error；演示版：GODE_ED=settings-backup:对应状态。', '已实现 · 未实机测试'],
     ['恢复上次的项目与布局', '开启时启动自动打开上次的项目，并在重新打开项目时恢复它自己的会话、布局与未命名草稿。关闭时不再自动打开或写入恢复记录；不清除既有记录。副窗口和演示不读写主窗口的记录。预览：#page=general 或 #page=general&amp;restore=0；开发版：GODE_SCREEN=settings GODE_TAB=general。', '已实现 · 未实机测试'],
   ];
   const shortcuts = [
