@@ -8,6 +8,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"syscall"
 )
 
 // Mutable 是可以新建 / 改名 / 删除文件的文件系统(文件树的「新建… / 重命名… / 移到废纸篓…」用)。
@@ -226,11 +227,17 @@ func (o *OS) Create(p string, dir bool) error {
 	if dir {
 		return os.Mkdir(abs, 0o755)
 	}
-	f, err := os.OpenFile(abs, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	return finishCreate(os.OpenFile(abs, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644))
+}
+
+func finishCreate(file *os.File, err error) error {
+	if errors.Is(err, syscall.EISDIR) {
+		return ErrExist
+	}
 	if err != nil {
 		return err
 	}
-	return f.Close()
+	return file.Close()
 }
 
 func CreateIn(mutable Mutable, parent, name string, folder bool) error {
@@ -255,11 +262,7 @@ func CreateIn(mutable Mutable, parent, name string, folder bool) error {
 		if folder {
 			return root.Mkdir(local, 0o755)
 		}
-		file, err := root.OpenFile(local, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
-		if err != nil {
-			return err
-		}
-		return file.Close()
+		return finishCreate(root.OpenFile(local, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644))
 	case *Multi:
 		index, subdir, found := fs.Split(parent)
 		if !found {

@@ -120,6 +120,9 @@ func TestCreateRejectsImplicitEmptyParent(t *testing.T) {
 			if err := fs.Create("parent", folder); !errors.Is(err, ErrExist) {
 				t.Fatalf("%T 应保留已有的父目录，创建目录=%t，结果=%v", fs, folder, err)
 			}
+			if err := CreateIn(fs, "parent", "child", folder); !errors.Is(err, ErrExist) {
+				t.Fatalf("%T 在所选目录新建时也应报告同名冲突，创建目录=%t，结果=%v", fs, folder, err)
+			}
 		}
 	}
 }
