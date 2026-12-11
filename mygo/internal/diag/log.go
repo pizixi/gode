@@ -105,6 +105,7 @@ func (r *rotator) open() error {
 // rotate 把 log → log.1 → log.2 … 依次后移,最老的丢弃。
 func (r *rotator) rotate() {
 	_ = r.f.Close()
+	r.f = nil
 	for i := LogFiles - 1; i >= 1; i-- {
 		from := r.path
 		if i > 1 {
@@ -113,6 +114,15 @@ func (r *rotator) rotate() {
 		_ = os.Rename(from, fmt.Sprintf("%s.%d", r.path, i))
 	}
 	_ = r.open()
+}
+
+func (r *rotator) close() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.f != nil {
+		_ = r.f.Close()
+		r.f = nil
+	}
 }
 
 func (r *rotator) Write(p []byte) (int, error) {
@@ -137,7 +147,6 @@ func (r *rotator) Write(p []byte) (int, error) {
 var (
 	level   atomic.Int32
 	sinkMu  sync.RWMutex
-	sink    io.Writer = io.Discard
 	logFile *rotator
 	// mirror 为真时同时写一份到标准输出(开发时直接在终端看)。
 	mirror atomic.Bool
@@ -158,15 +167,19 @@ func LogPath() string { return filepath.Join(Home(), "logs", product.Name+".log"
 
 // openLog 打开日志文件;失败时退回到只写尾部缓冲(不影响应用运行)。
 func openLog(path string) {
-	r, err := openRotator(path)
+	next, _ := openRotator(path)
+	replaceLog(next)
+}
+
+func CloseLog() { replaceLog(nil) }
+
+func replaceLog(next *rotator) {
 	sinkMu.Lock()
 	defer sinkMu.Unlock()
-	if err != nil {
-		sink = io.Discard
-		return
+	if logFile != nil {
+		logFile.close()
 	}
-	logFile = r
-	sink = r
+	logFile = next
 }
 
 // timestamp 写成 `2006-01-02 15:04:05.000`(本地时区),不走 time.Format 的反射路径以减少分配。
@@ -232,9 +245,10 @@ func write(l Level, module, msg string, kv []any) {
 	}
 	tail.add(line)
 	sinkMu.RLock()
-	w := sink
+	if logFile != nil {
+		_, _ = io.WriteString(logFile, line+"\n")
+	}
 	sinkMu.RUnlock()
-	_, _ = io.WriteString(w, line+"\n")
 	if mirror.Load() {
 		_, _ = io.WriteString(os.Stdout, line+"\n")
 	}

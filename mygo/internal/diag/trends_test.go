@@ -8,6 +8,7 @@ func TestReadLogLinesFilter(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("GODE_HOME", dir)
 	openLog(LogPath())
+	t.Cleanup(CloseLog)
 	L("alpha").Info("可见")
 	L("beta").Debug("隐藏")
 	L("alpha").Warn("警告行")

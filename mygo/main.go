@@ -76,6 +76,7 @@ func main() {
 		mode = "demo"
 	}
 	diag.Init(diag.Options{Version: version, Mode: mode, Mirror: dev && os.Getenv("GODE_MIRROR") != ""})
+	defer diag.CloseLog()
 	mygo.App.SetName(product.Name)
 	if runtime.GOOS == "windows" {
 		mygo.App.SetPath(mygo.PathUserData, diag.Home())

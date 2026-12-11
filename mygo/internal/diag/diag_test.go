@@ -15,6 +15,7 @@ func setup(t *testing.T) string {
 	t.Setenv("GODE_HOME", dir)
 	SetLevel(LevelDebug)
 	openLog(LogPath())
+	t.Cleanup(CloseLog)
 	ResetStats()
 	markerMu.Lock() // 运行标记的状态是包级的:上一个测试的 CleanExit 不能漏到下一个测试里
 	exitAt, startedAt = time.Time{}, time.Now()
@@ -78,12 +79,28 @@ func TestBadKey(t *testing.T) {
 	}
 }
 
+func TestChangingLogReleasesPreviousFile(test *testing.T) {
+	dir := setup(test)
+	old := logFile.f
+	openLog(filepath.Join(dir, "new.log"))
+	if _, err := old.Stat(); err == nil {
+		test.Fatal("切换日志后旧文件仍然打开")
+	}
+	current := logFile.f
+	CloseLog()
+	CloseLog()
+	if _, err := current.Stat(); err == nil {
+		test.Fatal("关闭日志后文件仍然打开")
+	}
+}
+
 func TestRotation(t *testing.T) {
 	dir := t.TempDir()
 	r, err := openRotator(filepath.Join(dir, "t.log"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(r.close)
 	chunk := []byte(strings.Repeat("x", 1<<20) + "\n")
 	for i := 0; i < 40; i++ {
 		_, _ = r.Write(chunk)
