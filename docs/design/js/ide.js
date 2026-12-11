@@ -47,7 +47,7 @@
 
   IDE.externalChange = mode => {
     if (mode === 'deleted') return '<div class="draft-note" role="status"><span class="grow">router.rs 已在磁盘上被删除</span><button class="btn sm" data-action="external-keep">保留在编辑器</button><button class="btn sm ghost" data-action="external-close">关闭标签</button></div>';
-    if (mode === 'changed') return '<div class="draft-note" role="status"><span class="grow">磁盘上的 router.rs 已被其他程序修改</span><button class="btn sm" data-action="external-reload">重新载入</button><button class="btn sm ghost" data-action="external-keep">保留我的</button><button class="btn sm ghost" data-action="external-diff">查看差异</button></div>';
+    if (mode === 'changed') return '<div class="draft-note" role="status"><span class="grow">磁盘上的 router.rs 已有新版本</span><button class="btn sm" data-action="external-reload">重新载入</button><button class="btn sm ghost" data-action="external-keep">保留我的</button><button class="btn sm ghost" data-action="external-diff">查看差异</button></div>';
     return '';
   };
 
@@ -394,7 +394,7 @@ ${Array.from({ length: 24 }, (_, index) => `${String(index + 1).padStart(2, '0')
         <div class="fc g1"><label class="t3 fs-cap" for="search-include">要包含的文件</label><div class="inp search-field"><input id="search-include" class="grow" data-search-value="searchInclude" placeholder="如 src/**, *.rs" spellcheck="false"></div></div>
         <div class="fc g1"><label class="t3 fs-cap" for="search-exclude">要排除的文件</label><div class="inp search-field"><input id="search-exclude" class="grow" data-search-value="searchExclude" placeholder="如 vendor/**" spellcheck="false">${IDE.ignoreRulesToggle(o.includeIgnored, 'search-ignored')}</div></div>
       </div>` : ''}</div>
-    ${o.replacement === 'writing' ? `<div class="row" role="status"><span class="grow">正在写入 ${candidates.length} 个文件…</span><button class="btn sm" data-action="replace-cancel">停止</button></div>` : o.report ? `<div role="status">${o.report.map(line => `<div class="row t3">${line}</div>`).join('')}</div>` : ''}
+    ${o.replacement === 'writing' ? `<div class="row" role="status"><span class="grow">已处理 0 / ${candidates.length} 个文件…</span><button class="btn sm" data-action="replace-cancel">停止</button></div>` : o.report ? `<div role="status"><div class="row t3"><span class="grow">${o.report[0]}</span>${ib('x', 'sm', '收起替换结果', 'data-action="replace-dismiss"')}</div>${o.report.slice(1).map(line => `<div class="row t3">${line}</div>`).join('')}</div>` : ''}
     <div class="t3 fs-cap f ai" style="padding:0 8px 4px"><span class="grow">${groups.length} 个文件中 ${total} 处结果</span>${ib('refresh', 'sm', '重新搜索')}${ib('x', 'sm', '清除结果')}</div>
     <div class="stagger side-scroll">${groups.map(group => `<div class="row proj">${ic('chevD', 's12')}${ic('code', 's12')}<span class="grow ell">${group.path.split('/').pop()}</span>${cnt(group.selected.length)}</div>${group.remaining.map(([line, pre, post]) => hit(pre, 'match_path', post, line, r, line === 17 ? !!o.selected : undefined, o.ignoredHits.has(line))).join('')}`).join('')}</div>`; };
 

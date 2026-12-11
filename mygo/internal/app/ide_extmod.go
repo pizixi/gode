@@ -94,7 +94,7 @@ func (a *App) extmodTick() {
 	}
 	paths := map[string]probe{}
 	for _, tab := range a.allFileTabs() {
-		if extmodParticipates(tab) && diskBacked(d.fs, tab.path) {
+		if extmodParticipates(tab) && !d.replaceWriteBusy(tab.path) && diskBacked(d.fs, tab.path) {
 			prev, tracked := d.diskSnaps[tab.path]
 			paths[tab.path] = probe{prev: prev, tracked: tracked, state: d.extmodStates[tab.path]}
 		}
@@ -135,7 +135,7 @@ func (a *App) extmodTick() {
 				tab := d.tabByPath(result.path)
 				snap, tracked := d.diskSnaps[result.path]
 				state := d.extmodStates[result.path]
-				if !extmodParticipates(tab) || paths[result.path] != (probe{prev: snap, tracked: tracked, state: state}) {
+				if !extmodParticipates(tab) || d.replaceWriteBusy(result.path) || paths[result.path] != (probe{prev: snap, tracked: tracked, state: state}) {
 					continue
 				}
 				switch {
@@ -344,7 +344,7 @@ func (a *App) extmodBanner(c *ui.Context, tb *ideTab) {
 	ui.Row(c).Shrink(0).Gap(8).Padding(6, 12).Background(t.WarnSoft).BorderWidth(0, 0, 1, 0).BorderColor(t.Warn).
 		AlignItems(ui.Center).FontSize(theme.FsCap).Children(func() {
 		kit.Ic(c, "alert", kit.S12).TextColor(t.Warn)
-		message := "磁盘上的 " + name + " 已被其他程序修改"
+		message := "磁盘上的 " + name + " 已有新版本"
 		if tb.draftRecovered {
 			message = "已恢复草稿。磁盘上的文件已被修改。"
 		}

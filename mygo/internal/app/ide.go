@@ -253,6 +253,7 @@ type ide struct {
 	panelW     float32         // 底部面板内容区宽度(上一帧)
 
 	restoreCancel func()
+	replaceWrites map[string]bool
 
 	sections    map[string]bool // 资源管理器区块折叠(大纲 / 时间线)
 	rootShut    bool            // 「文件夹」区块(文件树本体)是否已折叠
@@ -394,6 +395,7 @@ func (d *ide) useFS(fs workspace.FS, git map[string]string, head func(string) (s
 	d.splitDir, d.splitFrac, d.paneSel = 0, 0, 0
 	d.closed, d.fileFolds, d.lastActive = nil, nil, nil
 	d.diffSave = nil
+	d.replaceWrites = nil
 	d.open, d.sections, d.rootShut = map[string]bool{}, map[string]bool{}, false
 	d.treeLineKey, d.treeOpenSet = treeLineKey{}, nil
 	d.fltOpen, d.flt, d.fltKey, d.fltVis, d.fltN = false, "", "", nil, 0
@@ -776,6 +778,9 @@ func (d *ide) saveTab(t *ideTab) error {
 	}
 	if d.diffSave != nil && d.diffSave.path == t.path {
 		return errors.New("差异正在保存，请稍后重试")
+	}
+	if d.replaceWriteBusy(t.path) {
+		return errReplacingFile
 	}
 	if t.encodingBusy {
 		return errors.New("正在按编码打开，请稍后保存")

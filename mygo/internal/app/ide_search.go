@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"path"
+	"slices"
 	"strings"
 	"time"
 
@@ -76,25 +77,25 @@ func (s *searchState) isIgnored(match search.Match) bool {
 	return found
 }
 
-func (s *searchState) toggleIgnored(match search.Match) {
-	if s.running || s.replaceTask != nil {
+func (state *searchState) toggleIgnored(match search.Match) {
+	if state.running || state.replaceTask != nil {
 		return
 	}
 	key := positionOf(match)
-	if s.isIgnored(match) {
-		delete(s.ignored, key)
-	} else {
-		for _, file := range s.res.Files {
-			if file.Path == match.Path {
-				if s.ignored == nil {
-					s.ignored = make(map[searchPosition][sha256.Size]byte)
+	for _, file := range state.res.Files {
+		if file.Path == match.Path && slices.Contains(file.Matches, match) {
+			if state.isIgnored(match) {
+				delete(state.ignored, key)
+			} else {
+				if state.ignored == nil {
+					state.ignored = make(map[searchPosition][sha256.Size]byte)
 				}
-				s.ignored[key] = file.Digest
-				break
+				state.ignored[key] = file.Digest
 			}
+			state.rows = state.flatten()
+			return
 		}
 	}
-	s.rows = s.flatten()
 }
 
 func (s *searchState) retainIgnored() {

@@ -117,10 +117,11 @@
   const empty = page => untitled ? IDE.editor({ empty: true, untitled, untitledTabs }) : `<div class="ws-in">${WS.tabStrip({ empty: true, untitledTabs })}<div class="ws-body ws-double-new">${page === 'welcome' ? welcome() : ''}</div></div>`;
   state.replacement = params.get('replace');
   const ignoredHits = new Set(state.replacement === 'protected' ? [17] : []);
-  const writtenHits = new Set(state.replacement === 'report' ? [17] : []);
+  const writtenHits = new Set(['report', 'editing'].includes(state.replacement) ? [17] : []);
   const searchGroups = () => IDE.searchSelection(ignoredHits, writtenHits);
   let replaceTimer, replaceReport;
-  if (['report', 'protected'].includes(state.replacement)) replaceReport = [`已替换 ${writtenHits.size} 处${ignoredHits.size ? ' · 已忽略 1 处' : ''} · 跳过 1 个文件（3 处）`, 'tests/router_test.rs：有未保存的修改'];
+  if (['report', 'protected', 'editing'].includes(state.replacement)) replaceReport = [`已替换 ${writtenHits.size} 处${ignoredHits.size ? ' · 已忽略 1 处' : ''} · 跳过 1 个文件（3 处）`, 'tests/router_test.rs：有未保存的修改'];
+  if (state.replacement === 'editing') replaceReport.push('src/router.rs：写入期间出现新的编辑，已保留草稿，请比较差异');
   state.searchIgnored = params.get('ignored') === '1';
   state.searchDetails = params.get('details') === '1' || (state.searchIgnored && params.get('details') !== '0');
   const activeTreeDir = page => {
@@ -139,7 +140,7 @@
   editorPreview.previewTab = params.get('preview-tab');
   editorPreview.searchHit = params.get('match') === '1';
   state.session = params.get('project-session');
-  state.external = params.get('external');
+  state.external = params.get('external') || (state.replacement === 'editing' ? 'changed' : '');
   state.largeText = params.get('large-text');
   state.openText = params.get('file-open');
   state.tablePreview = params.get('table-preview');
@@ -679,9 +680,10 @@
       case 'replace-cancel':
         if (state.replacement === 'writing') {
           clearTimeout(replaceTimer);
-          replaceReport = [`已替换 0 处 · 已停止，剩余 ${searchGroups().filter(group => group.selected.length).length} 个文件`];
+          replaceReport = [`已替换 0 处${ignoredHits.size ? ` · 已忽略 ${ignoredHits.size} 处` : ''} · 已停止，剩余 ${searchGroups().filter(group => group.selected.length).length} 个文件`];
         }
         state.replacement = ''; break;
+      case 'replace-dismiss': replaceReport = null; state.replacement = ''; break;
       case 'replace-preview': state.replacement = 'preview'; break;
       case 'diff-refresh':
         if (state.diffOperation !== 'save-stale') state.diffOperation = '';

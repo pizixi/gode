@@ -6,6 +6,7 @@
 
 - 真实工作区从磁盘读取，Git 操作由 `internal/vcs` 提供；`internal/demo` 的沙盒和内存仓库复用同一套界面。演示和副窗口不能覆盖真实的编辑器恢复状态。
 - 批量替换的写入数不同于重搜的剩余数。默认演示中 `src/router.rs` 有 1 处 `match_path`，`tests/router_test.rs` 有 3 处且标签带未保存修改。忽略前者后执行替换，正确结果是写入 0 处、主动忽略 1 处、因草稿跳过 3 处，重搜仍有 4 处。不要为使旧用例通过而写入脏文件。`TestSearchReplaceWritesOnlyConfirmedHitsOnDisk` 另用临时磁盘文件验证确实写入 3 处、剩余 1 处，并核对 BOM、混合行尾和两个分栏的缓冲区。
+- 替换串行写盘，每批最多 32 个文件；本批返回的文本累计达到 1 MiB 后先交回界面，因此仍可能多出最后一个文件的体积。每批重新核对打开的标签，用实际写入的内容同步干净缓冲区；重叠编辑走现有磁盘冲突流程，不用过期草稿自动覆盖磁盘。停止在文件读取后和提交写入前检查，不撤销已经进入文件系统的写入。
 - 文件树与快速打开的普通磁盘文本先挂标签，再经 `a.bg` 限并发读盘、解码、建缓冲区。分栏共用读取结果，各自保留定位；关闭最后一个使用者会取消尚未开始或后续分块的读取。已经进入系统的单次 IO 不保证立即中断，晚到的结果也不得写回。系统打开文件、会话恢复、LSP 跳转和非文本查看器各自的加载流程不在此变更内。
 - 工作区注册表由 `internal/projects` 管理。`project-sessions.json` 按规范化的文件夹路径或工作区 ID 保存布局、已打开的标签、固定状态、光标位置和文件树。旧 `last-editor.json` 及旧布局只迁移给原来的项目。窗口内切换时在后台恢复文件，并取消上个项目未完成的读盘。终端只恢复标签，并按需启动新进程，不恢复旧进程或输出。
 - 差异视图区分工作区、暂存区和 HEAD。合并冲突在所有冲突项处理完后写盘并暂存；可以用 `GODE_ED=conflict` 打开演示场景。
@@ -28,6 +29,7 @@
 ## 性能排查
 
 - 工作区有界读取：Windows x64、Go 1.27.4，用 `go test -run '^$' -bench '^BenchmarkReadWorkspaceText$' -benchmem -benchtime=350ms -count=5 ./internal/workspace` 对比 `ceecef1` 的读取方法与按长度预分配的方法。同一临时文件重复读取，8 MiB 的五轮中位数从 6.32 ms、24.28 MiB 分配降到 3.35 ms、8.03 MiB 分配；1 MiB 从 0.62 ms、3.13 MiB 降到 0.33 ms、1.03 MiB。这是热文件读取微基准，不是峰值工作集、冷启动或点击到首帧时间。文件在检查大小后变长仍校验实际字节数。
+- 构建替换范围：Windows x64、Go 1.27.4，在已有的 200 个文件、20,000 处命中上运行 `go test -run '^$' -bench '^BenchmarkSearchReplacePlan$' -benchmem -benchtime=250ms -count=3 ./internal/app`。无忽略项时直接复用只读结果，三轮均为 0 B、0 次分配；忽略一处时只复制文件清单和受影响文件的命中切片，三轮均为 24 KiB、2 次分配。此基准不计搜索、绘制预览或磁盘写入。
 
 - 先看 `logs/gode.log` 的 `构建界面` 慢帧、慢操作与卡死看门狗；崩溃记录在 `crashes/`。要区分磁盘、Git / LSP 子进程和绘制成本，不把耗时工作移回界面线程。
 - 大文件曾因括号深度只缓存定稿行而重复分词。`ide_brackets.go` 暂存未定稿行，编辑或词法定稿时截断对应后缀，避免同一段落反复扫描。
@@ -57,3 +59,4 @@
 - Windows x64、Go 1.27.4：工具链的 `gofmt -l .` 无输出，`go vet ./...`、`go build ./...` 通过。以隔离的 `GODE_HOME` 及测试专用 Git 配置（身份和 `core.autocrlf=false`）运行 `go test -count=1 ./...`：15 个包通过，7 个包无用例，3 个包失败；没有跳过应用包。
 - 文件打开的排队取消、迟到结果、跨分栏共享、失败重试、编码和超限分流，以及 Windows 多根演示工作区已有自动回归。日志包连续两轮通过。竞态检查在 PowerShell 中设置 `$env:CGO_ENABLED='1'` 后运行 `go test -race -ldflags=-linkmode=external -count=1 -run 'Test(TextOpen|CancelableFileRead|ReadSizedText|ScopeHoverOverCursorAncestor|ChangingLogReleasesPreviousFile|LogLineFormat|Rotation|PaletteFilePosition|TermStartUsesBounded|ImportPatchReportsFailures)' ./internal/app ./internal/workspace ./internal/diag ./internal/prefs`，四个包的选定用例均通过。本机默认链接的竞态测试程序未能启动，显式外部链接可运行。
 - 尚未通过的包：`internal/app`（包括项目替换、外部文件临时目录占用、设置及终端交互），`internal/lsp`（文件 URI、Node 版本目录排序、归档路径校验），`internal/term`（五项集成测试硬编码 `/bin/sh`）。旧提交 `1ed5c7b` 上也复现了项目替换、外部文件清理、命令面板说明搜索、URI 往返和 Shell 启动等失败；未逐个归因全部失败。全量未绿，本轮未启动开发版做 computer use 实测，也没有窗口截图。
+- 后续项目替换复测：原 `TestSearchReplaceAll` 及新增的真实临时目录写入、停止、跳过草稿、版本变化、中途打开与编辑、切换项目用例已通过。相关用例在 `internal/app`、`internal/search`、`internal/workspace` 三包通过外部链接 `-race` 检查。再次全量运行仍是 15 个包通过、7 个包无用例、上述 3 个包失败，失败列表中已不再有 `TestSearchReplaceAll`。未做 computer use 窗口验证。

@@ -2,7 +2,10 @@ package app
 
 import (
 	"context"
+	"errors"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -16,10 +19,10 @@ import (
 )
 
 type searchReplaceTask struct {
-	cancel   context.CancelFunc
-	writing  bool
-	stopping bool
-	files    int
+	cancel           context.CancelFunc
+	writing          bool
+	stopping         bool
+	files, processed int
 }
 
 type searchReplacePlan struct {
@@ -27,32 +30,49 @@ type searchReplacePlan struct {
 	count, ignored int
 }
 
-func (s *searchState) replacePlan(only *search.Match) searchReplacePlan {
-	var plan searchReplacePlan
-	for _, file := range s.res.Files {
-		if only != nil {
-			if file.Path != only.Path || s.isIgnored(*only) {
-				continue
-			}
-			file.Matches = []search.Match{*only}
-		} else if len(s.ignored) != 0 {
-			matches := file.Matches
-			if first := slices.IndexFunc(matches, s.isIgnored); first >= 0 {
-				kept := make([]search.Match, 0, len(matches)-1)
-				kept = append(kept, matches[:first]...)
-				for _, match := range matches[first+1:] {
-					if !s.isIgnored(match) {
-						kept = append(kept, match)
+func (state *searchState) replacePlan(only *search.Match) searchReplacePlan {
+	if only != nil {
+		if !state.isIgnored(*only) {
+			for _, file := range state.res.Files {
+				if file.Path == only.Path {
+					if index := slices.Index(file.Matches, *only); index >= 0 {
+						file.Matches = file.Matches[index : index+1]
+						return searchReplacePlan{files: []search.FileResult{file}, count: 1}
 					}
+					break
 				}
-				plan.ignored += len(matches) - len(kept)
-				file.Matches = kept
 			}
 		}
-		if len(file.Matches) != 0 {
-			plan.files = append(plan.files, file)
-			plan.count += len(file.Matches)
+		return searchReplacePlan{}
+	}
+	plan := searchReplacePlan{ignored: len(state.ignored), count: state.res.Total - len(state.ignored)}
+	if plan.count == 0 {
+		return plan
+	}
+	if plan.ignored == 0 {
+		plan.files = state.res.Files
+		return plan
+	}
+	omitted := make(map[string]int)
+	for position := range state.ignored {
+		omitted[position.path]++
+	}
+	plan.files = make([]search.FileResult, 0, min(len(state.res.Files), plan.count))
+	for _, file := range state.res.Files {
+		keep := len(file.Matches) - omitted[file.Path]
+		if keep == 0 {
+			continue
 		}
+		if keep < len(file.Matches) {
+			matches := make([]search.Match, 0, keep)
+			for _, match := range file.Matches {
+				if !state.isIgnored(match) {
+					matches = append(matches, match)
+				}
+			}
+			file.Matches = matches
+		}
+		plan.files = append(plan.files, file)
 	}
 	return plan
 }
@@ -124,114 +144,239 @@ func (a *App) prepareSearchReplace(only *search.Match) {
 	})
 }
 
-func (a *App) writeSearchReplacement(r search.Replacer, plan searchReplacePlan) {
-	s, d := &a.sr, a.ide
-	files := plan.files
-	fs := d.fs
-	blocked, opened := make(map[string]string), make(map[string]bool)
-	if tab := d.diffSave; tab != nil {
-		blocked[tab.path] = "正在保存差异"
+const replaceBatchFiles = 32
+const replaceBatchBytes = 1 << 20
+
+var errReplacingFile = errors.New("文件正在批量替换，请稍后保存")
+
+func replaceFileKey(fs workspace.FS, path string) string {
+	if workspace.IsExternalPath(path) {
+		return filepath.Clean(path)
 	}
+	if diskBacked(fs, path) {
+		return filepath.Clean(fs.Abs(path))
+	}
+	return path
+}
+
+func (d *ide) replaceWriteBusy(path string) bool {
+	return len(d.replaceWrites) != 0 && d.replaceWrites[replaceFileKey(d.fs, path)]
+}
+
+func (a *App) replacementBlocks() map[string]string {
+	blocked := make(map[string]string)
 	for _, tab := range a.allFileTabs() {
-		if isFileTab(tab) {
-			opened[tab.path] = true
-			if tab.hasEdits() {
-				blocked[tab.path] = "有未保存的修改"
-			} else if tab.encoding.legacy() {
-				blocked[tab.path] = "文件使用其他编码，请在编辑器中修改"
-			}
+		if !isFileTab(tab) || tab.isUntitled() {
+			continue
+		}
+		key := replaceFileKey(a.ide.fs, tab.path)
+		if _, seen := blocked[key]; !seen {
+			blocked[key] = ""
+		}
+		switch {
+		case tab.hasEdits():
+			blocked[key] = "有未保存的修改"
+		case tab.diskRO:
+			blocked[key] = "文件为只读"
+		case tab.encoding.legacy() || tab.encodingBusy:
+			blocked[key] = "文件使用其他编码或正在重开，请在编辑器中修改"
 		}
 	}
+	if tab := a.ide.diffSave; tab != nil {
+		blocked[replaceFileKey(a.ide.fs, tab.path)] = "正在保存差异"
+	}
+	return blocked
+}
+
+type replacementRun struct {
+	ctx                                    context.Context
+	fs                                     workspace.FS
+	signature                              string
+	task                                   *searchReplaceTask
+	plan                                   searchReplacePlan
+	replacer                               search.Replacer
+	blocked                                map[string]string
+	written, skipped, skippedHits, omitted int
+	issues                                 []string
+}
+
+type replacedFile struct {
+	text, issue string
+	count       int
+	snap        diskSnap
+}
+
+func (a *App) writeSearchReplacement(replacer search.Replacer, plan searchReplacePlan) {
+	a.advanceReplacement(a.beginReplacement(replacer, plan))
+}
+
+func (a *App) beginReplacement(replacer search.Replacer, plan searchReplacePlan) *replacementRun {
 	ctx, cancel := context.WithCancel(context.Background())
-	task := &searchReplaceTask{cancel: cancel, files: len(files), writing: true}
-	s.replaceTask, s.replaceReport = task, ""
-	a.bg("执行批量替换", func() func() {
-		defer diag.SpanSlow("search", "执行批量替换", 300*time.Millisecond, "files", len(files))()
-		written, skipped, skippedHits, remaining := 0, 0, 0, 0
-		var issues, reload []string
-		updates := make(map[string]string)
-		budget := workspace.MaxRead
-		skip := func(file search.FileResult, why string) {
-			skipped++
-			skippedHits += len(file.Matches)
-			if len(issues) < 5 {
-				issues = append(issues, file.Path+"："+why)
-			}
+	task := &searchReplaceTask{cancel: cancel, files: len(plan.files), writing: true}
+	a.sr.replaceTask, a.sr.replaceReport = task, ""
+	return &replacementRun{ctx: ctx, fs: a.ide.fs, signature: a.sr.signature(), task: task, plan: plan, replacer: replacer, blocked: a.replacementBlocks()}
+}
+
+func (a *App) advanceReplacement(run *replacementRun) {
+	task := run.task
+	for a.sr.replaceTask == task && a.ide.fs == run.fs {
+		if run.ctx.Err() != nil || task.processed == task.files {
+			a.finishReplacement(run)
+			return
 		}
-		for i, f := range files {
-			if ctx.Err() != nil {
-				remaining = len(files) - i
-				break
-			}
-			if why := blocked[f.Path]; why != "" {
-				skip(f, why)
-				continue
-			}
-			out, n, err := r.WriteFile(fs, f)
-			if err != nil {
-				skip(f, err.Error())
-				continue
-			}
-			written += n
-			if n > 0 && opened[f.Path] {
-				if len(out) <= budget {
-					updates[f.Path] = out
-					budget -= len(out)
-				} else {
-					reload = append(reload, f.Path)
+		files := run.plan.files[task.processed:min(task.processed+replaceBatchFiles, task.files)]
+		blocked := run.blocked
+		if task.processed != 0 {
+			blocked = a.replacementBlocks()
+			for key, reason := range run.blocked {
+				if reason != "" {
+					blocked[key] = reason
 				}
 			}
 		}
-		return func() {
-			cancel()
-			if s.replaceTask != task || d.fs != fs {
-				return
+		keys := make([]string, len(files))
+		a.ide.replaceWrites = make(map[string]bool, len(files))
+		for index, file := range files {
+			key := replaceFileKey(run.fs, file.Path)
+			keys[index] = key
+			if blocked[key] == "" {
+				a.ide.replaceWrites[key] = true
 			}
-			s.replaceTask = nil
-			d.invalidate()
-			for path, text := range updates {
-				d.syncSavedFile(path, text)
-			}
-			a.reloadReplacedTabs(fs, reload)
-			lines := []string{"已替换 " + itoa(written) + " 处"}
-			if plan.ignored > 0 {
-				lines[0] += " · 已忽略 " + itoa(plan.ignored) + " 处"
-			}
-			if skipped > 0 {
-				lines[0] += " · 跳过 " + itoa(skipped) + " 个文件（" + itoa(skippedHits) + " 处）"
-			}
-			if remaining > 0 {
-				lines[0] += " · 已停止，剩余 " + itoa(remaining) + " 个文件"
-			}
-			lines = append(lines, issues...)
-			if skipped > len(issues) {
-				lines = append(lines, "还有 "+itoa(skipped-len(issues))+" 个文件未修改")
-			}
-			s.replaceReport, a.toast = strings.Join(lines, "\n"), lines[0]
-			log.Info("替换完成", "写入", written, "跳过", skipped, "未处理", remaining)
-			a.runSearch(true)
 		}
-	})
+		a.bg("执行批量替换", func() func() {
+			defer diag.SpanSlow("search", "执行一批替换", 300*time.Millisecond, "files", len(files))()
+			results := run.writeBatch(files, keys, blocked)
+			return func() {
+				if a.sr.replaceTask != task || a.ide.fs != run.fs {
+					return
+				}
+				a.ide.replaceWrites = nil
+				a.applyReplacementBatch(run, files, keys, results)
+				task.processed += len(results)
+				if a.win != nil {
+					a.advanceReplacement(run)
+				}
+			}
+		})
+		if a.win != nil {
+			return
+		}
+	}
 }
 
-func (a *App) reloadReplacedTabs(fs workspace.FS, paths []string) {
-	if len(paths) == 0 || a.ide.fs != fs {
-		return
-	}
-	p := paths[0]
-	a.bg("刷新已替换的标签", func() func() {
-		defer diag.SpanSlow("search", "刷新已替换的标签", 100*time.Millisecond)()
-		text, err := fs.Read(p)
-		return func() {
-			if a.ide.fs != fs {
-				return
-			}
-			if err == nil {
-				a.ide.syncSavedFile(p, text)
-			}
-			a.reloadReplacedTabs(fs, paths[1:])
+func (run *replacementRun) writeBatch(files []search.FileResult, keys []string, blocked map[string]string) []replacedFile {
+	results := make([]replacedFile, 0, len(files))
+	retained := 0
+	for index, file := range files {
+		if run.ctx.Err() != nil || retained >= replaceBatchBytes {
+			break
 		}
-	})
+		reason, wasOpen := blocked[keys[index]]
+		result := replacedFile{issue: reason}
+		if result.issue == "" {
+			text, count, err := run.replacer.WriteFileContext(run.ctx, run.fs, file)
+			if err != nil && run.ctx.Err() != nil && errors.Is(err, run.ctx.Err()) {
+				break
+			}
+			if err != nil {
+				result.issue = err.Error()
+			} else {
+				result.text, result.count = text, count
+				retained += len(text)
+				if count != 0 && wasOpen && diskBacked(run.fs, file.Path) {
+					if info, statErr := os.Stat(run.fs.Abs(file.Path)); statErr == nil && info.Size() == int64(len(text)) {
+						result.snap = diskSnap{mod: info.ModTime(), size: info.Size()}
+					}
+				}
+			}
+		}
+		results = append(results, result)
+	}
+	return results
+}
+
+func (a *App) applyReplacementBatch(run *replacementRun, files []search.FileResult, keys []string, results []replacedFile) {
+	open := make(map[string][]*ideTab)
+	for _, tab := range a.allFileTabs() {
+		if isFileTab(tab) && !tab.isUntitled() && !tab.diff {
+			key := replaceFileKey(run.fs, tab.path)
+			open[key] = append(open[key], tab)
+		}
+	}
+	for index, result := range results {
+		file := files[index]
+		if result.issue != "" {
+			run.skipped++
+			run.skippedHits += len(file.Matches)
+			run.note(file.Path, result.issue)
+		} else if result.count > 0 {
+			run.written += result.count
+			if a.syncReplacement(open[keys[index]], result) {
+				run.note(file.Path, "写入期间出现新的编辑，已保留草稿，请比较差异")
+			}
+		}
+	}
+}
+
+func (a *App) syncReplacement(tabs []*ideTab, result replacedFile) bool {
+	conflict := slices.ContainsFunc(tabs, (*ideTab).hasEdits)
+	var reopen []*ideTab
+	for index, tab := range tabs {
+		if !result.snap.mod.IsZero() {
+			a.setDiskSnap(tab.path, result.snap)
+		}
+		if tab.textLoad != nil || tab.restoring {
+			a.ide.detachTextLoad(tab)
+			tab.restoring = false
+			reopen = append(reopen, tab)
+		}
+		if conflict {
+			a.ide.extSetState(tab.path, extChanged)
+		} else if index == 0 || tab.path != tabs[0].path {
+			a.ide.syncSavedFile(tab.path, result.text)
+		}
+	}
+	for _, tab := range reopen {
+		a.startTextOpen(tab)
+	}
+	return conflict
+}
+
+func (run *replacementRun) note(path, reason string) {
+	if len(run.issues) < 5 {
+		run.issues = append(run.issues, path+"："+reason)
+	} else {
+		run.omitted++
+	}
+}
+
+func (a *App) finishReplacement(run *replacementRun) {
+	run.task.cancel()
+	a.sr.replaceTask = nil
+	a.ide.replaceWrites = nil
+	a.ide.invalidate()
+	lines := []string{"已替换 " + itoa(run.written) + " 处"}
+	if run.plan.ignored > 0 {
+		lines[0] += " · 已忽略 " + itoa(run.plan.ignored) + " 处"
+	}
+	if run.skipped > 0 {
+		lines[0] += " · 跳过 " + itoa(run.skipped) + " 个文件（" + itoa(run.skippedHits) + " 处）"
+	}
+	remaining := run.task.files - run.task.processed
+	if remaining > 0 {
+		lines[0] += " · 已停止，剩余 " + itoa(remaining) + " 个文件"
+	}
+	lines = append(lines, run.issues...)
+	if run.omitted > 0 {
+		lines = append(lines, "还有 "+itoa(run.omitted)+" 条文件说明未列出")
+	}
+	if a.sr.signature() == run.signature {
+		a.sr.replaceReport, a.toast = strings.Join(lines, "\n"), lines[0]
+	} else {
+		a.sr.replaceReport, a.toast = "", "上一次替换："+lines[0]
+	}
+	log.Info("替换完成", "写入", run.written, "跳过文件", run.skipped, "忽略", run.plan.ignored, "未处理", remaining)
+	a.runSearch(true)
 }
 
 func (a *App) searchReplaceFeedback(c *ui.Context) {
@@ -240,7 +385,7 @@ func (a *App) searchReplaceFeedback(c *ui.Context) {
 		ui.Row(c).Padding(2, 8).Gap(4).AlignItems(ui.Center).Children(func() {
 			label := "正在准备替换预览…"
 			if task.writing {
-				label = "正在写入 " + itoa(task.files) + " 个文件…"
+				label = "已处理 " + itoa(task.processed) + " / " + itoa(task.files) + " 个文件…"
 			}
 			if task.stopping {
 				label = "正在停止…"
@@ -264,6 +409,7 @@ func (a *App) demoSearchReplace(mode string) {
 		return
 	}
 	a.OpenSearch()
+	a.sr.inc = "src/router.rs, tests/router_test.rs"
 	a.sr.demoReplace = mode
 	a.SetSearch("match_path", "find_route", true)
 }
@@ -279,7 +425,7 @@ func (a *App) showDemoReplacement(mode string) {
 			s.replaceTask = nil
 			s.replaceReport = "已替换 0 处 · 已停止，剩余 " + itoa(files) + " 个文件"
 		}}
-	case "report", "protected":
+	case "report", "protected", "editing":
 		if mode == "protected" {
 			for _, file := range s.res.Files {
 				if file.Path == "src/router.rs" && len(file.Matches) > 0 && !s.isIgnored(file.Matches[0]) {
@@ -288,7 +434,14 @@ func (a *App) showDemoReplacement(mode string) {
 			}
 		}
 		if replacer, err := search.NewReplacer(s.q(), s.repl); err == nil {
-			a.writeSearchReplacement(replacer, s.replacePlan(nil))
+			run := a.beginReplacement(replacer, s.replacePlan(nil))
+			if mode == "editing" {
+				a.ide.openFile("src/router.rs", true)
+				if tab := a.ide.cur(); tab != nil && tab.buf != nil && !tab.dirty() {
+					tab.buf.Set("// 尚未保存的本地编辑\n" + tab.buf.String())
+				}
+			}
+			a.advanceReplacement(run)
 		}
 	}
 }

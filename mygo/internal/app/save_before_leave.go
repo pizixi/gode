@@ -138,6 +138,10 @@ func (a *App) saveNextBeforeLeaving(save *leaveSave) {
 		fail(errors.New("差异正在保存，请稍后重试"))
 		return
 	}
+	if d.replaceWriteBusy(tab.path) {
+		fail(errReplacingFile)
+		return
+	}
 	for _, other := range a.allFileTabs() {
 		if other.path == tab.path && other.editBuffer() != buf && other.hasEdits() {
 			fail(errors.New("同一文件有两份未保存的修改，请分别处理"))

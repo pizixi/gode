@@ -177,9 +177,9 @@ func Run(ctx context.Context, fs workspace.FS, q Query) (Result, error) {
 }
 
 // readable 读文件并过滤掉太大 / 二进制 / 非 UTF-8 的。
-func readable(fs workspace.FS, p string) (string, bool) {
-	src, err := workspace.ReadLimit(fs, p, MaxFile)
-	if err != nil {
+func readable(ctx context.Context, fs workspace.FS, p string) (string, bool) {
+	src, err := workspace.ReadLimitContext(ctx, fs, p, MaxFile)
+	if err != nil || ctx.Err() != nil {
 		return "", false
 	}
 	head := src
@@ -207,7 +207,7 @@ func cutLine(text string) (line, rest string) {
 
 func searchFile(ctx context.Context, fs workspace.FS, p string, re *regexp.Regexp, room int, nonEmpty bool, budget *int, capped *bool) FileResult {
 	fr := FileResult{Path: p}
-	src, ok := readable(fs, p)
+	src, ok := readable(ctx, fs, p)
 	if !ok {
 		return fr
 	}
@@ -270,7 +270,7 @@ func Replace(fs workspace.FS, q Query, repl string, picks []Match) (int, error) 
 	}
 	total := 0
 	for p, ms := range byFile {
-		src, ok := readable(fs, p)
+		src, ok := readable(context.Background(), fs, p)
 		if !ok {
 			continue
 		}
@@ -303,7 +303,14 @@ func NewReplacer(q Query, repl string) (Replacer, error) {
 
 // WriteFile 只修改与搜索时版本一致的文件，返回实际写入的内容和命中数。
 func (r Replacer) WriteFile(fs workspace.FS, f FileResult) (string, int, error) {
-	src, ok := readable(fs, f.Path)
+	return r.WriteFileContext(context.Background(), fs, f)
+}
+
+func (r Replacer) WriteFileContext(ctx context.Context, fs workspace.FS, f FileResult) (string, int, error) {
+	src, ok := readable(ctx, fs, f.Path)
+	if err := ctx.Err(); err != nil {
+		return "", 0, err
+	}
 	if !ok {
 		return "", 0, errors.New("文件无法读取或超出搜索大小限制")
 	}
@@ -311,6 +318,9 @@ func (r Replacer) WriteFile(fs workspace.FS, f FileResult) (string, int, error) 
 		return "", 0, errors.New("文件在搜索后已变化")
 	}
 	out, n, err := r.rewrite(src, f.Matches)
+	if stopped := ctx.Err(); stopped != nil {
+		return "", 0, stopped
+	}
 	if err != nil || n == 0 {
 		return "", 0, err
 	}

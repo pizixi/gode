@@ -117,7 +117,9 @@ func (a *App) prepareTextOpen(tab *ideTab) func() func() {
 				}
 				target.st.ReadOnly = target.diskRO
 				model.restoreFolds(target)
-				model.extSetState(filename, extUnchanged)
+				if model.extmodStates[filename] != extUnchanged && !a.anyDirtyForPath(filename) {
+					model.extSetState(filename, extUnchanged)
+				}
 				if !snap.mod.IsZero() {
 					a.setDiskSnap(filename, snap)
 				}
