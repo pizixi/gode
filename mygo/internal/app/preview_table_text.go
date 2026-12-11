@@ -11,18 +11,22 @@ import (
 	"gode/internal/theme"
 )
 
+func (tab *ideTab) showsTableGrid() bool {
+	return !tab.tableFull && (tab.md == nil || !tab.md.largeTable)
+}
+
 func (a *App) previewTableMode(c *ui.Context, tab *ideTab) {
 	if tab.md != nil && tab.md.largeTable {
 		ui.Text(c, "全文 · 表格较大，不构建网格").TextColor(a.tk.Tx3).FontSize(theme.FsCap)
 		return
 	}
 	selected := 0
-	if tab.tableGrid {
+	if !tab.showsTableGrid() {
 		selected = 1
 	}
-	items := []kit.SegItem{{Text: "全文", Tip: "关闭表格渲染，按宽度换行查看完整内容"}, {Text: "表格", Tip: "以网格显示表格"}}
+	items := []kit.SegItem{{Text: "表格", Tip: "显示网格，悬停可阅读长字段"}, {Text: "全文", Tip: "切换为全文阅读"}}
 	if choice := kit.Seg(c, items, selected, kit.SegOpt{Key: "preview-table-mode"}); choice >= 0 && choice != selected {
-		a.setPreviewGrid(tab, choice == 1)
+		a.setPreviewGrid(tab, choice == 0)
 	}
 }
 
@@ -48,7 +52,7 @@ func (a *App) setPreviewGrid(tab *ideTab, grid bool) {
 			}
 		}
 	}
-	tab.tableGrid = grid
+	tab.tableFull = !grid
 	viewLog.Info("切换表格显示", "网格", grid)
 }
 

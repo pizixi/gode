@@ -169,8 +169,7 @@ func parseMdTable(lines []string) *mdTable {
 	return t
 }
 
-// mdWidth 是单元格在等宽字体里的显示宽度(中日韩与全角字符算 2),只用来把序列化出的竖线对齐。
-func mdWidth(s string) int {
+func mdWidthUpTo(s string, limit int) int {
 	w := 0
 	for _, r := range s {
 		switch {
@@ -179,6 +178,9 @@ func mdWidth(s string) int {
 			w += 2
 		default:
 			w++
+		}
+		if w >= limit {
+			return limit
 		}
 	}
 	return w
@@ -224,7 +226,7 @@ func (t *mdTable) markdown() string {
 	}
 	for _, r := range all {
 		for i, c := range r {
-			if x := mdWidth(c); x > w[i] {
+			if x := mdWidthUpTo(c, 80); x > w[i] {
 				w[i] = x
 			}
 		}
@@ -233,7 +235,7 @@ func (t *mdTable) markdown() string {
 		var b strings.Builder
 		b.WriteString("|")
 		for i, c := range r {
-			b.WriteString(" " + c + strings.Repeat(" ", w[i]-mdWidth(c)) + " |")
+			b.WriteString(" " + c + strings.Repeat(" ", w[i]-mdWidthUpTo(c, w[i])) + " |")
 		}
 		return b.String()
 	}
@@ -405,11 +407,6 @@ func mdGridOverBudget(segs []*mdSeg) bool {
 				return true
 			}
 			cells += width * rows
-			for line := range strings.Lines(segment.raw) {
-				if len(line) > previewPartBytes {
-					return true
-				}
-			}
 			continue
 		}
 		if !strings.Contains(segment.raw, "|") {
@@ -423,12 +420,9 @@ func mdGridOverBudget(segs []*mdSeg) bool {
 			}
 			if columns == 0 && previous != "" && mdTableDelimiter(line) {
 				columns = strings.Count(previous, "|") + 1
-				if len(previous) > previewPartBytes {
-					return true
-				}
 			}
 			cells += columns
-			if cells > cellBudget || columns > 0 && len(line) > previewPartBytes {
+			if cells > cellBudget {
 				return true
 			}
 			previous = line

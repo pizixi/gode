@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
+	"gode/internal/kit"
 	"gode/internal/theme"
 )
 
@@ -54,14 +55,18 @@ func mdCellSource(raw string, header bool) string {
 // mdCellView 画一个渲染态的单元格:内容是渲染后的 Markdown,上面盖一层透明热区,点一下就进入编辑。
 // 参数 key 是单元格键;raw 是源码;header 是不是表头;align 是列对齐('c' 居中 / 'r' 靠右);
 // last 为真表示这一列没有右边框;grow 是这一列的宽度权重(mdColWeights);enter 在被点击时调用。
-func (a *App) mdCellView(c *ui.Context, key, raw string, header bool, align byte, last bool, grow float32, enter func()) {
+func (a *App) mdCellView(c *ui.Context, tab *ideTab, key, raw string, header bool, align byte, last bool, grow float32, enter func()) {
 	t := a.tk
 	box := ui.Column(c.Key(key+"-v")).Grow(grow).Basis(0).MinWidth(0).MinHeight(mdCellH).Padding(5, 8).Justify(ui.Center)
 	if !last {
 		box.BorderWidth(0, 1, 0, 0).BorderColor(t.Bd1)
 	}
 	box.Children(func() {
-		if src := mdCellSource(raw, header); src != "" {
+		display := raw
+		if len(raw) > previewPartBytes {
+			display = clipRunes(raw, 160)
+		}
+		if src := mdCellSource(display, header); src != "" {
 			v := markdown.View(c, src, a.mdCellOptions())
 			switch align {
 			case 'c':
@@ -71,6 +76,10 @@ func (a *App) mdCellView(c *ui.Context, key, raw string, header bool, align byte
 			}
 		}
 		hit := ui.Box(c.Key(key + "-hit")).Absolute().Left(0).Right(0).Top(0).Bottom(0).Cursor(ui.CursorText)
+		if len(raw) > 64 || box.Truncated() {
+			a.tableCellTooltip(c, hit, raw)
+		}
+		kit.CtxMenu(hit, func(menu *ui.Menu) { a.cellDetailItem(menu, tab, raw) })
 		if hit.Clicked() {
 			enter()
 		}
@@ -132,7 +141,7 @@ func mdColWeights(tbl *mdTable) []float32 {
 	}
 	see := func(col int, s string) {
 		if col < n {
-			w[col] = max(w[col], min(float32(mdWidth(s)), 40)+mdColPad)
+			w[col] = max(w[col], float32(mdWidthUpTo(s, 40))+mdColPad)
 		}
 	}
 	for col, h := range tbl.head {

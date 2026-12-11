@@ -131,7 +131,8 @@
   state.external = params.get('external');
   state.largeText = params.get('large-text');
   state.tablePreview = params.get('table-preview');
-  state.tableGrid = params.get('table-grid') === '1';
+  state.tableGrid = params.get('table-grid') !== '0';
+  state.tableCell = params.has('table-cell') ? [1, 1] : null;
   state.tableRecord = 0;
   state.tablePart = 0;
   state.encoding = params.get('encoding');
@@ -442,6 +443,11 @@
     for (const input of $('#vmain').querySelectorAll('[data-search-value]')) input.value = state[input.dataset.searchValue] || '';
     if ($('#tree-filter-input')) $('#tree-filter-input').value = tree.query;
     fitRightTabs();
+    const cellDialog = $('#table-cell-detail');
+    if (cellDialog) {
+      cellDialog.addEventListener('close', () => { state.tableCell = null; });
+      cellDialog.showModal();
+    }
     const nameInput = $('#tree-name');
     if (nameInput && tree.draft) {
       nameInput.value = tree.draft.value;
@@ -466,6 +472,20 @@
     Object.assign(state, { wallpaper: '', path: '', error: '', loading: false });
   }
   document.addEventListener('contextmenu', event => {
+    const cell = event.target.closest('[data-table-cell]');
+    if (cell) {
+      event.preventDefault();
+      $('#preview-cell-menu')?.remove();
+      const menu = document.createElement('div');
+      menu.id = 'preview-cell-menu';
+      menu.className = 'pop tree-menu tree-context';
+      menu.style.left = `${Math.min(event.clientX, innerWidth - 194)}px`;
+      menu.style.top = `${Math.min(event.clientY, innerHeight - 40)}px`;
+      menu.innerHTML = `<button class="mi" data-action="table-cell-open" data-coords="${cell.dataset.tableCell}">查看单元格全文</button>`;
+      document.body.append(menu);
+      menu.firstElementChild.focus();
+      return;
+    }
     const area = event.target.closest('#tree-results, [data-action="tree-root"]');
     if (!area || event.target.closest('.tree-create, input, [data-action="tree-filter-clear"]')) {
       if (treeContext) closeTreeMenu();
@@ -497,6 +517,7 @@
     }
     const control = event.target.closest('[data-action]');
     const id = control?.dataset.action;
+    $('#preview-cell-menu')?.remove();
     if (state.rightMenu && id !== 'right-more') {
       state.rightMenu = false;
       $('.right-term-menu')?.remove();
@@ -505,6 +526,8 @@
     switch (id) {
       case 'table-full': state.tableGrid = false; break;
       case 'table-grid': state.tableGrid = true; break;
+      case 'table-cell-open': state.tableCell = control.dataset.coords.split(':').map(Number); state.tablePart = 0; break;
+      case 'table-cell-close': state.tableCell = null; break;
       case 'table-prev': state.tableRecord = state.tablePart = 0; break;
       case 'table-next': state.tableRecord = 1; state.tablePart = 0; break;
       case 'table-part-prev': state.tablePart = 0; break;
@@ -688,6 +711,7 @@
     }
     if (event.key === 'ArrowRight' && event.target.matches('[data-choose-root]')) { event.preventDefault(); event.target.click(); return; }
     if ((treeContext || tree.menu) && event.key === 'Escape') { const anchor = treeContext?.anchor || $('[data-action="tree-more"]'); closeTreeMenu(); anchor?.focus(); return; }
+    if (event.key === 'Escape' && $('#preview-cell-menu')) { $('#preview-cell-menu').remove(); return; }
     if (event.target.closest('.tree-menu') && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
       event.preventDefault();
       const items = [...$('.tree-menu').querySelectorAll('button:not(:disabled)')];

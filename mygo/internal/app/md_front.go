@@ -358,7 +358,7 @@ func prepareMdReadPreview(body string, plain bool) *mdReadPreview {
 func (a *App) mdDoc(c *ui.Context, tab *ideTab, md *mdState) {
 	if md.reader == nil {
 		_, body := mdSplitFront(strings.TrimPrefix(tab.buf.String(), "\ufeff"))
-		md.reader = prepareMdReadPreview(body, md.hasTable && !tab.tableGrid)
+		md.reader = prepareMdReadPreview(body, md.hasTable && !tab.showsTableGrid())
 	}
 	a.mdFrontCard(c, tab.id, md.front, 0)
 	reader, base := md.reader, a.mdOptions()

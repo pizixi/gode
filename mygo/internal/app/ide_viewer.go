@@ -84,12 +84,13 @@ type viewerState struct {
 	bw, bh float32 // 上一帧内容区尺寸(算适应比例用)
 
 	// 表格
-	wb         *tabular.Workbook
-	sheet      int
-	record     int
-	recordJump string
-	noHeader   bool               // 首行不当表头
-	tvs        map[int]*tableView // 每张工作表各自的显示状态(搜索 / 筛选 / 排序 / 隐藏列),切表再切回来还在
+	wb           *tabular.Workbook
+	sheet        int
+	record       int
+	recordJump   string
+	inspectFirst bool
+	noHeader     bool               // 首行不当表头
+	tvs          map[int]*tableView // 每张工作表各自的显示状态(搜索 / 筛选 / 排序 / 隐藏列),切表再切回来还在
 }
 
 type viewerResult struct {
@@ -374,8 +375,20 @@ func textWidthUnits(s string) int {
 }
 
 func clipRunes(s string, n int) string {
-	if r := []rune(s); len(r) > n {
-		return string(r[:n]) + "…"
+	if prefix := runePrefix(s, n); len(prefix) < len(s) {
+		return prefix + "…"
 	}
 	return s
+}
+
+func runePrefix(text string, limit int) string {
+	if len(text) > limit {
+		for offset := range text {
+			if limit == 0 {
+				return text[:offset]
+			}
+			limit--
+		}
+	}
+	return text
 }

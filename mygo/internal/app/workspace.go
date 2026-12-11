@@ -240,11 +240,15 @@ func (a *App) tabPathTooltip(c *ui.Context, tab ui.Element, path string) {
 	if path == "" {
 		return
 	}
-	ui.TooltipBase(c, tab.Description(path), func(tip ui.Element) {
+	a.wrappedTooltip(c, tab.Description(path), func() string { return path })
+}
+
+func (a *App) wrappedTooltip(c *ui.Context, anchor ui.Element, text func() string) {
+	ui.TooltipBase(c, anchor, func(tip ui.Element) {
 		tokens := a.tk
 		width, _ := c.Size()
 		inset := theme.Px(8)
-		tip.AttachTo(tab, ui.AnchorBottom, ui.AnchorTop).AttachEdgeMargin(inset).Margin(theme.Px(6), 0, 0, 0).
+		tip.AttachTo(anchor, ui.AnchorBottom, ui.AnchorTop).AttachEdgeMargin(inset).Margin(theme.Px(6), 0, 0, 0).
 			MaxWidth(min(theme.Px(480), max(1, width-2*inset))).Padding(theme.Px(4), inset).
 			Radius(tokens.RSm()).Background(tokens.Raised).Border(1, tokens.Bd2)
 		if a.look.contrast {
@@ -257,7 +261,7 @@ func (a *App) tabPathTooltip(c *ui.Context, tab ui.Element, path string) {
 				tip.Shadow(shadow.X, shadow.Y, shadow.Blur, shadow.Spread, shadow.Color)
 			}
 		}
-		tip.Children(func() { ui.Text(c, path).FontSize(theme.FsCap).LineHeight(theme.LhUI).TextColor(tokens.Tx1) })
+		tip.Children(func() { ui.Text(c, text()).FontSize(theme.FsCap).LineHeight(theme.LhUI).TextColor(tokens.Tx1) })
 	})
 }
 

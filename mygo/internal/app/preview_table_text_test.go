@@ -26,7 +26,7 @@ func TestPreviewPartsKeepAllBytes(test *testing.T) {
 	}
 }
 
-func TestMarkdownFullPreviewDoesNotBuildOrWriteGrid(test *testing.T) {
+func TestMarkdownDefaultsToGridAndKeepsFullViewOptional(test *testing.T) {
 	app, tester := demoIDE(test)
 	app.ide.openFile("docs/api.md", true)
 	tab := app.ide.cur()
@@ -38,13 +38,8 @@ func TestMarkdownFullPreviewDoesNotBuildOrWriteGrid(test *testing.T) {
 			table = segment
 		}
 	}
-	if table == nil || table.tbl != nil || !tester.HasText(table.raw) {
-		test.Fatal("默认应显示表格原文，不建单元格网格")
-	}
-	app.setPreviewGrid(tab, true)
-	tester.Frame()
-	if table.tbl == nil {
-		test.Fatal("明确选择表格后才建网格")
+	if table == nil || table.tbl == nil || !tab.showsTableGrid() {
+		test.Fatal("Markdown 默认应显示可编辑网格")
 	}
 	app.setPreviewGrid(tab, false)
 	app.toggleMdReadOnly(tab)
@@ -63,14 +58,35 @@ func TestRecordPreviewUsesOriginalFields(test *testing.T) {
 	tab := &ideTab{id: "data.csv", path: "data.csv", viewer: "table", vw: &viewerState{loaded: true, wb: book}}
 	tester := ui.NewTester(func(c *ui.Context) { app.tableView(c, tab) }, 420, 400)
 	tester.Frame()
-	if tab.vw.tvs != nil || !tester.HasText("带,逗号\n与换行") {
-		test.Fatal("全文应直接使用已解码的字段，保留换行，不预建网格")
+	if tab.vw.tvs[0] == nil || !tab.showsTableGrid() {
+		test.Fatal("CSV 默认应建立网格，不能退回记录视图")
 	}
+	tab.showCellDetail(book.Sheets[0].Cell(1, 1))
+	tester.Frame()
+	if !tester.HasText("单元格全文") || tab.cellDetail.value != "带,逗号\n与换行" || !tab.showsTableGrid() {
+		test.Fatal("阅读长字段应保留换行及底层表格")
+	}
+	tester.Key(0, ui.KeyEscape)
+	app.setPreviewGrid(tab, false)
+	tester.Frame()
 	if err := tester.Click("下一条"); err != nil {
 		test.Fatal(err)
 	}
 	tester.Frame()
 	if !tester.HasText("第二条") || !tester.HasText("（空）") {
 		test.Fatal("翻记录应显示对应行与空字段")
+	}
+}
+
+func TestLongCellKeepsGridAndOriginalText(test *testing.T) {
+	value := strings.Repeat("说明🌱", 1600)
+	if mdGridOverBudget(mdSplitSegs("| 说明 |\n| --- |\n| " + value + " |\n")) {
+		test.Fatal("单个长字段不能使表格降级")
+	}
+	if hint := tableHoverText(value); !utf8.ValidString(hint) || !strings.Contains(hint, "右键") || len(hint) >= len(value) {
+		test.Fatal("超长悬浮提示应有界且提供全文入口")
+	}
+	if text := "第一行\n第二行"; tableHoverText(text) != text {
+		test.Fatal("普通多行字段应完整显示")
 	}
 }

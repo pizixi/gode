@@ -143,7 +143,7 @@ func (tv *tableView) setHeader(sh *tabular.Sheet, header bool) {
 		}
 		u := textWidthUnits(title) + 3 // 留出排序箭头的位置
 		for i := 0; i < sample; i++ {
-			if n := textWidthUnits(sh.Cell(i, j)); n > u {
+			if n := textWidthUnits(runePrefix(sh.Cell(i, j), 42)); n > u {
 				u = n
 			}
 		}
@@ -384,6 +384,7 @@ func fmtNum(f float64) string {
 // ───────── 界面 ─────────
 
 func (a *App) tableView(c *ui.Context, tb *ideTab) {
+	defer a.tableCellDialog(c, tb)
 	if tb.buf != nil { // 从源码标签切回预览:文本缓冲区在这一帧才释放(见 textAsTable)
 		tb.buf, tb.st = nil, nil
 	}
@@ -397,6 +398,12 @@ func (a *App) tableView(c *ui.Context, tb *ideTab) {
 		v.sheet = 0
 	}
 	sh := &wb.Sheets[v.sheet]
+	if v.inspectFirst {
+		v.inspectFirst = false
+		if len(sh.Rows) > 1 && sh.Cols > 0 {
+			tb.showCellDetail(sh.Cell(1, min(1, sh.Cols-1)))
+		}
+	}
 	ext := strings.ToLower(path.Ext(tb.path))
 	a.viewerBar(c, func() {
 		a.previewTableMode(c, tb)
@@ -404,7 +411,7 @@ func (a *App) tableView(c *ui.Context, tb *ideTab) {
 		if kit.Tog(c, !v.noHeader, "tbl-hdr", kit.TogOpt{Label: "首行作表头"}) {
 			v.noHeader = !v.noHeader
 		}
-		if !tb.tableGrid {
+		if !tb.showsTableGrid() {
 			ui.Text(c, v.info).FontSize(theme.FsCap).TextColor(t.Tx3).SingleLine().Shrink(1).MinWidth(0)
 		}
 	}, func() {
@@ -418,7 +425,7 @@ func (a *App) tableView(c *ui.Context, tb *ideTab) {
 	if len(wb.Sheets) > 1 {
 		defer a.tblSheetTabs(c, tb, v, wb)
 	}
-	if !tb.tableGrid {
+	if !tb.showsTableGrid() {
 		a.tableRecordView(c, tb, sh)
 		return
 	}
@@ -531,11 +538,18 @@ func (a *App) tableView(c *ui.Context, tb *ideTab) {
 		}
 	}
 	tv.list.HeaderCell = func(cell ui.Element, col int) {
+		if tv.start == 1 && col > 0 && col-1 < len(tv.vis) {
+			index := tv.vis[col-1]
+			value := sh.Cell(0, index)
+			if value != "" && (cell.Truncated() || value != tv.colTitle(index) || strings.ContainsAny(tv.colTitle(index), "\r\n")) {
+				a.tableCellTooltip(c, cell, value)
+			}
+		}
 		if col > 0 && col-1 < len(tv.vis) && selCols[tv.allCols[tv.vis[col-1]].ID] {
 			cell.Background(t.Ac.Alpha(0.13)).BorderWidth(0, 0, 2, 0).BorderColor(t.Ac)
 		}
 	}
-	tv.list.HeaderMenu = func(m *ui.Menu, col int) { a.tblHeaderMenu(m, tv, sh, col) }
+	tv.list.HeaderMenu = func(m *ui.Menu, col int) { a.tblHeaderMenu(m, tb, tv, sh, col) }
 	tv.list.CellMenu = func(m *ui.Menu, row, col int) { a.tblCellMenu(m, tb, tv, sh, row, col) }
 	// Key 必须在构造 Table 之前给(构造之后再 .Key 会 panic:Key on a Table, whose state was initialized)
 	ui.Table(c.Key("tbl-"+tb.id+"-"+strconv.Itoa(tv.sheet)), tv.list, tv.cols, n, func(row, col int) {
@@ -553,7 +567,12 @@ func (a *App) tableView(c *ui.Context, tb *ideTab) {
 		if col-1 >= len(tv.vis) {
 			return
 		}
-		ui.Text(c, sh.Cell(r, tv.vis[col-1])).FontSize(theme.Px(12)).TextColor(t.Tx1).SingleLine()
+		value := sh.Cell(r, tv.vis[col-1])
+		display := clipRunes(value, 256)
+		label := ui.Text(c, display).FillWidth().MinWidth(0).FontSize(theme.Px(12)).TextColor(t.Tx1).SingleLine()
+		if label.Truncated() || display != value || strings.ContainsAny(display, "\r\n") {
+			a.tableCellTooltip(c, label, value)
+		}
 	}).Grow(1).MinHeight(0)
 	if tv.list.Shortcut(c, ui.Cmd, ui.KeyC) {
 		a.tblCopy(tv, sh)
@@ -595,7 +614,7 @@ func (a *App) tblColumnsMenu(m *ui.Menu, tv *tableView) {
 	}
 }
 
-func (a *App) tblHeaderMenu(m *ui.Menu, tv *tableView, sh *tabular.Sheet, col int) {
+func (a *App) tblHeaderMenu(m *ui.Menu, tab *ideTab, tv *tableView, sh *tabular.Sheet, col int) {
 	if col <= 0 || col-1 >= len(tv.vis) {
 		if len(tv.allCols) > len(tv.vis) && menuItem(m, "显示全部列").Chosen() {
 			tv.hidden = map[int]bool{}
@@ -605,6 +624,9 @@ func (a *App) tblHeaderMenu(m *ui.Menu, tv *tableView, sh *tabular.Sheet, col in
 	}
 	j := tv.vis[col-1]
 	id := tv.allCols[j].ID
+	if tv.start == 1 {
+		a.cellDetailItem(m, tab, sh.Cell(0, j))
+	}
 	if m.Item("升序").Checked(tv.sort.Column == id && !tv.sort.Descending).Chosen() {
 		tv.sort = ui.SortOrder{Column: id}
 	}
@@ -658,6 +680,7 @@ func (a *App) tblCellMenu(m *ui.Menu, tab *ideTab, tv *tableView, sh *tabular.Sh
 	}
 	j := tv.vis[col-1]
 	val := sh.Cell(r, j)
+	a.cellDetailItem(m, tab, val)
 	if menuItem(m, "复制单元格").Chosen() {
 		a.copyOut(val, "单元格")
 	}

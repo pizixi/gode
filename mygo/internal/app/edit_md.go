@@ -218,9 +218,6 @@ func (a *App) mdEnsure(tb *ideTab) *mdState {
 	md.unsafe = mdUnsafeSegs(segs)
 	md.hasTable = mdSegsHaveTable(segs) || md.unsafe != "" && mdHasTableDelimiter(body)
 	md.largeTable = md.hasTable && mdGridOverBudget(segs)
-	if md.largeTable {
-		tb.tableGrid = false
-	}
 	md.reader = nil
 	md.notes = 0
 	md.body = mdBodySplit{}
@@ -339,6 +336,7 @@ func (a *App) rtSpans(p int, st richtext.ParagraphStyle, spans []ui.Span) []ui.S
 
 // mdView 是 Markdown 标签的所见即所得内容(顶部已有面包屑条)。
 func (a *App) mdView(c *ui.Context, tb *ideTab) {
+	defer a.tableCellDialog(c, tb)
 	md := a.mdEnsure(tb)
 	ui.Column(c).Grow(1).MinHeight(0).Children(func() {
 		if md.hasTable {

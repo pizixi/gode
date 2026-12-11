@@ -90,7 +90,7 @@ func (a *App) mdSegsView(c *ui.Context, tb *ideTab, md *mdState) {
 				var changed *mdSeg
 				for i, s := range md.segs {
 					if s.table {
-						if !tb.tableGrid {
+						if !tb.showsTableGrid() {
 							a.previewTableText(c.Key("md-raw-"+tb.id+"-"+itoa(i)), s.raw, true)
 						} else if a.mdTableView(c, tb, md, i, s) {
 							changed = s
@@ -188,7 +188,7 @@ func (a *App) mdTableView(c *ui.Context, tb *ideTab, md *mdState, idx int, s *md
 						}
 						key := keyOf(rr, cc)
 						if md.tblEdit != key { // 渲染态:行内代码胶囊 / 粗体 / 链接,点一下进入编辑(edit_md_cell.go)
-							a.mdCellView(c, key, *p, rr < 0, tbl.align[cc], cc == n-1, weights[cc], func() { md.mdGoCell(key); a.frameSoon() })
+							a.mdCellView(c, tb, key, *p, rr < 0, tbl.align[cc], cc == n-1, weights[cc], func() { md.mdGoCell(key); a.frameSoon() })
 							continue
 						}
 						a.mdCellTab(c, md, tbl, rr, cc, keyOf)
@@ -231,7 +231,7 @@ func (a *App) mdTableView(c *ui.Context, tb *ideTab, md *mdState, idx int, s *md
 								})
 							}
 						}
-						kit.CtxMenu(in, func(m *ui.Menu) { a.mdTableMenu(m, md, s, rr, cc) })
+						kit.CtxMenu(in, func(m *ui.Menu) { a.cellDetailItem(m, tb, *p); a.mdTableMenu(m, md, s, rr, cc) })
 					}
 					ui.Row(c).Width(mdDelW).Shrink(0).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
 						if rr >= 0 {
