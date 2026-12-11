@@ -50,3 +50,9 @@
 - macOS 更新源保持 `appcast.json` 的平铺字段和 `stable` 条目。`update.Runner.Run` 在 `a.bg` 内同步运行；不要用异步 `Start` 紧接着取消同一个上下文。Windows 当前不自动更新，从发布页手动下载。
 - 全平台发布优先读取 `docs/releases/v<版本>.md` 的更新条目；未提供时汇总上一版本标签之后的提交。GitHub Release 与 macOS 更新源使用同一份说明。
 - `scripts/mygo-dragtrace.patch` 仅用于调查 macOS 原生拖动与框架回退的窗口坐标，不随正式版应用。排查时使用独立的 MyGo 副本和本机 `go.work`，不修改模块缓存。
+
+## Windows 集中验证（`2ba5cec`）
+
+- Windows x64、Go 1.27.4：工具链的 `gofmt -l .` 无输出，`go vet ./...`、`go build ./...` 通过。以隔离的 `GODE_HOME` 及测试专用 Git 配置（身份和 `core.autocrlf=false`）运行 `go test -count=1 ./...`：15 个包通过，7 个包无用例，3 个包失败；没有跳过应用包。
+- 文件打开的排队取消、迟到结果、跨分栏共享、失败重试、编码和超限分流，以及 Windows 多根演示工作区已有自动回归。日志包连续两轮通过。竞态检查在 PowerShell 中设置 `$env:CGO_ENABLED='1'` 后运行 `go test -race -ldflags=-linkmode=external -count=1 -run 'Test(TextOpen|CancelableFileRead|ReadSizedText|ScopeHoverOverCursorAncestor|ChangingLogReleasesPreviousFile|LogLineFormat|Rotation|PaletteFilePosition|TermStartUsesBounded|ImportPatchReportsFailures)' ./internal/app ./internal/workspace ./internal/diag ./internal/prefs`，四个包的选定用例均通过。本机默认链接的竞态测试程序未能启动，显式外部链接可运行。
+- 尚未通过的包：`internal/app`（包括项目替换、外部文件临时目录占用、设置及终端交互），`internal/lsp`（文件 URI、Node 版本目录排序、归档路径校验），`internal/term`（五项集成测试硬编码 `/bin/sh`）。旧提交 `1ed5c7b` 上也复现了项目替换、外部文件清理、命令面板说明搜索、URI 往返和 Shell 启动等失败；未逐个归因全部失败。全量未绿，本轮未启动开发版做 computer use 实测，也没有窗口截图。
