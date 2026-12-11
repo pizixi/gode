@@ -148,6 +148,7 @@
   state.commandNavigation = params.get('term') === 'commands' || params.get('right') === 'commands';
   state.diffOperation = params.get('operation');
   state.paletteLoad = params.get('palette');
+  state.paletteQuery = params.get('palette-query') || '';
   state.paletteIgnored = params.get('palette-ignored') === '1';
   state.restore = params.get('restore') !== '0';
   const sessionEditor = () => {
@@ -364,13 +365,30 @@
     dialog.remove();
     $('.ib[data-action="palette-open"]')?.focus();
   }
+  function paletteFileRows(query) {
+    const position = query.trim().match(/^(.*?):([1-9]\d*)(?::([1-9]\d*))?$/);
+    if (position && !position[1]) return `<div class="row"><span class="grow">转到第 ${position[2]} 行</span><span class="t3">当前文件</span></div>`;
+    const needle = (position ? position[1] : query).trim().replaceAll('\\', '/').toLowerCase();
+    const matches = ['api/src', 'web/src'].filter(dir => {
+      const path = `${dir}/router.rs`;
+      let start = 0;
+      for (const char of needle) {
+        const index = path.indexOf(char, start);
+        if (index < 0) return false;
+        start = index + 1;
+      }
+      return true;
+    });
+    return matches.map(dir => `<div class="row"><span class="grow">router.rs</span><span class="t3">${dir}</span></div>`).join('') || '<div class="row t3">没有匹配的项</div>';
+  }
   function showPalettePreview() {
     const mode = state.paletteLoad === 'files' ? '快速打开文件' : state.paletteLoad === 'commands' ? '执行命令' : '搜索命令与文件';
-    const items = state.paletteLoad === 'files' ? '<div class="row"><span class="grow">router.rs</span><span class="t3">api/src</span></div><div class="row"><span class="grow">router.rs</span><span class="t3">web/src</span></div>' : `<div class="row">Git：打开提交图谱</div><button class="row" ${action('right-files')}>${ic('folder', 's12')}在右侧显示文件树</button>` + (state.page === 'work' ? `<button class="row" ${action('completion-open')}>触发代码补全 <kbd>Ctrl+Space</kbd></button>` : '');
+    const items = state.paletteLoad === 'files' ? `<div id="palette-file-rows">${paletteFileRows(state.paletteQuery)}</div>` : `<div class="row">Git：打开提交图谱</div><button class="row" ${action('right-files')}>${ic('folder', 's12')}在右侧显示文件树</button>` + (state.page === 'work' ? `<button class="row" ${action('completion-open')}>触发代码补全 <kbd>Ctrl+Space</kbd></button>` : '');
     const extra = state.paletteLoad === 'loading' ? '<div class="row t3" role="status">正在查找文件…</div>' : '';
     const rules = state.paletteLoad === 'files' ? IDE.ignoreRulesToggle(state.paletteIgnored, 'palette-ignored') : '';
     $('#vmain').insertAdjacentHTML('beforeend', `<dialog id="palette-loading" aria-label="${mode}"><div class="dlg save-before"><div class="inp search-field">${ic('search', 's16')}<input class="grow" aria-label="${mode}" placeholder="${mode}" data-search-value="paletteQuery" autofocus>${rules}</div>${items}${extra}<button class="btn ghost" ${action('palette-close')}>关闭</button></div></dialog>`);
     const dialog = $('#palette-loading');
+    dialog.querySelector('input').value = state.paletteQuery;
     dialog.addEventListener('cancel', event => { event.preventDefault(); closePalettePreview(); });
     dialog.showModal();
   }
@@ -807,7 +825,11 @@
       return;
     }
     const searchValue = event.target.dataset.searchValue;
-    if (searchValue) { state[searchValue] = event.target.value; return; }
+    if (searchValue) {
+      state[searchValue] = event.target.value;
+      if (searchValue === 'paletteQuery' && $('#palette-file-rows')) $('#palette-file-rows').innerHTML = paletteFileRows(state.paletteQuery);
+      return;
+    }
     const key = event.target.dataset.pref;
     if (!key) return;
     state[key] = key === 'frost' ? event.target.checked : Number(event.target.value);

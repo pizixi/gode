@@ -1,7 +1,6 @@
 package app
 
 import (
-	"path"
 	"strconv"
 	"strings"
 )
@@ -91,38 +90,12 @@ func (a *App) gotoLineInCurrent(line, col int) {
 	}
 }
 
-// paletteGotoLine 处理命令面板里的「:行号」或带路径的 :行号打开项。
-func (a *App) paletteGotoLine(q string) bool {
-	p, line, col, ok := parsePathLine(q)
-	if !ok {
-		return false
-	}
-	if p == "" {
-		tb := a.ide.cur()
-		if tb == nil || tb.buf == nil || tb.diff {
-			a.toast = "先打开要编辑的文件"
-			return true
-		}
-		a.gotoLineInCurrent(line, col)
-		return true
-	}
-	a.openFileAtLine(p, line, col)
-	a.screen = ScreenWork
-	return true
-}
-
 // paletteOpenFile 命令面板选中文件项:支持查询里带 :行号。
 func (a *App) paletteOpenFile(p, query string) {
-	if i := strings.LastIndex(query, ":"); i > 0 {
-		head, tail := strings.TrimSpace(query[:i]), strings.TrimSpace(query[i+1:])
-		if line, col, ok := parseLineCol(tail); ok {
-			if head == p || fuzzy(head, p) >= 0 || fuzzy(head, path.Base(p)) >= 0 || strings.HasSuffix(p, head) {
-				a.openFileAtLine(p, line, col)
-				a.screen = ScreenWork
-				return
-			}
-		}
+	if _, line, col, ok := parsePathLine(query); ok {
+		a.openFileAtLine(p, line, col)
+	} else {
+		a.ide.openFile(p, true)
 	}
-	a.ide.openFile(p, true)
 	a.screen = ScreenWork
 }

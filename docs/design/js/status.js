@@ -19,6 +19,7 @@
     ['按编码重新打开', '识别 UTF-8 和 UTF-16 的字节顺序标记。编码无效时提供重开菜单，支持 UTF-8、UTF-16 LE/BE 和 GB18030。切换前确认未保存的修改，正常保存保留所选文件编码。预览：#page=work&amp;encoding=invalid 或 loading；演示版：GODE_ED=file-encoding:invalid、loading 或 gb18030。', '已实现 · 未实机测试'],
     ['大文本只读查看', '普通编辑上限 8 MiB。可后台分页读 UTF-8 日志和文本，每页最多 256 KiB 或 512 行。分页、按行跳转和跨页查找统一识别 LF、CRLF 和 CR，支持复制。演示版从内存沙盒分页读取。预览：#page=work&amp;large-text=entry、loading、ready 或 error；演示版：GODE_ED=large-text:对应状态。', '已实现 · 未实机测试'],
     ['快速打开和执行命令', '复用命令面板，Ctrl/⌘+P 只找文件，Ctrl/⌘+Shift+P 只列命令。同名文件显示根目录与相对路径。快速打开的输入框右侧可切换是否遵循忽略规则，作用于本次文件查找。设计稿用 #page=work&amp;palette=files 查看默认状态，加上 &amp;palette-ignored=1 查看包含忽略文件。演示版用 GODE_ED=palette-mode:files、palette-mode:files-ignored 或 palette-mode:commands 查看。', '已实现 · 未实机测试'],
+    ['快速打开到行和列', '输入 router:18:5，只用路径部分查找文件，保留得分最高的 20 项；回车或点击都在所选文件定位。只输入 :18:5 时跳转当前文件，不查找项目。没有匹配时不打开错误标签。预览：#page=work&amp;palette=files&amp;palette-query=router:18:5；演示版：GODE_ED=palette-mode:files-line。', '已实现 · 未实机测试'],
     ['命令面板后台查找', '命令立即可用。最多缓存 5,000 个文件路径，预览只读取开头 32 KiB，结果更新时保留选中项。预览：#page=work&amp;palette=loading；演示版：GODE_ED=palette-loading。', '已实现 · 未实机测试'],
     ['编辑器工作台', '文件、搜索、源代码管理、编辑器标签与底部面板共用同一工作台。真实模式不初始化演示项目数据。', '已实现 · 更新 MyGo 后未实机测试'],
     compactToolbar,

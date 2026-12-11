@@ -14,6 +14,7 @@ func TestParsePathLine(t *testing.T) {
 		{":10:5", "", 9, 4, true},
 		{"src/router.rs:42", "src/router.rs", 41, 0, true},
 		{"router.rs:3:8", "router.rs", 2, 7, true},
+		{`C:\项目\router.rs:3:8`, `C:\项目\router.rs`, 2, 7, true},
 		{"foo", "", 0, 0, false},
 		{":", "", 0, 0, false},
 	}

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -27,6 +28,9 @@ func TestFuzzy(t *testing.T) {
 	}
 	if fuzzy("rou", "router.rs") <= fuzzy("rou", "xx_r_o_u") {
 		t.Fatal("连续命中应得分更高")
+	}
+	if fuzzy("路A", strings.Repeat("长目录/", 100)+"路由API.go") < 0 {
+		t.Fatal("长路径中的有效匹配不应因位置扣分而消失")
 	}
 }
 
@@ -107,6 +111,59 @@ func TestPaletteOpenFile(t *testing.T) {
 	tt.Frame()
 	if a.ide.cur() == nil || a.ide.cur().path != "src/main.rs" {
 		t.Fatalf("应打开 src/main.rs:cur=%v", a.ide.cur())
+	}
+}
+
+func TestPaletteFilePositionUsesSelectedMatch(test *testing.T) {
+	app, tester := newTestApp(test)
+	app.openPaletteMode("files")
+	app.pq.query = "routr:1:2"
+	tester.Frame()
+	items := app.palItems()
+	if len(items) < 2 {
+		test.Fatalf("模糊文件名带行列应保留候选，得到 %v", items)
+	}
+	tester.Key(0, ui.KeyDown)
+	tester.Frame()
+	app.pq.query = "routr:1:4"
+	tester.Frame()
+	tester.Key(0, ui.KeyEnter)
+	tester.Frame()
+	tab := app.ide.cur()
+	if tab == nil || tab.path != items[1].path || tab.st == nil {
+		test.Fatalf("应打开第二个匹配文件 %s", items[1].path)
+	}
+	if pos := tab.st.CursorPos(); pos.Line != 0 || pos.Col != 3 {
+		test.Fatalf("应使用最新行列，实际为 %+v", pos)
+	}
+}
+
+func TestPaletteLineWithoutFileSkipsCatalog(test *testing.T) {
+	app := New(Options{Demo: true})
+	app.openPaletteMode("files")
+	app.pq.query = ":18:5"
+	epoch := app.ide.filesEpoch
+	if items := app.palItems(); len(items) != 1 || items[0].right != "当前文件" || epoch != app.ide.filesEpoch {
+		test.Fatal("当前文件定位不应触发项目枚举")
+	}
+}
+
+func TestPaletteRankingStableAtLimit(test *testing.T) {
+	app := New(Options{Demo: true})
+	var paths []string
+	for index := range 40 {
+		paths = append(paths, "目录"+itoa(index+10)+"/route.txt")
+	}
+	app.ide.pickerCatalog = searchCatalog{files: append(paths, "route.txt")}
+	app.openPaletteMode("files")
+	items := app.rankedPaletteFiles("route")
+	if len(items) != 20 || items[0].path != "route.txt" {
+		test.Fatal("应保留得分最高的 20 项，包括排在末尾的更好匹配")
+	}
+	for index, item := range items[1:] {
+		if item.path != paths[index] {
+			test.Fatalf("同分项顺序改变：%s，应为 %s", item.path, paths[index])
+		}
 	}
 }
 

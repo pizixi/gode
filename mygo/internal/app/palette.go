@@ -1,6 +1,7 @@
 package app
 
 import (
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -24,11 +25,14 @@ type palState struct {
 	sub            string // "" = 主列表;"theme" = 主题二级列表
 	origPal        string // 进入主题列表时的主题,Esc 时还原
 	lastSel        int    // 上一帧的选中项(变了才滚动到可见)
-	lastQ          string
+	filter         string
+	lastFilter     string
 	listSt         ui.ScrollState
 	preview        string
 	previewLines   []string
 	previewWork    *palettePreviewWork
+	diskCheck      *paletteDiskCheck
+	fileHint       string
 	rankQ          string
 	rankEpoch      uint64
 	ranked         []scored
@@ -112,31 +116,34 @@ func descHit(q, desc string) bool {
 // fuzzy 是子序列模糊匹配:返回得分(越大越好),不匹配为 -1。
 // 连续命中、词首命中与靠前命中加分,与 VS Code 的快速打开手感接近。
 func fuzzy(q, s string) int {
-	if q == "" {
+	return fuzzyScore([]rune(strings.ToLower(q)), s)
+}
+
+func fuzzyScore(query []rune, text string) int {
+	if len(query) == 0 {
 		return 0
 	}
-	qr := []rune(strings.ToLower(q))
-	sr := []rune(strings.ToLower(s))
-	score, qi, prev := 0, 0, -2
-	for i, r := range sr {
-		if qi >= len(qr) || r != qr[qi] {
-			continue
+	score, matched, index, lastMatch := 0, 0, 0, -2
+	var previous rune
+	for _, char := range text {
+		if unicode.ToLower(char) == query[matched] {
+			score += 10 - index/8
+			if lastMatch == index-1 {
+				score += 8
+			}
+			if index == 0 || !unicode.IsLetter(previous) && !unicode.IsDigit(previous) {
+				score += 6
+			}
+			matched++
+			if matched == len(query) {
+				return max(score, 0)
+			}
+			lastMatch = index
 		}
-		score += 10
-		if prev == i-1 {
-			score += 8 // 连续
-		}
-		if i == 0 || !unicode.IsLetter(sr[i-1]) && !unicode.IsDigit(sr[i-1]) {
-			score += 6 // 词首
-		}
-		score -= i / 8 // 越靠前越好
-		prev = i
-		qi++
+		previous = char
+		index++
 	}
-	if qi < len(qr) {
-		return -1
-	}
-	return score
+	return -1
 }
 
 // palCommands 是全部命令;common 标记「欢迎列表」里出现的常用项。
@@ -259,6 +266,8 @@ func (a *App) palCommands() (cmds []palItem, common map[int]bool) {
 // palItems 按当前查询产出要显示的项(已按组排好)。
 func (a *App) palItems() []palItem {
 	q := strings.TrimSpace(a.pq.query)
+	a.pq.filter = q
+	a.pq.fileHint = ""
 	if a.pq.sub == "theme" {
 		var out []palItem
 		for _, p := range theme.Palettes {
@@ -270,9 +279,20 @@ func (a *App) palItems() []palItem {
 		}
 		return out
 	}
+	fileQuery := q
+	if a.pq.mode != "commands" {
+		if prefix, line, col, ok := parsePathLine(q); ok {
+			if prefix == "" {
+				return []palItem{{group: "命令", icon: "list", title: "转到第 " + itoa(line+1) + " 行",
+					right: "当前文件", desc: "在当前编辑器标签跳到该行并选中。", run: func() { a.gotoLineInCurrent(line, col) }}}
+			}
+			fileQuery = prefix
+			a.pq.filter = fileQuery
+		}
+	}
 	var cmds []palItem
 	var common map[int]bool
-	if a.pq.mode != "files" {
+	if a.pq.mode != "files" && fileQuery == q {
 		cmds, common = a.palCommands()
 	}
 	var cs, fs []scored
@@ -295,13 +315,6 @@ func (a *App) palItems() []palItem {
 			cs = append(cs, scored{cm, -1000, i})
 		}
 	}
-	if p, line, col, ok := parsePathLine(q); ok && p == "" {
-		fs = append(fs, scored{palItem{
-			group: "命令", icon: "list", title: "转到第 " + itoa(line+1) + " 行",
-			right: "当前文件", desc: "在当前编辑器标签跳到该行并选中。",
-			run: func() { a.gotoLineInCurrent(line, col) },
-		}, 1000, 0})
-	}
 	if a.pq.mode == "commands" {
 		// 命令模式直接使用已匹配的命令。
 	} else if q == "" {
@@ -320,16 +333,14 @@ func (a *App) palItems() []palItem {
 			}
 			fs = append(fs, scored{a.fileItem(p), 0, i})
 		}
-	} else {
-		fs = append(fs, a.rankedPaletteFiles(q)...)
-		if cand := a.paletteAbsFile(q); cand != nil {
-			fs = append([]scored{*cand}, fs...)
+	} else if candidate, explicit := a.paletteAbsFile(fileQuery); explicit {
+		if candidate != nil {
+			fs = append(fs, *candidate)
 		}
+	} else {
+		fs = a.rankedPaletteFiles(filepath.ToSlash(fileQuery))
 	}
 	sort.SliceStable(cs, func(i, j int) bool { return cs[i].score > cs[j].score })
-	if len(fs) > 20 {
-		fs = fs[:20]
-	}
 	order := [][]scored{cs, fs}
 	if q != "" {
 		order = [][]scored{fs, cs}
@@ -348,25 +359,15 @@ type scored struct {
 	score, ord int
 }
 
-// fileNameBonus:查询命中文件名(而不是目录)时加分。
-func fileNameBonus(q, p string) int {
-	name := p[strings.LastIndex(p, "/")+1:]
-	if fuzzy(q, name) >= 0 {
-		return 20
-	}
-	return 0
-}
-
 func (a *App) fileItem(p string) palItem {
 	dir := ""
 	if i := strings.LastIndex(p, "/"); i >= 0 {
 		dir = p[:i]
 	}
 	name := p[strings.LastIndex(p, "/")+1:]
-	q := a.pq.query
 	return palItem{group: "文件", icon: fileIcon(name), title: name, right: dir, path: p, desc: p,
 		run: func() {
-			a.paletteOpenFile(p, q)
+			a.paletteOpenFile(p, a.pq.query)
 		}}
 }
 
@@ -407,7 +408,9 @@ func (a *App) paletteView(c *ui.Context) {
 	}
 	// 上下 / 回车只在面板开着时处理;输入框不吃 Up / Down
 	items := a.palItems()
-	if a.pq.query == a.pq.lastQ && a.pq.selectedKey != "" {
+	if a.pq.filter != a.pq.lastFilter {
+		a.pq.sel = 0
+	} else if a.pq.selectedKey != "" {
 		for i, item := range items {
 			if paletteItemKey(item) == a.pq.selectedKey {
 				a.pq.sel = i
@@ -494,10 +497,6 @@ func (a *App) paletteView(c *ui.Context) {
 						return
 					}
 					in.OnSubmit(func() {
-						if a.pq.mode != "commands" && a.paletteGotoLine(strings.TrimSpace(a.pq.query)) {
-							a.closePalette()
-							return
-						}
 						run(a.pq.sel)
 					})
 					in.OnShortcut(0, ui.KeyEscape, func() { a.closePalette() })
@@ -520,10 +519,8 @@ func (a *App) paletteView(c *ui.Context) {
 					ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() { kit.Kbd(c, "esc"); ui.Text(c, "关闭") })
 					ui.Spacer(c).Grow(1)
 					hint := "共 " + itoa(len(items)) + " 项"
-					if a.pq.demoScanning || a.ide.filesScan != nil && a.pq.query != "" {
-						hint = "正在查找文件…"
-					} else if a.ide.pickerCatalog.capped && a.pq.mode != "commands" && a.pq.query != "" {
-						hint = "文件范围已达上限"
+					if a.pq.fileHint != "" {
+						hint = a.pq.fileHint
 					}
 					ui.Text(c, hint)
 				})
@@ -541,10 +538,7 @@ func (a *App) paletteView(c *ui.Context) {
 func (a *App) palList(c *ui.Context, items []palItem, run func(int)) {
 	t := a.tk
 	st := &a.pq.listSt
-	if a.pq.sel != a.pq.lastSel || a.pq.query != a.pq.lastQ {
-		if a.pq.query != a.pq.lastQ {
-			a.pq.sel = 0
-		}
+	if a.pq.sel != a.pq.lastSel || a.pq.filter != a.pq.lastFilter {
 		top, h := palRowY(items, a.pq.sel)
 		switch {
 		case top < st.Y+palCapH && a.pq.sel == 0:
@@ -557,7 +551,7 @@ func (a *App) palList(c *ui.Context, items []palItem, run func(int)) {
 		if st.Y < 0 {
 			st.Y = 0
 		}
-		a.pq.lastSel, a.pq.lastQ = a.pq.sel, a.pq.query
+		a.pq.lastSel, a.pq.lastFilter = a.pq.sel, a.pq.filter
 	}
 	kit.VScroll(c).Key("pal-list").TrackScroll(st).Grow(1).MinWidth(0).Children(func() {
 		ui.Column(c).Padding(4).Children(func() {
@@ -610,7 +604,7 @@ func (a *App) palList(c *ui.Context, items []palItem, run func(int)) {
 					}
 				})
 			}
-			if len(items) == 0 {
+			if len(items) == 0 && a.pq.fileHint != paletteScanningHint {
 				ui.Row(c).Height(60).Justify(ui.Center).AlignItems(ui.Center).TextColor(t.Tx3).Children(func() { ui.Text(c, "没有匹配的项") })
 			}
 		})

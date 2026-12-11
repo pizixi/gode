@@ -4,7 +4,6 @@ import (
 	"context"
 	"io"
 	"os"
-	"sort"
 	"strings"
 	"time"
 
@@ -17,21 +16,23 @@ type fileListScan struct {
 	ignored bool
 }
 
+const paletteScanningHint = "正在查找文件…"
+
 func (a *App) paletteFiles() []string {
 	d := a.ide
 	if a.pq.demoScanning {
 		return nil
 	}
 	includeIgnored := a.pq.includeIgnored
-	if d.pickerCatalog.files != nil && d.pickerCatalog.ignored == includeIgnored {
-		return d.pickerCatalog.files
-	}
 	if d.filesScan != nil {
 		if d.filesScan.ignored == includeIgnored {
 			return nil
 		}
 		d.filesScan.cancel()
 		d.filesScan = nil
+	}
+	if d.pickerCatalog.files != nil && d.pickerCatalog.ignored == includeIgnored {
+		return d.pickerCatalog.files
 	}
 	roots := a.searchRoots()
 	if a.win == nil {
@@ -62,6 +63,15 @@ func (a *App) paletteFiles() []string {
 func (a *App) rankedPaletteFiles(q string) []scored {
 	paths := a.paletteFiles()
 	pq := &a.pq
+	if paths == nil {
+		if pq.demoScanning || a.ide.filesScan != nil {
+			pq.fileHint = paletteScanningHint
+		}
+		return nil
+	}
+	if a.ide.pickerCatalog.capped {
+		pq.fileHint = "文件范围已达上限"
+	}
 	if pq.rankQ == q && pq.rankEpoch == a.ide.filesEpoch {
 		return pq.ranked
 	}
@@ -70,16 +80,32 @@ func (a *App) rankedPaletteFiles(q string) []scored {
 		path  string
 		score int
 	}
-	var matches []candidate
-	for _, p := range paths {
-		if rank := fuzzy(q, p); rank >= 0 {
-			matches = append(matches, candidate{path: p, score: rank + fileNameBonus(q, p)})
+	var best [20]candidate
+	count := 0
+	query := []rune(strings.ToLower(q))
+	for _, path := range paths {
+		score := fuzzyScore(query, path)
+		if score < 0 {
+			continue
 		}
+		if fuzzyScore(query, path[strings.LastIndexByte(path, '/')+1:]) >= 0 {
+			score += 20
+		}
+		if count < len(best) {
+			count++
+		} else if score <= best[count-1].score {
+			continue
+		}
+		index := count - 1
+		for index > 0 && score > best[index-1].score {
+			best[index] = best[index-1]
+			index--
+		}
+		best[index] = candidate{path: path, score: score}
 	}
-	sort.SliceStable(matches, func(i, j int) bool { return matches[i].score > matches[j].score })
 	pq.ranked = pq.ranked[:0]
-	for i, match := range matches[:min(20, len(matches))] {
-		pq.ranked = append(pq.ranked, scored{a.fileItem(match.path), match.score, i})
+	for index, match := range best[:count] {
+		pq.ranked = append(pq.ranked, scored{a.fileItem(match.path), match.score, index})
 	}
 	return pq.ranked
 }

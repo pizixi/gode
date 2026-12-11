@@ -73,6 +73,8 @@ macOS 的原生磨砂即时切换；Windows 11 22H2 或更新版本支持原生�
 
 ## 常用快捷键
 
+按 `Ctrl+P`（macOS：`⌘P`）快速打开文件。输入 `router:18:5`，用方向键选中文件后回车，即可跳到第 18 行第 5 列；只输入 `:18:5` 则在当前文件跳转。
+
 | 操作 | Windows / Linux | macOS |
 | --- | --- | --- |
 | 当前分栏的下一个 / 上一个标签 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | `Ctrl+Tab` / `Ctrl+Shift+Tab` |

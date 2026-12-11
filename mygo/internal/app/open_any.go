@@ -5,7 +5,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
+	"gode/internal/diag"
 	"gode/internal/workspace"
 )
 
@@ -143,26 +145,36 @@ func (a *App) toastOpenReadErr(abs string, err error) {
 	a.toast = "无法打开:" + err.Error()
 }
 
-// paletteAbsFile 命令面板里输入绝对路径 / ~/… 时,在列表顶部提供打开项。
-func (a *App) paletteAbsFile(q string) *scored {
-	q = strings.TrimSpace(q)
-	if q == "" {
-		return nil
-	}
-	pathQ, line, col, lined := parsePathLine(q)
-	if lined && pathQ != "" {
-		q = pathQ
-	}
-	if !workspace.IsExternalPath(q) && !strings.HasPrefix(q, "~") {
-		return nil
+type paletteDiskCheck struct {
+	path        string
+	done, found bool
+}
+
+func (a *App) paletteAbsFile(q string) (*scored, bool) {
+	if !workspace.IsExternalPath(q) && !strings.HasPrefix(q, "~/") && !strings.HasPrefix(q, `~\`) {
+		return nil, false
 	}
 	abs, ok := a.resolveUserPath(q)
 	if !ok {
-		return nil
+		return nil, true
 	}
-	st, err := os.Stat(abs)
-	if err != nil || st.IsDir() {
-		return nil
+	check := a.pq.diskCheck
+	if check == nil || check.done && check.path != abs {
+		check = &paletteDiskCheck{path: abs}
+		a.pq.diskCheck = check
+		a.bg("检查快速打开路径", func() func() {
+			defer diag.SpanSlow("ide", "检查快速打开路径", 100*time.Millisecond)()
+			info, err := os.Stat(abs)
+			found := err == nil && info.Mode().IsRegular()
+			return func() { check.done, check.found = true, found }
+		})
+	}
+	if !check.done {
+		a.pq.fileHint = paletteScanningHint
+		return nil, true
+	}
+	if !check.found {
+		return nil, true
 	}
 	name := filepath.Base(abs)
 	item := palItem{
@@ -172,14 +184,7 @@ func (a *App) paletteAbsFile(q string) *scored {
 		right: a.pathDisplay(abs),
 		path:  abs,
 		desc:  "打开磁盘上的文件",
-		run: func() {
-			if lined {
-				a.openFileAtLine(abs, line, col)
-			} else {
-				a.paletteOpenFile(abs, a.pq.query)
-			}
-			a.screen = ScreenWork
-		},
+		run:   func() { a.paletteOpenFile(abs, a.pq.query) },
 	}
-	return &scored{palItem: item, score: 3000, ord: -1}
+	return &scored{palItem: item, score: 3000, ord: -1}, true
 }

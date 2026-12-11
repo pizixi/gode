@@ -193,6 +193,9 @@ func (a *App) EditorDemo(spec string) {
 				case "files", "files-ignored":
 					a.openPaletteMode("files")
 					a.pq.query, a.pq.includeIgnored = "router", arg == "files-ignored"
+				case "files-line":
+					a.openPaletteMode("files")
+					a.pq.query = "router:18:5"
 				case "commands":
 					a.openPaletteMode("commands")
 				}
