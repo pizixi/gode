@@ -1,15 +1,17 @@
 package app
 
 import (
+	"os"
 	"time"
 
 	"gode/internal/diag"
 	"gode/internal/workspace"
 )
 
-type treeDirRead struct{ obsolete bool }
+type treeDirRead struct{ obsolete, dirty bool }
 
 func (d *ide) cacheListing(dir string, entries []workspace.Entry) {
+	delete(d.listStamp, dir)
 	if d.listCache == nil {
 		d.listCache = make(map[string][]workspace.Entry)
 	}
@@ -32,24 +34,49 @@ func (a *App) listDirAsync(dir string) {
 	d := a.ide
 	read := d.listPend[dir]
 	fs := d.fs
+	previous, last := d.listStamp[dir], d.listLast[dir]
 	a.bg("列目录", func() func() {
 		defer diag.SpanSlow("ide", "列目录", 300*time.Millisecond, "dir", dir)()
-		es, err := fs.List(dir)
+		var stamp time.Time
+		if diskBacked(fs, dir) {
+			if info, err := os.Stat(fs.Abs(dir)); err == nil && info.IsDir() {
+				stamp = info.ModTime()
+			}
+		}
+		unchanged := !stamp.IsZero() && stamp.Equal(previous)
+		var entries []workspace.Entry
+		var err error
+		if !unchanged {
+			entries, err = fs.List(dir)
+		}
 		return func() {
 			if d.fs != fs || d.listPend[dir] != read {
 				return
 			}
 			delete(d.listPend, dir)
 			if read.obsolete {
-				if _, fresh := d.listCache[dir]; !fresh {
-					d.treeLineBuf = nil
+				d.treeLineBuf = nil
+				return
+			}
+			if unchanged {
+				d.listCache[dir], d.treeLineBuf = last, nil
+				if read.dirty {
+					delete(d.listCache, dir)
 				}
 				return
 			}
 			if err != nil {
 				diag.L("ide").Warn("列目录失败", "dir", dir, "err", err)
 			}
-			d.cacheListing(dir, es)
+			d.cacheListing(dir, entries)
+			if read.dirty {
+				delete(d.listCache, dir)
+			} else if err == nil && !stamp.IsZero() {
+				if d.listStamp == nil {
+					d.listStamp = make(map[string]time.Time)
+				}
+				d.listStamp[dir] = stamp
+			}
 		}
 	})
 }

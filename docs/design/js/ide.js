@@ -283,6 +283,7 @@ ${Array.from({ length: 24 }, (_, index) => `${String(index + 1).padStart(2, '0')
   };
   IDE.treeResults = (tree, selected, closePreview, fileDir = '') => {
     const query = tree.filterOpen && tree.query.trim().toLowerCase();
+    if (tree.scanning && query) return { count: 0, rows: '<div class="t3 fs-cap" role="status">正在查找文件…</div>' };
     const visible = query ? new Set() : null;
     let count = 0;
     if (query) for (const [path, item] of tree.items) {

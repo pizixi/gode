@@ -304,6 +304,11 @@ type ide struct {
 	pickerCatalog searchCatalog
 	ruleCache     *projectRuleCache
 	listCache     map[string][]workspace.Entry // 目录列表缓存
+	listStamp     map[string]time.Time
+	treeWatch     *treeWatchSession
+	filterScan    *treeFilterScan
+	filterLast    []string
+	filterNext    time.Time
 	// 目录列表的后台读取(见 ide_tree_async.go):缓存失效后不在界面线程同步读盘,否则磁盘慢 / 系统弹权限提示时整个界面冻住,
 	listLast  map[string][]workspace.Entry // 每个目录最近一次读到的列表:重读期间继续显示它,树不闪空
 	listPend  map[string]*treeDirRead      // 正在后台读的目录
@@ -344,13 +349,21 @@ func newIDE() *ide {
 func (d *ide) dropLists() {
 	d.dropProjectRules()
 	d.dropFileCatalog()
-	d.listCache, d.treeLineBuf = nil, nil
+	d.listCache, d.listStamp, d.treeLineBuf = nil, nil, nil
 	for _, read := range d.listPend {
 		read.obsolete = true
 	}
 }
 
 func (d *ide) dropFileCatalog() {
+	if !d.fltActive() {
+		d.filterLast = nil
+	} else if d.filesCache != nil {
+		d.filterLast = d.filesCache
+	}
+	if d.filterScan != nil {
+		d.filterScan.stale = true
+	}
 	if d.filesScan != nil {
 		d.filesScan.cancel()
 		d.filesScan = nil
@@ -361,6 +374,7 @@ func (d *ide) dropFileCatalog() {
 }
 
 func (d *ide) useFS(fs workspace.FS, git map[string]string, head func(string) (string, bool)) {
+	d.stopTreeWork()
 	if d.restoreCancel != nil {
 		d.restoreCancel()
 		d.restoreCancel = nil

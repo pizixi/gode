@@ -282,6 +282,26 @@ func (a *App) EditorDemo(spec string) {
 			}
 			a.nav, a.sideOpen = "files", true
 			continue
+		case "tree-sync":
+			if mem, ok := workspace.Unwrap(a.ide.fs).(*workspace.Mem); a.runDemo && ok {
+				const draft, published = "src/draft.rs", "src/published.rs"
+				switch arg {
+				case "created":
+					_ = mem.Remove(published)
+					_ = mem.Write(draft, "")
+				case "renamed":
+					_ = mem.Remove(draft)
+					_ = mem.Write(published, "")
+				case "deleted":
+					_ = mem.Remove(draft)
+					_ = mem.Remove(published)
+				default:
+					continue
+				}
+				a.nav, a.sideOpen, a.ide.open["src"] = "files", true, true
+				a.ide.treeChanged(map[string]bool{"src": true})
+			}
+			continue
 		case "newfile", "newdir": // newfile:<文件夹>:<已输入的名字> 文件树行内新建(根用空)
 			dir, buf, _ := strings.Cut(arg, ":")
 			a.screen = ScreenWork

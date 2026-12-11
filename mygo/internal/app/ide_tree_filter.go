@@ -1,8 +1,10 @@
 package app
 
 import (
+	"context"
 	"path"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -26,9 +28,10 @@ func (a *App) treeFilterStep(dy int) {
 	if !d.fltActive() {
 		return
 	}
-	d.fltCompute()
+	files := a.treeFilterFiles()
+	d.fltCompute(files)
 	var hits []string
-	for _, p := range d.allFiles() {
+	for _, p := range files {
 		if d.fltVis[p] {
 			hits = append(hits, p)
 		}
@@ -74,9 +77,8 @@ func (d *ide) clearTreeFilter() {
 }
 
 // fltCompute 算出该显示哪些路径,按「关键字 + 文件清单」缓存。
-func (d *ide) fltCompute() {
+func (d *ide) fltCompute(files []string) {
 	q := strings.ToLower(strings.TrimSpace(d.flt))
-	files := d.allFiles()
 	key := q + "|" + itoa(len(files)) + "|" + d.fs.Name()
 	if d.fltKey == key && d.fltVis != nil {
 		return
@@ -108,6 +110,49 @@ func (d *ide) fltCompute() {
 	d.fltKey, d.fltVis, d.fltN = key, vis, n
 }
 
+type treeFilterScan struct {
+	cancel context.CancelFunc
+	stale  bool
+}
+
+func (a *App) treeFilterFiles() []string {
+	desk := a.ide
+	if desk.filesCache != nil || a.win == nil {
+		return desk.allFiles()
+	}
+	if desk.filterScan == nil {
+		ctx, cancel := context.WithCancel(context.Background())
+		scan := &treeFilterScan{cancel: cancel}
+		desk.filterScan = scan
+		fs, wait := desk.fs, desk.filterNext.Sub(a.now())
+		desk.filterNext = a.now().Add(max(wait, 0) + time.Second)
+		a.bg("更新文件树过滤清单", func() func() {
+			if wait > 0 {
+				select {
+				case <-ctx.Done():
+					return nil
+				case <-time.After(wait):
+				}
+			}
+			defer cancel()
+			defer diag.SpanSlow("ide", "更新文件树过滤清单", 150*time.Millisecond)()
+			files, _ := collectProjectFiles(ctx, fs)
+			return func() {
+				if desk.filterScan != scan {
+					return
+				}
+				desk.filterScan, desk.fltVis = nil, nil
+				desk.filterLast = files
+				if !scan.stale {
+					desk.filesCache = files
+					desk.filesEpoch++
+				}
+			}
+		})
+	}
+	return desk.filterLast
+}
+
 // treeFilterBar 过滤条:输入框 + 命中数 + 清除。
 func (a *App) treeFilterBar(c *ui.Context) {
 	d := a.ide
@@ -124,7 +169,7 @@ func (a *App) treeFilterBar(c *ui.Context) {
 				Background(ui.Transparent).BorderWidth(0).Padding(0).FocusRing(false).AutoFocus().Placeholder("过滤文件名…")
 			in.OnShortcut(0, ui.KeyEscape, a.toggleTreeFilter)
 			if d.fltActive() {
-				d.fltCompute()
+				d.fltCompute(a.treeFilterFiles())
 				ui.Text(c, itoa(d.fltN)+" 项").FontSize(theme.FsCap).TextColor(t.Tx3).Shrink(0)
 				kit.Ib(c, "x", kit.IbOpt{Small: true, Tip: "清空"}).OnClick(d.clearTreeFilter)
 			}
@@ -135,8 +180,14 @@ func (a *App) treeFilterBar(c *ui.Context) {
 // treeFiltered 与 treeDir 同形,但只画命中的路径、目录强制展开。
 func (a *App) treeFiltered(c *ui.Context, dir string, depth int, fileDir string) {
 	d := a.ide
-	d.fltCompute()
+	if dir == "" {
+		d.fltCompute(a.treeFilterFiles())
+	}
 	if dir == "" && d.fltN == 0 {
+		if d.filterScan != nil && d.filterLast == nil {
+			ui.Text(c, "正在查找文件…").TextColor(a.tk.Tx3).FontSize(theme.FsCap)
+			return
+		}
 		ui.Column(c).Key("tree-flt-empty").PaddingX(14).PaddingY(10).Gap(6).Children(func() {
 			ui.Text(c, "没有名称含「"+strings.TrimSpace(d.flt)+"」的文件").TextColor(a.tk.Tx3).FontSize(theme.FsCap)
 			kit.Btn(c, "清空过滤", kit.BtnOpt{Small: true}).OnClick(d.clearTreeFilter)

@@ -29,6 +29,7 @@ func (a *App) filesView(c *ui.Context) {
 }
 
 func (a *App) projectTree(c *ui.Context) {
+	a.syncTreeWatch(c)
 	if !a.fo.demoEnd.IsZero() {
 		if wait := a.fo.demoEnd.Sub(a.now()); wait > 0 {
 			c.After(wait)
@@ -271,7 +272,7 @@ func (d *ide) listing(dir string) []workspace.Entry {
 	}
 	if d.listAsync != nil {
 		// 缓存没有:界面线程不读盘,交给后台读;读完回主线程写入缓存并重绘。这期间先返回上一次读到的列表(没有则为空)
-		if d.listPend[dir] == nil {
+		if d.listPend[dir] == nil && len(d.listPend) < 4 {
 			if d.listPend == nil {
 				d.listPend = map[string]*treeDirRead{}
 			}

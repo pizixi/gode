@@ -148,6 +148,8 @@ func (o *OS) Abs(p string) string { return filepath.Join(o.root, filepath.FromSl
 // 列目录时跳过的噪音目录(与旧版文件树的忽略规则一致)。
 var ignored = map[string]bool{".git": true, "node_modules": true, "target": true, ".DS_Store": true, "dist": false}
 
+func TreeIgnored(name string) bool { return ignored[name] }
+
 func (o *OS) List(dir string) ([]Entry, error) {
 	return o.list(dir, false)
 }
@@ -160,7 +162,7 @@ func (o *OS) list(dir string, includeIgnored bool) ([]Entry, error) {
 	var out []Entry
 	for _, de := range des {
 		n := de.Name()
-		if !includeIgnored && ignored[n] {
+		if !includeIgnored && TreeIgnored(n) {
 			continue
 		}
 		out = append(out, Entry{Name: n, Path: path.Join(dir, n), Dir: de.IsDir()})

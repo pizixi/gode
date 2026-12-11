@@ -19,6 +19,11 @@
   ].map(([path, icon, g]) => [path, { icon, g }])), open: new Set(['src', 'tests']), shut: false, selected: null, draft: null, opened: '' };
   Object.assign(tree, { menu: params.get('tree-menu') === '1', filterOpen: params.has('tree-filter'), query: params.get('tree-filter') || '', showHidden: true });
   tree.readOnly = params.get('tree-readonly') === '1';
+  const treeSync = params.get('tree-sync');
+  if (treeSync === 'scanning') Object.assign(tree, { filterOpen: true, query: 'draft', scanning: true });
+  if (treeSync === 'created' || treeSync === 'renamed') {
+    tree.items.set(treeSync === 'created' ? 'src/draft.rs' : 'src/published.rs', { icon: 'code' });
+  }
   tree.roots = params.get('tree-context') === 'workspace' ? ['router-demo', 'web-dashboard', 'docs-site'] : [];
   if (tree.roots.length) {
     tree.items = new Map(tree.roots.map(root => [root, { icon: 'folder' }]));

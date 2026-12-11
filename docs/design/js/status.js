@@ -1,9 +1,11 @@
 (() => {
+  const treeSync = ['文件树自动更新', '终端或其他程序新建、移动、重命名、删除文件后，左右共用的文件树自动更新。成批变更合并处理，保留展开、选中、过滤和正在输入的名称；手动刷新仍可用。系统监听不可用时，在显示文件树时低频核对。预览：#page=work&amp;tree-sync=created、renamed、deleted 或 scanning；演示版：GODE_ED=tree-sync:created、renamed 或 deleted。', '已实现 · 未实机测试'];
   const sideScroll = ['左侧栏滚动条', '文件、搜索与源代码管理的滚动轨道贴侧栏右缘；可交互行在滚动区内仍可悬停高亮，高亮和按钮不伸入轨道，标题与拖拽行为不变。预览：#page=work&amp;side-scroll=1。', '已实现 · 未实机测试'];
   const treeContext = ['文件树右键新建', '参考 VS Code 资源管理器，将新建文件和文件夹置于菜单开头。右键文件夹在其中新建，右键文件在同级新建；右键项目标题或树内空白在根目录新建，不使用之前的选中项。多根工作区先选目标文件夹。右键不会打开文件或展开目录。Enter 创建，Esc 取消；只读或正在创建时禁用新建。行菜单保留重命名、删除、复制路径等原有操作。设计稿预览新建分组：#page=right-panel&amp;right=files&amp;tree-context=folder、file、root 或 workspace；可加 &amp;tree-readonly=1 或 &amp;tree-create=pending。辅助入口：cmd/shot -ed rightpanel:files -context ROUTER-DEMO。', '已实现 · 未实机测试'];
   const compactToolbar = ['精简工作台顶栏', '前进与后退沿用原有行为，不在按钮后重复显示项目目录；中间留空以便拖动窗口。在右侧工具组用同尺寸的放大镜打开命令面板，悬停显示用途和当前快捷键，窄窗保留该入口。目录仍可在文件树与系统窗口标题查看。预览：#page=title-menus&amp;menu=none，可加 &amp;narrow=1；演示版：GODE_ED=palette-mode:all。', '已实现 · 未实机测试'];
   const saveBefore = ['保存后关闭或切换', '关闭标签、编辑器组、窗口或切换项目时，列出需要确认的未保存文件，可取消、丢弃或保存后继续。正常退出时，可随会话恢复的未命名标签不列入确认。后台逐个保存，保存失败停在原处，显示路径和原因。预览：#page=work&amp;project-session=confirm、confirm-tab、confirm-group、confirm-saving 或 confirm-error。演示版：GODE_ED=projectsession:对应状态。', '已实现 · 未实机测试'];
   const work = [
+    treeSync,
     ['文件标签名称与路径', '文件标签只显示文件名和扩展名，同名文件也不追加目录。悬停名称或仅有图标的固定标签时，提示完整路径：真实项目显示绝对路径，多根工作区按所属根解析，演示项目显示沙盒虚拟路径。提示框跟随当前主题的浮层底色、正文色和描边，流光浅色与夜色使用磨砂，降低透明度时使用实色，高对比度时加强描边。长路径在窗口内换行，不受标签条裁剪。Ctrl/⌘+单击跳转到项目外依赖时保留只读标记；预览、分栏、差异说明和无磁盘路径的未命名标签沿用原有行为。预览：#page=work&amp;tab-path=external&amp;theme=glow-night，可切换主题或加 &amp;platform=win、&amp;platform=opaque；悬停两个 router.rs 可分别查看来源。辅助入口：cmd/shot -ed open:src/router.rs -hover-tab /demo/router-demo/src/router.rs。', '已实现 · 未实机测试'],
     ['转到定义的悬停提示', '按住 Ctrl（macOS 为 ⌘）悬停在可跳转的标识符上，显示手型和一条细下划线。只使用编辑器原生链接样式，线随文字排版、滚动和换行，不叠加浮层。例如 app.New() 只给 New 画线，不延伸到点号或括号。松键或移开即恢复；Ctrl/⌘+单击、F12、普通悬停说明和诊断波浪线不变。预览：#page=work&amp;definition-hover=1，第 18 行的 normalize；演示版：GODE_ED=open:src/router.rs；辅助工具：cmd/shot -definition-hover x,y（窗口逻辑坐标）。', '已实现 · 未实机测试'],
     ['补全与自动导入', '输入标识符、成员访问符、按 Ctrl+Space 或从命令面板选择「触发代码补全」。单光标下，按语言服务器提供的编辑替换正文并导入；支持在接受时解析附加编辑，不执行服务器命令。↑↓ 选择，点击、回车或 Tab 接受，一次撤销。Esc、移动光标或继续编辑会丢弃过期结果。无语言服务或多光标时退回本地符号和单词，不猜测导入。预览：#page=work&amp;completion=import、loading、resolving、empty 或 error；演示版：GODE_ED=completion:对应状态（模拟候选）。', '已实现 · 未实机测试'],
@@ -96,6 +98,7 @@
   const terminalFind = ['终端内查找', '查找覆盖可见画面及回看历史，按字符格定位高亮。查找时各行复用临时缓冲。', '已实现 · 未实机测试'];
   const terminalCommand = ['终端命令导航', '通过命令面板或终端菜单跳到上一个命令、下一个命令或最近一次失败。Ctrl/⌘+↑ 和 Ctrl/⌘+↓ 用于当前终端。操作依赖 Shell 集成的 OSC 133 命令边界。每个会话最多留 2,048 个边界，绘制时仅读取可见范围。预览：#page=terminal&amp;term=commands 或 #page=right-panel&amp;right=commands；演示版：GODE_ED=termstate:commands 或 rightpanel:commands。', '已实现 · 未实机测试'];
   const rightPanel = [
+    treeSync,
     ['右侧面板快捷键', 'macOS 用 ⌥⌘B，Windows 和 Linux 用 Ctrl+Alt+B。可在快捷键设置改键，标题栏提示与命令面板显示现用键位。此键只显隐面板；底部最大化时沿用原有提示。演示版：GODE_ED=rightpanel:panel。', '已实现 · 未实机测试'],
     ['右侧面板容器', '标题栏右侧图标、视图菜单与命令面板负责显隐；未打开视图时显示空态，不会启动 Shell。预览：#page=right-panel；开发版：GODE_ED=rightpanel:panel。', '已实现 · 未实机测试'],
     ['在右侧显示文件树', '从「视图 → 在右侧显示文件树」、命令面板或右侧面板的文件夹按钮进入。左右复用一棵项目树，左栏的大纲、时间线、搜索不移动。隐藏右侧或切回终端后，文件导航恢复显示树；切换视图不结束已有 Shell。无项目时提供「打开文件夹…」。预览：#page=right-panel&amp;right=files 或 #page=welcome&amp;right=files；演示版：GODE_ED=rightpanel:files。', '已实现 · 未实机测试'],

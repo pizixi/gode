@@ -24,7 +24,7 @@ func TestTreeFilterCompute(t *testing.T) {
 	a := newFilterApp()
 	d := a.ide
 	d.fltOpen, d.flt = true, "users"
-	d.fltCompute()
+	d.fltCompute(a.treeFilterFiles())
 	if d.fltN != 1 || !d.fltVis["src/handlers/users.rs"] || !d.fltVis["src/handlers"] || !d.fltVis["src"] {
 		t.Fatalf("应只命中 users.rs 并带出祖先目录: n=%d vis=%v", d.fltN, d.fltVis)
 	}
@@ -33,18 +33,18 @@ func TestTreeFilterCompute(t *testing.T) {
 	}
 	// 文件夹名命中 = 整个文件夹都留着
 	d.flt = "handlers"
-	d.fltCompute()
+	d.fltCompute(a.treeFilterFiles())
 	if d.fltN != 2 || !d.fltVis["src/handlers/mod.rs"] {
 		t.Fatalf("目录名命中应留下其下全部文件: %v", d.fltVis)
 	}
 	// 不区分大小写;带斜杠按整条路径
 	d.flt = "READ"
-	d.fltCompute()
+	d.fltCompute(a.treeFilterFiles())
 	if d.fltN != 1 {
 		t.Fatalf("应不区分大小写: %d", d.fltN)
 	}
 	d.flt = "src/r"
-	d.fltCompute()
+	d.fltCompute(a.treeFilterFiles())
 	if d.fltN != 1 || !d.fltVis["src/router.rs"] {
 		t.Fatalf("带斜杠按路径匹配: %v", d.fltVis)
 	}
