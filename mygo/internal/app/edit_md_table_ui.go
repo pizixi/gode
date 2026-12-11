@@ -82,42 +82,41 @@ func (a *App) mdWriteSegs(tb *ideTab, md *mdState, s *mdSeg) {
 }
 
 // mdSegsView 是含表格的 Markdown 的预览:一个整页滚动容器,里面按顺序放正文编辑器与表格网格。
-func (a *App) mdSegsView(c *ui.Context, tb *ideTab, md *mdState) {
+func (a *App) mdSegsView(c *ui.Context, tb *ideTab, md *mdState, gutter float32) {
 	a.mdRunPend(tb, md)
 	kit.VScroll(c).Key("mdsegs-" + tb.id).Grow(1).MinHeight(0).Children(func() {
-		ui.Row(c).Justify(ui.Center).Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).MaxWidth(900).Padding(14, 34, 24, 34).Children(func() {
-				var changed *mdSeg
-				for i, s := range md.segs {
-					if s.table {
-						if !tb.showsTableGrid() {
-							a.previewTableText(c.Key("md-raw-"+tb.id+"-"+itoa(i)), s.raw, true)
-						} else if a.mdTableView(c, tb, md, i, s) {
-							changed = s
-						}
-						continue
-					}
-					if s.doc == nil {
-						continue
-					}
-					ed := richtext.EditorBase(c.Key("mdseg-"+tb.id+"-"+itoa(i)), s.doc, richtext.EditorOptions{
-						Label:        "Markdown 文档",
-						Font:         rtFont(),
-						Theme:        a.rtTheme(),
-						Spans:        a.rtSpans,
-						SpansVersion: 1,
-						OnLink:       a.openMdLink,
-						NoScrollbar:  true,
-					}).FillWidth().Height(s.h)
-					if ed.Changed() {
+		mdPage(c, gutter).Children(func() {
+			var changed *mdSeg
+			for i, s := range md.segs {
+				if s.table {
+					if md.largeTable {
+						ui.Text(c, "表格较大，按原文分段显示").FontSize(theme.FsCap).TextColor(a.tk.Tx3)
+						a.previewTableText(c.Key("md-raw-"+tb.id+"-"+itoa(i)), s.raw, true)
+					} else if a.mdTableView(c, tb, md, i, s) {
 						changed = s
 					}
-					a.mdSegFit(s)
+					continue
 				}
-				if changed != nil {
-					a.mdWriteSegs(tb, md, changed)
+				if s.doc == nil {
+					continue
 				}
-			})
+				ed := richtext.EditorBase(c.Key("mdseg-"+tb.id+"-"+itoa(i)), s.doc, richtext.EditorOptions{
+					Label:        "Markdown 文档",
+					Font:         rtFont(),
+					Theme:        a.rtTheme(),
+					Spans:        a.rtSpans,
+					SpansVersion: 1,
+					OnLink:       a.openMdLink,
+					NoScrollbar:  true,
+				}).FillWidth().Height(s.h)
+				if ed.Changed() {
+					changed = s
+				}
+				a.mdSegFit(s)
+			}
+			if changed != nil {
+				a.mdWriteSegs(tb, md, changed)
+			}
 		})
 	})
 }

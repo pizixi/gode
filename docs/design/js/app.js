@@ -137,9 +137,7 @@
   state.external = params.get('external');
   state.largeText = params.get('large-text');
   state.tablePreview = params.get('table-preview');
-  state.tableGrid = params.get('table-grid') !== '0';
   state.tableCell = params.has('table-cell') ? [1, 1] : null;
-  state.tableRecord = 0;
   state.tablePart = 0;
   state.encoding = params.get('encoding');
   state.editorRules = params.get('editorconfig');
@@ -534,12 +532,8 @@
       $('[data-action="right-more"]')?.setAttribute('aria-expanded', 'false');
     }
     switch (id) {
-      case 'table-full': state.tableGrid = false; break;
-      case 'table-grid': state.tableGrid = true; break;
       case 'table-cell-open': state.tableCell = control.dataset.coords.split(':').map(Number); state.tablePart = 0; break;
       case 'table-cell-close': state.tableCell = null; break;
-      case 'table-prev': state.tableRecord = state.tablePart = 0; break;
-      case 'table-next': state.tableRecord = 1; state.tablePart = 0; break;
       case 'table-part-prev': state.tablePart = 0; break;
       case 'table-part-next': state.tablePart = 1; break;
       case 'table-copy': navigator.clipboard?.writeText(control.dataset.full).catch(() => {}); return;

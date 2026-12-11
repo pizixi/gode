@@ -7,7 +7,7 @@
   const saveBefore = ['保存后关闭或切换', '关闭标签、编辑器组、窗口或切换项目时，列出需要确认的未保存文件，可取消、丢弃或保存后继续。正常退出时，可随会话恢复的未命名标签不列入确认。后台逐个保存，保存失败停在原处，显示路径和原因。预览：#page=work&amp;project-session=confirm、confirm-tab、confirm-group、confirm-saving 或 confirm-error。演示版：GODE_ED=projectsession:对应状态。', '已实现 · 未实机测试'];
   const work = [
     treeType,
-    ['表格与长单元格', 'CSV、TSV、XLSX 和 Markdown 默认显示网格。截断或多行的字段可悬停阅读；超长提示限长，右键「查看单元格全文」可在原表上方分段阅读和复制，Esc 或关闭后回到原来的表格。长列不再触发整表降级；Markdown 仅在单元格总量过大时使用保护性全文视图。「全文」仍可手动选择。预览：#page=work&amp;table-preview=long 或 large，加 &amp;table-cell=1 可看弹窗。演示版：GODE_ED=open:data/long-fields.csv,table-mode:cell。', '已实现 · 未实机测试'],
+    ['文档宽度与表格', '正文、代码和表格使用当前编辑分栏的宽度，两侧留白随分栏从 12 至 32 px 调节，不再限制在 900 px。不设「表格／全文」切换；CSV、TSV、XLSX 和 Markdown 表格直接显示网格。长单元格仍可悬停及右键阅读复制；结构过大的 Markdown 表格保留有界降级。预览：#page=work&amp;table-preview=md 或 long，加 &amp;table-cell=1 可看弹窗。演示版：GODE_ED=open:data/long-fields.csv,table-mode:cell。', '已实现 · 未实机测试'],
     treeSync,
     ['文件标签名称与路径', '文件标签只显示文件名和扩展名，同名文件也不追加目录。悬停名称或仅有图标的固定标签时，提示完整路径：真实项目显示绝对路径，多根工作区按所属根解析，演示项目显示沙盒虚拟路径。提示框跟随当前主题的浮层底色、正文色和描边，流光浅色与夜色使用磨砂，降低透明度时使用实色，高对比度时加强描边。长路径在窗口内换行，不受标签条裁剪。Ctrl/⌘+单击跳转到项目外依赖时保留只读标记；预览、分栏、差异说明和无磁盘路径的未命名标签沿用原有行为。预览：#page=work&amp;tab-path=external&amp;theme=glow-night，可切换主题或加 &amp;platform=win、&amp;platform=opaque；悬停两个 router.rs 可分别查看来源。辅助入口：cmd/shot -ed open:src/router.rs -hover-tab /demo/router-demo/src/router.rs。', '已实现 · 未实机测试'],
     ['转到定义的悬停提示', '按住 Ctrl（macOS 为 ⌘）悬停在可跳转的标识符上，显示手型和一条细下划线。只使用编辑器原生链接样式，线随文字排版、滚动和换行，不叠加浮层。例如 app.New() 只给 New 画线，不延伸到点号或括号。松键或移开即恢复；Ctrl/⌘+单击、F12、普通悬停说明和诊断波浪线不变。预览：#page=work&amp;definition-hover=1，第 18 行的 normalize；演示版：GODE_ED=open:src/router.rs；辅助工具：cmd/shot -definition-hover x,y（窗口逻辑坐标）。', '已实现 · 未实机测试'],

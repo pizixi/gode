@@ -338,17 +338,16 @@ func (a *App) rtSpans(p int, st richtext.ParagraphStyle, spans []ui.Span) []ui.S
 func (a *App) mdView(c *ui.Context, tb *ideTab) {
 	defer a.tableCellDialog(c, tb)
 	md := a.mdEnsure(tb)
-	ui.Column(c).Grow(1).MinHeight(0).Children(func() {
-		if md.hasTable {
-			a.viewerBar(c, func() { a.previewTableMode(c, tb) }, func() {})
-		}
+	pane := ui.Column(c).Grow(1).MinWidth(0).MinHeight(0)
+	gutter := clamp(pane.Bounds().W*.025, theme.Px(12), theme.Px(32))
+	pane.Children(func() {
 		switch {
 		case a.mdPreviewReadOnly(tb):
 			if md.unsafe != "" {
 				a.mdBanner(c, tb, true, "这个文件含"+md.unsafe+",预览里编辑会把它压成普通段落,所以只读显示。", nil)
 			}
 			kit.VScroll(c).Key("mdprev-" + tb.id).Grow(1).MinHeight(0).Children(func() {
-				ui.Column(c).MinWidth(0).FillWidth().Padding(14, 34, 28, 34).MaxWidth(860).Children(func() {
+				mdPage(c, gutter).Children(func() {
 					a.mdDoc(c, tb, md)
 				})
 			})
@@ -363,45 +362,47 @@ func (a *App) mdView(c *ui.Context, tb *ideTab) {
 				})
 			})
 		}
-		a.mdFrontCard(c, tb.id, md.front, 150) // YAML 头:属性卡片,固定在正文上方,过高在卡片内滚动
-		if md.segs != nil {                    // 含表格:正文 + 可编辑网格分段显示
+		a.mdFrontCard(c, tb.id, md.front, 150, gutter)
+		if md.segs != nil { // 含表格:正文 + 可编辑网格分段显示
 			a.mdApplyReveal(tb, md)
-			a.mdSegsView(c, tb, md)
+			a.mdSegsView(c, tb, md, gutter)
 			return
 		}
 		if mdShowFormatBar { // 预览不再显示格式条(设计稿 ide-md),快捷键照常生效
 			a.mdFormatBar(c, md.doc)
 		}
 		a.mdApplyReveal(tb, md)
-		ui.Row(c).Grow(1).MinHeight(0).Justify(ui.Center).AlignItems(ui.Stretch).Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).MinHeight(0).MaxWidth(900).Padding(14, 34, 8, 34).Children(func() {
-				// 库里 Box.Clip 只裁子元素、不裁自己的 Draw,富文本编辑器是自绘的,滚动后整段会画出自己的矩形
-				// (盖住上面的提示条、下面的底部面板),所以套一层不带内边距的裁剪容器。
-				ui.Column(c).Grow(1).MinWidth(0).MinHeight(0).Clip().Children(func() {
-					ed := richtext.EditorBase(c.Key("md-"+tb.id), md.doc, richtext.EditorOptions{
-						Label:        "Markdown 文档",
-						Placeholder:  "开始写点什么……  # 空格 变标题,- 空格 变列表",
-						Font:         rtFont(),
-						Theme:        a.rtTheme(),
-						Spans:        a.rtSpans,
-						SpansVersion: 1,
-						OnLink:       a.openMdLink,
-						OnKey: func(key ui.Key, mods ui.Modifiers) bool {
-							if mods == ui.Cmd && key == ui.KeyV {
-								if a.mdTryPasteImage(c, tb, md) {
-									return true
-								}
+		mdPage(c, gutter).Grow(1).MinHeight(0).Children(func() {
+			// 库里 Box.Clip 只裁子元素、不裁自己的 Draw,富文本编辑器是自绘的,滚动后整段会画出自己的矩形
+			// (盖住上面的提示条、下面的底部面板),所以套一层不带内边距的裁剪容器。
+			ui.Column(c).Grow(1).MinWidth(0).MinHeight(0).Clip().Children(func() {
+				ed := richtext.EditorBase(c.Key("md-"+tb.id), md.doc, richtext.EditorOptions{
+					Label:        "Markdown 文档",
+					Placeholder:  "开始写点什么……  # 空格 变标题,- 空格 变列表",
+					Font:         rtFont(),
+					Theme:        a.rtTheme(),
+					Spans:        a.rtSpans,
+					SpansVersion: 1,
+					OnLink:       a.openMdLink,
+					OnKey: func(key ui.Key, mods ui.Modifiers) bool {
+						if mods == ui.Cmd && key == ui.KeyV {
+							if a.mdTryPasteImage(c, tb, md) {
+								return true
 							}
-							return false
-						},
-					}).Fill()
-					if ed.Changed() {
-						a.mdWrite(tb, md)
-					}
-				})
+						}
+						return false
+					},
+				}).Fill()
+				if ed.Changed() {
+					a.mdWrite(tb, md)
+				}
 			})
 		})
 	})
+}
+
+func mdPage(c *ui.Context, gutter float32) ui.Element {
+	return ui.Column(c).FillWidth().MinWidth(0).Padding(theme.Px(16), gutter, theme.Px(24), gutter)
 }
 
 // mdBanner 是视图顶部的一条提示:警告(只读预览)或信息(写法会被规范化),带「用源码编辑」。

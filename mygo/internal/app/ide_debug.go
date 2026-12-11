@@ -520,11 +520,8 @@ func (a *App) EditorDemo(spec string) {
 		}
 		switch name {
 		case "table-mode":
-			if tb != nil && (tb.viewer == "table" || tb.buf != nil && isMarkdownFile(tb.path)) {
-				a.setPreviewGrid(tb, arg == "grid" || arg == "cell")
-				if arg == "cell" && tb.vw != nil {
-					tb.vw.inspectFirst = true
-				}
+			if arg == "cell" && tb != nil && tb.viewer == "table" && tb.vw != nil {
+				tb.vw.inspectFirst = true
 			}
 			continue
 		case "md": // md:src / md:wysiwyg:当前 Markdown 标签的视图

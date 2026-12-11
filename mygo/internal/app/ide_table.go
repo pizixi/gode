@@ -406,13 +406,9 @@ func (a *App) tableView(c *ui.Context, tb *ideTab) {
 	}
 	ext := strings.ToLower(path.Ext(tb.path))
 	a.viewerBar(c, func() {
-		a.previewTableMode(c, tb)
 		ui.Text(c, "首行作表头").FontSize(theme.FsCap).TextColor(t.Tx3)
 		if kit.Tog(c, !v.noHeader, "tbl-hdr", kit.TogOpt{Label: "首行作表头"}) {
 			v.noHeader = !v.noHeader
-		}
-		if !tb.showsTableGrid() {
-			ui.Text(c, v.info).FontSize(theme.FsCap).TextColor(t.Tx3).SingleLine().Shrink(1).MinWidth(0)
 		}
 	}, func() {
 		if ext == ".csv" || ext == ".tsv" {
@@ -424,10 +420,6 @@ func (a *App) tableView(c *ui.Context, tb *ideTab) {
 	}
 	if len(wb.Sheets) > 1 {
 		defer a.tblSheetTabs(c, tb, v, wb)
-	}
-	if !tb.showsTableGrid() {
-		a.tableRecordView(c, tb, sh)
-		return
 	}
 	if v.tvs == nil {
 		v.tvs = map[int]*tableView{}
@@ -662,11 +654,6 @@ func (a *App) tblCellMenu(m *ui.Menu, tab *ideTab, tv *tableView, sh *tabular.Sh
 		return
 	}
 	r := tv.rows[row]
-	if menuItem(m, "查看这条记录的全文").Chosen() {
-		a.setPreviewGrid(tab, false)
-		tab.vw.record = r - tv.start
-		return
-	}
 	if tv.sel.Len() > 1 {
 		if menuItem(m, "复制所选  ⌘C").Chosen() {
 			a.tblCopy(tv, sh)
@@ -760,14 +747,14 @@ func (a *App) tblFilterBar(c *ui.Context, tb *ideTab, tv *tableView, sh *tabular
 
 // tableModeSeg 是 csv / tsv 的「预览 | 源码」分段:预览 = 这个表格查看器,源码 = 文本编辑器(可编辑保存)。
 func (a *App) tableModeSeg(c *ui.Context, tb *ideTab) {
-	if i := kit.Seg(c, []kit.SegItem{{Text: "预览", Tip: "按记录阅读或切换表格网格"}, {Text: "源码", Tip: "用文本编辑器打开原文,可以编辑与保存"}}, 0, kit.SegOpt{Key: "tbl-mode"}); i == 1 {
+	if i := kit.Seg(c, []kit.SegItem{{Text: "预览", Tip: "显示表格"}, {Text: "源码", Tip: "用文本编辑器打开原文,可以编辑与保存"}}, 0, kit.SegOpt{Key: "tbl-mode"}); i == 1 {
 		a.viewerAsText(tb)
 	}
 }
 
 // tableTextSeg 是 csv / tsv 在文本编辑器里的「预览 | 源码」分段,选「预览」回到表格查看器。
 func (a *App) tableTextSeg(c *ui.Context, tb *ideTab) {
-	if i := kit.Seg(c, []kit.SegItem{{Text: "预览", Tip: "按记录阅读或切换表格网格"}, {Text: "源码", Tip: "显示文件原文"}}, 1, kit.SegOpt{Key: "tbl-mode"}); i == 0 {
+	if i := kit.Seg(c, []kit.SegItem{{Text: "预览", Tip: "显示表格"}, {Text: "源码", Tip: "显示文件原文"}}, 1, kit.SegOpt{Key: "tbl-mode"}); i == 0 {
 		a.textAsTable(tb)
 	}
 }
@@ -810,7 +797,7 @@ func (a *App) tblSheetTabs(c *ui.Context, tb *ideTab, v *viewerState, wb *tabula
 						}
 					})
 					if b.Clicked() && !on {
-						v.sheet, v.record, v.recordJump = i, 0, ""
+						v.sheet = i
 					}
 				}
 			})

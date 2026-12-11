@@ -18,6 +18,8 @@
 .table-reading p, .table-reading pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .table-reading pre { padding: 10px; border: 1px solid var(--bd-1); border-radius: var(--r-sm); background: var(--fill-1); }
 .preview-cell-grid { table-layout: fixed; width: min(100%, 36em); border-collapse: collapse; }
+.md-page { min-width: 0; padding: 16px clamp(12px, 2.5%, 32px) 24px; }
+.md-page .preview-cell-grid { width: 100%; }
 .preview-cell-grid td { border: 1px solid var(--bd-1); padding: 4px 8px; }
 .preview-cell-grid .ell { display: block; }
 #table-cell-detail { max-width: min(560px, 90vw); max-height: 72vh; overflow: auto; }

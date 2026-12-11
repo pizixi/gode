@@ -82,7 +82,6 @@ type ideTab struct {
 	languageSession *lspSess
 
 	viewer                      string // 非文本查看器的种类:image / table(空 = 文本标签),见 ide_viewer.go
-	tableFull                   bool
 	cellDetail                  *tableCellDetail
 	vw                          *viewerState // 查看器状态(载入结果、缩放、当前工作表)
 	large                       *largeText

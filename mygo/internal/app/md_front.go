@@ -190,7 +190,7 @@ func fmAllDash(cont []string) bool {
 
 // mdFrontCard 画 YAML 头的「属性」卡片(只读)。id 区分折叠状态(一般用文件路径);
 // maxH > 0 时卡片身体超过这个高度就在卡片内滚动(固定在编辑器顶部的用法,免得长描述把正文挤没)。
-func (a *App) mdFrontCard(c *ui.Context, id, front string, maxH float32) {
+func (a *App) mdFrontCard(c *ui.Context, id, front string, maxH, gutter float32) {
 	if strings.TrimSpace(front) == "" {
 		return
 	}
@@ -201,7 +201,7 @@ func (a *App) mdFrontCard(c *ui.Context, id, front string, maxH float32) {
 
 	box := ui.Column(c).Key("mdfront-" + id).Shrink(0).Radius(t.RMd()).Background(t.Fill1).BorderWidth(1).BorderColor(t.Bd1)
 	if maxH > 0 { // 固定在编辑器顶部:左右与正文的 34 对齐
-		box.Margin(12, 34, 4, 34)
+		box.Margin(theme.Px(12), gutter, theme.Px(4), gutter)
 	} else { // 嵌在别的滚动区里:只在下面留一点空
 		box.Margin(0, 0, 10, 0)
 	}
@@ -358,9 +358,9 @@ func prepareMdReadPreview(body string, plain bool) *mdReadPreview {
 func (a *App) mdDoc(c *ui.Context, tab *ideTab, md *mdState) {
 	if md.reader == nil {
 		_, body := mdSplitFront(strings.TrimPrefix(tab.buf.String(), "\ufeff"))
-		md.reader = prepareMdReadPreview(body, md.hasTable && !tab.showsTableGrid())
+		md.reader = prepareMdReadPreview(body, md.largeTable)
 	}
-	a.mdFrontCard(c, tab.id, md.front, 0)
+	a.mdFrontCard(c, tab.id, md.front, 0, 0)
 	reader, base := md.reader, a.mdOptions()
 	if reader.tables != nil && reader.base != base {
 		reader.base = base

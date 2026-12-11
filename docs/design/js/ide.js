@@ -4,21 +4,16 @@
   const { ic, btn, ib, chip, tag, cnt, kbd, rust } = U;
   const IDE = {};
 
-  IDE.tablePreview = ({ tablePreview: kind, tableGrid: grid, tableRecord: row, tablePart: part, tableCell: cell }) => {
+  IDE.tablePreview = ({ tablePreview: kind, tablePart: part, tableCell: cell }) => {
     const large = kind === 'large', md = large || kind === 'md', empty = kind === 'empty';
     const rows = [['接口', '说明'], ['GET /users', '列出全部用户，保留完整的筛选条件、排序说明与分页地址。窄窗内这段话自然换行，不用拖动列边界。'], ['POST /users', '保留引号、逗号，以及\n字段内部的换行。']];
     if (large || kind === 'long') rows[1][1] = rows[1][1].repeat(32) + '字段末尾仍然可以阅读。';
-    const modes = `<div class="seg" style="--n:2;--i:${Number(!grid)}"><i class="thumb"></i>${[['表格', 'table-grid'], ['全文', 'table-full']].map(([label, id], index) => `<button class="${index === Number(!grid) ? 'on' : ''}" data-action="${id}" aria-pressed="${index === Number(!grid)}">${label}</button>`).join('')}</div>`;
-    const raw = rows.map(cells => `| ${cells.join(' | ').replaceAll('\n', ' ')} |`);
-    raw.splice(1, 0, '| --- | --- |');
     const attr = value => U.esc(value).replaceAll('"', '&quot;');
     const table = `<table class="preview-cell-grid">${rows.map((cells, ri) => `<tr>${cells.map((value, ci) => `<td data-table-cell="${ri}:${ci}" title="${attr(value.length > 300 ? value.slice(0, 300) + '… 右键查看单元格全文' : value)}"><span class="ell">${U.esc(value)}</span></td>`).join('')}</tr>`).join('')}</table>`;
-    const nav = `<div class="dv-bar"><button class="btn sm" data-action="table-prev" ${row ? '' : 'disabled'}>上一条</button>第 ${row + 1} / 2 条<button class="btn sm" data-action="table-next" ${row ? 'disabled' : ''}>下一条</button></div>`;
     const paged = (first, last) => `<div class="f ai g1"><button class="btn sm" data-action="table-part-prev" ${part ? '' : 'disabled'}>上一段</button>${part + 1} / 2<button class="btn sm" data-action="table-part-next" ${part ? 'disabled' : ''}>下一段</button><button class="btn sm" data-action="table-copy" data-full="${U.esc(first + last)}">复制全文</button></div><pre>${U.esc(part ? last : first)}</pre>`;
-    const fields = rows[0].map((label, col) => { const value = rows[row + 1][col]; return `<div class="t3 fs-cap">${label}</div>${value.length > 1400 ? paged(value.slice(0, 1400), value.slice(1400)) : `<p>${U.esc(value)}</p>`}`; }).join('');
     const value = cell ? rows[cell[0]]?.[cell[1]] : undefined;
-    const detail = grid && value !== undefined ? `<dialog id="table-cell-detail" aria-label="单元格全文"><div class="dlg"><strong>单元格全文</strong>${value.length > 1400 ? paged(value.slice(0, 1400), value.slice(1400)) : `<p>${U.esc(value)}</p>`}<button class="btn" data-action="table-cell-close">关闭</button></div></dialog>` : '';
-    return `<div class="etabs"><span class="etab on">${md ? '接口.md' : '接口.csv'}</span></div><div class="dv-bar">${modes}<span class="grow t3">${md ? 'Markdown' : 'CSV'}</span></div>${!md && !grid && !empty ? nav : ''}<div class="table-reading">${empty ? '这张表是空的' : md ? `<h2>接口</h2>${grid ? table : `<pre>${U.esc(raw.join('\n'))}</pre>`}<p>以上接口都返回 JSON。</p>` : grid ? table : fields}${detail}</div>`;
+    const detail = value !== undefined ? `<dialog id="table-cell-detail" aria-label="单元格全文"><div class="dlg"><strong>单元格全文</strong>${value.length > 1400 ? paged(value.slice(0, 1400), value.slice(1400)) : `<p>${U.esc(value)}</p>`}<button class="btn" data-action="table-cell-close">关闭</button></div></dialog>` : '';
+    return `<div class="etabs"><span class="etab on">${md ? '接口.md' : '接口.csv'}</span></div><div class="table-reading${md ? ' md-page' : ''}">${empty ? '这张表是空的' : md ? `<h2>接口</h2>${table}<p>以上接口都返回 JSON。</p>` : table}${detail}</div>`;
   };
 
   IDE.saveBefore = (action, state, attrs = '') => {
