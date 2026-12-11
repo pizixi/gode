@@ -165,7 +165,7 @@ func (a *App) detachTerm(tp *termPanel) {
 
 func (a *App) startTerminal(tp *termPanel, cols, rows int) {
 	tp.starting = true
-	opts := a.TermStartOpts(cols, rows, a.termScrollback(), cmp.Or(tp.cwd, a.proj))
+	opts := a.TermStartOpts(cols, rows, cmp.Or(tp.cwd, a.proj))
 	opts.OnBell = func() {
 		a.onUI(func() {
 			if !tp.detached.Load() {

@@ -189,6 +189,24 @@ func (a *App) EditorDemo(spec string) {
 				}
 			}
 			continue
+		case "scrollback":
+			if a.runDemo {
+				a.openSettings("terminal")
+				a.jumpSettingRow("terminal", setRow{key: pTermScrollback})
+				switch arg {
+				case "edited", "invalid":
+					a.set.scrollbackText, a.set.scrollbackDirty = "2000", true
+					if arg == "invalid" {
+						a.set.scrollbackText = "100000"
+					}
+				case "saved", "error":
+					a.prefs.Update(map[string]any{pTermScrollback: "2000"})
+					if arg == "error" {
+						a.settingSaveWarning("终端回看")
+					}
+				}
+			}
+			continue
 		case "palette-loading":
 			if a.runDemo {
 				a.OpenPalette("router")

@@ -74,6 +74,8 @@ type settingsState struct {
 	prefRev, prefSaved uint64
 	prefSaving         bool
 	prefSubject        string
+	scrollbackText     string
+	scrollbackDirty    bool
 	bufs               map[string]*string // 输入框的编辑缓冲(键 → 文本)
 	fieldShake         map[string]time.Time
 	restart            map[string]bool // 改过且需要重启的项
@@ -190,6 +192,10 @@ func (a *App) rowChanged(r setRow) bool {
 }
 
 func (a *App) resetPref(r setRow) {
+	if r.key == pTermScrollback {
+		a.setScrollback(defaultScrollback)
+		return
+	}
 	if r.key == pEdIndent {
 		a.setIndentPreference(indentChoices[0])
 		return
@@ -389,6 +395,7 @@ func (a *App) settingsNav(c *ui.Context) {
 func (a *App) closeSettings() {
 	a.screen = ScreenWork
 	a.set.query = ""
+	a.set.scrollbackDirty = false
 	a.cancelShortcutRecording()
 }
 

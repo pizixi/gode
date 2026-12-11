@@ -2,7 +2,7 @@
   const { ic, ib, esc, THEMES, SCHEMES } = U;
   const PAGES = [
     ['工作台', [['work', 'code', '编辑器'], ['empty', 'folder', '项目内编辑器空态'], ['welcome', 'file', '未打开项目'], ['search', 'search', '搜索与替换'], ['scm', 'branch', '源代码管理'], ['diff', 'diff', '差异'], ['merge', 'swap', '合并冲突'], ['terminal', 'terminal', '终端'], ['right-panel', 'panelR', '右侧面板'], ['problems', 'alert', '问题面板']]],
-    ['设置', [['general', 'sliders', '通用 · 项目恢复'], ['appearance', 'palette', '外观 · 壁纸与窗口'], ['editor-settings', 'code', '编辑器 · 文件树'], ['shortcuts', 'kbd', '快捷键']]],
+    ['设置', [['general', 'sliders', '通用 · 项目恢复'], ['appearance', 'palette', '外观 · 壁纸与窗口'], ['editor-settings', 'code', '编辑器 · 文件树'], ['terminal-settings', 'terminal', '终端 · 回看'], ['shortcuts', 'kbd', '快捷键']]],
     ['规范', [['title-menus', 'layout', '顶栏菜单与弹层'], ['brand', 'palette', '应用图标']]],
   ];
   const pages = PAGES.flatMap(([, items]) => items);
@@ -270,7 +270,20 @@
     ${desc('恢复默认', '清除壁纸,关闭模糊,将窗口恢复为完全不透明。', `<button class="btn" ${action('reset')} ${changed() ? '' : 'disabled'}>恢复默认</button>`)}
     <div class="ide-proto-appearance-note t3" role="status">${state.path ? esc(state.path) : '未选择壁纸，使用窗口背景。'}${frostHint() ? `<br>${frostHint()}` : ''}${restartNeeded() ? ` <button class="btn" ${action('reopen')}>模拟重新打开</button>` : ''}${state.saving ? '<br>正在保存外观…' : ''}${state.saveError ? `<br><span class="c-err">外观未保存。请检查设置目录权限后重试。</span> <button class="btn" ${action('retry-save')}>重试保存</button>` : ''}</div>
     </div></div><p class="t3">改动自动保存。大图缩略纹理仅在本机缓存；设置备份不包含路径或图片。取消选择保留原设置，文件失效时可重新选择。高对比度模式不显示壁纸。</p></div>`;
-  const settings = { general, appearance, 'editor-settings': editorSettings, shortcuts: shortcutSettings };
+  const scrollbackPreview = params.get('scrollback');
+  let scrollback = ['saved', 'error'].includes(scrollbackPreview) ? 2000 : 10000;
+  let scrollbackDraft = scrollbackPreview === 'invalid' ? '100000' : scrollbackPreview === 'edited' ? '2000' : String(scrollback);
+  let scrollbackSaveError = scrollbackPreview === 'error';
+  const validScrollback = () => /^\d+$/.test(scrollbackDraft.trim()) && Number(scrollbackDraft) >= 500 && Number(scrollbackDraft) <= 50000;
+  const terminalSettings = () => `<div class="ide-proto-settings"><div class="f ai jb g2"><h2>终端</h2><button class="btn" ${action('work')}>关闭</button></div><div class="set-grp"><div class="gt">外观</div><div class="card">${desc('回看行数', '500–50,000 行，默认 10,000。自动折行不额外计数；仅对新终端生效。回车应用，Esc 取消。', `<div><div class="f ai g2"><input class="inp" id="scrollback-input" aria-label="回看行数" inputmode="numeric" style="width:84px"><button class="btn sm" ${action('scrollback-apply')}>应用</button>${scrollback !== 10000 ? `<button class="btn sm ghost" ${action('scrollback-reset')}>恢复默认</button>` : ''}</div><div class="fs-cap" role="status" id="scrollback-invalid">请输入 500–50,000 的整数</div></div>`)}</div></div>${scrollbackSaveError ? `<div role="status">终端回看设置未保存。请检查设置目录权限后重试。<button class="btn sm" ${action('scrollback-retry')}>重试保存</button></div>` : ''}</div>`;
+  function syncScrollbackField() {
+    const input = $('#scrollback-input');
+    input.value = scrollbackDraft;
+    input.setAttribute('aria-invalid', String(!validScrollback()));
+    $('#scrollback-invalid').hidden = validScrollback();
+    $('[data-action="scrollback-apply"]').disabled = !validScrollback() || Number(scrollbackDraft) === scrollback;
+  }
+  const settings = { general, appearance, 'editor-settings': editorSettings, 'terminal-settings': terminalSettings, shortcuts: shortcutSettings };
   const inSettings = () => Object.hasOwn(settings, state.page);
   const brandSpec = () => {
     const samples = (items, theme) => `<div class="spec f ai g4" style="flex-wrap:wrap">${items.map(([label, size, mode]) => `<div class="fc ai g2">${U.brand.app({ s: 'grid', m: mode, t: theme, z: size })}<span class="t3">${label}</span></div>`).join('')}</div>`;
@@ -411,6 +424,7 @@
     } else {
       $('#vmain').innerHTML = `<div class="ide-proto-stage"><div class="ide-proto-window"><div class="ide-proto-wallpaper"></div><div class="ide-proto-content">${toolbar()}${inSettings() ? settings[state.page]() : work(state.page)}<div class="ide-proto-status">${ic('branch', 's12')} main <span class="grow"></span>${state.page === 'work' && state.treeFileOpen ? `<button ${action('indent-menu')} aria-haspopup="menu" aria-expanded="${state.indentMenuOpen}">${indentLabel()}</button> · ` : ''}UTF-8 · LF</div></div></div></div>${STATUS_BLOCK(state.page)}`;
       paint();
+      if (state.page === 'terminal-settings') syncScrollbackField();
     }
     if (state.rightOpen && state.rightConfirm && !inSettings() && state.page !== 'brand') {
       $('#vmain').insertAdjacentHTML('beforeend', IDE.rightTermConfirm());
@@ -653,6 +667,9 @@
       case 'draft-compare': state.session = 'draft-compare'; break;
       case 'format-save': formatSave = !formatSave; break;
       case 'format-retry': formatSaveError = indentSaveError = false; break;
+      case 'scrollback-apply': if (validScrollback()) { scrollback = Number(scrollbackDraft); scrollbackDraft = String(scrollback); } break;
+      case 'scrollback-reset': scrollback = 10000; scrollbackDraft = String(scrollback); break;
+      case 'scrollback-retry': scrollbackSaveError = false; break;
       case 'format-all': case 'format-none':
         if (!formatSave) return;
         formatSelected.clear();
@@ -746,6 +763,11 @@
   });
   document.addEventListener('keydown', event => {
     if (event.isComposing) return;
+    if (event.target.id === 'scrollback-input') {
+      if (event.key === 'Enter') { event.preventDefault(); $('[data-action="scrollback-apply"]').click(); }
+      if (event.key === 'Escape') { scrollbackDraft = String(scrollback); syncScrollbackField(); }
+      return;
+    }
     if (state.page === 'work' && state.completion && !state.paletteLoad && !event.target.closest('input, textarea, select')) {
       if (state.completion === 'import' && ['ArrowDown', 'ArrowUp'].includes(event.key)) state.completionChoice = 1 - state.completionChoice;
       else if (state.completion === 'import' && ['Enter', 'Tab'].includes(event.key)) state.completion = 'accepted';
@@ -811,6 +833,7 @@
     handle.onlostpointercapture = () => { handle.onpointermove = null; handle.classList.remove('dragging'); };
   });
   document.addEventListener('input', event => {
+    if (event.target.id === 'scrollback-input') { scrollbackDraft = event.target.value; syncScrollbackField(); return; }
     if (event.target.id === 'tree-filter-input') {
       tree.query = event.target.value;
       const { count, rows } = IDE.treeResults(tree, treeSelection(state.page), state.page === 'work' && treeClosePreview, activeTreeDir(state.page));

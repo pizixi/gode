@@ -50,8 +50,8 @@ func (a *App) SavePendingSettingPrefs() {
 func (a *App) applyCheapPrefs() {
 	a.ApplyDiagPrefs()
 	// 终端回看行数等仅影响新终端,此处只记日志
-	if a.prefs.Has("term.scrollback") {
-		setLog.Debug("终端回看行数偏好已更新", "scrollback", a.prefs.Str("term.scrollback", ""))
+	if a.prefs.Has(pTermScrollback) {
+		setLog.Debug("终端回看行数偏好已更新", "scrollback", a.termScrollback())
 	}
 	// 搜索 / 监视忽略:editor.ignore 在搜索模块读取(见 ide_search)
 	if a.prefs.Has("editor.ignore") {

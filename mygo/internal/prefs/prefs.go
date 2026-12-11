@@ -65,7 +65,9 @@ func (s *Store) Int(key string, def int) int {
 	case int:
 		return v
 	case float64:
-		return int(v)
+		if integer := int(v); float64(integer) == v {
+			return integer
+		}
 	}
 	return def
 }

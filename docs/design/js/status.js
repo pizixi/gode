@@ -120,7 +120,9 @@
     terminalFind,
     terminalCommand,
   ];
+  const scrollbackSetting = ['终端回看容量', '新建底部与右侧终端时只使用校验过的回看值，默认 10,000，范围 500–50,000。兼容旧的数字字符串和 JSON 整数。设置中输入后点「应用」或按回车才保存；不合法的草稿不影响会话，可用 Esc 撤销输入。已运行的终端不变。预览：#page=terminal-settings，可加 &amp;scrollback=edited、invalid、saved 或 error；演示版：GODE_ED=scrollback:对应状态。', '已实现 · 未实机测试'];
   const terminal = [
+    scrollbackSetting,
     terminalReflow,
     terminalImagePaste,
     terminalFind,
@@ -140,7 +142,7 @@
     ['Windows 状态栏图标', '表盘、时钟等 Nerd Font 图标按实际可见轮廓优先平移，放不下时保持长宽比等比缩小，不切掉边缘，也不改变状态栏底色或下一格的位置。没有覆盖的字形仍沿用字体回退。开发版：GODE_ED=termstate:grid。', '已实现 · 未实机测试'],
   ];
   window.STATUS_BLOCK = (page) => {
-    const rows = page === 'appearance' ? appearance : page === 'general' ? general : page === 'editor-settings' ? editorSettings : page === 'shortcuts' ? shortcuts : page === 'title-menus' ? titleMenus : page === 'brand' ? brand : page === 'terminal' ? terminal : page === 'right-panel' ? rightPanel : page === 'search' ? search : page === 'diff' ? diff : ['work', 'empty', 'welcome'].includes(page) ? work : [['编辑器能力', '沿用原有编辑器实现；此页只展示界面参考。', '未实机测试'], ...(page === 'scm' ? [sideScroll] : [])];
+    const rows = page === 'appearance' ? appearance : page === 'general' ? general : page === 'editor-settings' ? editorSettings : page === 'terminal-settings' ? [scrollbackSetting] : page === 'shortcuts' ? shortcuts : page === 'title-menus' ? titleMenus : page === 'brand' ? brand : page === 'terminal' ? terminal : page === 'right-panel' ? rightPanel : page === 'search' ? search : page === 'diff' ? diff : ['work', 'empty', 'welcome'].includes(page) ? work : [['编辑器能力', '沿用原有编辑器实现；此页只展示界面参考。', '未实机测试'], ...(page === 'scm' ? [sideScroll] : [])];
     return `<section class="ds"><h2>实现状态</h2><table><thead><tr><th>功能</th><th>行为</th><th>状态</th></tr></thead><tbody>${rows.map(row => `<tr>${row.map(text => `<td>${text}</td>`).join('')}</tr>`).join('')}</tbody></table></section>`;
   };
 })();

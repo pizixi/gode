@@ -3,7 +3,6 @@ package app
 import (
 	"image/color"
 	"os"
-	"strconv"
 
 	"github.com/egoist/mygo/ui"
 	"gode/internal/diag"
@@ -70,8 +69,8 @@ func themePairFor(base string, sysDark bool) string {
 	return "paper"
 }
 
-func (a *App) TermStartOpts(cols, rows, scrollback int, cwd string) term.Options {
-	opts := term.Options{Cols: cols, Rows: rows, Scrollback: scrollback, Cwd: cwd, Notify: a.redraw}
+func (a *App) TermStartOpts(cols, rows int, cwd string) term.Options {
+	opts := term.Options{Cols: cols, Rows: rows, Scrollback: a.termScrollback(), Cwd: cwd, Notify: a.redraw}
 	opts.FG, opts.BG, opts.Dark = a.termThemeColors()
 	opts.Integration = a.prefs.Bool(pTermIntegrate, true)
 	opts.LoginShell = a.prefs.Bool("term.login", true)
@@ -81,9 +80,6 @@ func (a *App) TermStartOpts(cols, rows, scrollback int, cwd string) term.Options
 	opts.Shell = a.prefs.Str("term.shell", "")
 	opts.ShellArgs = parseShellArgs(a.prefs.Str(pTermShellArgs, ""))
 	opts.Env = parseTermEnv(a.prefs.Str(pTermEnv, ""))
-	if value, err := strconv.Atoi(a.prefs.Str("term.scrollback", "")); err == nil && value > 0 {
-		opts.Scrollback = value
-	}
 	return opts
 }
 
