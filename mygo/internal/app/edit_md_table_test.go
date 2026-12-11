@@ -95,6 +95,7 @@ func TestMdTableOps(t *testing.T) {
 func TestMdSegsEditWriteBack(t *testing.T) {
 	a, tt := demoIDE(t)
 	a.ide.openFile("docs/api.md", true)
+	a.ide.cur().tableGrid = true
 	tt.Frame()
 	tb := a.ide.cur()
 	md := tb.md

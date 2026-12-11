@@ -56,7 +56,7 @@ func (a *App) mdWriteSegs(tb *ideTab, md *mdState, s *mdSeg) {
 	if s != nil {
 		switch {
 		case s.table:
-			if s.tbl.edited {
+			if s.tbl != nil && s.tbl.edited {
 				s.raw = s.tbl.markdown()
 				s.tbl.edited = false
 				s.dirty = true
@@ -90,7 +90,9 @@ func (a *App) mdSegsView(c *ui.Context, tb *ideTab, md *mdState) {
 				var changed *mdSeg
 				for i, s := range md.segs {
 					if s.table {
-						if a.mdTableView(c, tb, md, i, s) {
+						if !tb.tableGrid {
+							a.previewTableText(c.Key("md-raw-"+tb.id+"-"+itoa(i)), s.raw, true)
+						} else if a.mdTableView(c, tb, md, i, s) {
 							changed = s
 						}
 						continue
@@ -149,6 +151,9 @@ func (a *App) mdSegFit(s *mdSeg) {
 // mdTableView 画一张可编辑的表格,返回这一帧里有没有单元格被输入改动。
 func (a *App) mdTableView(c *ui.Context, tb *ideTab, md *mdState, idx int, s *mdSeg) bool {
 	t := a.tk
+	if s.tbl == nil {
+		s.tbl = parseMdTable(mdLinesKeep(s.raw))
+	}
 	tbl := s.tbl
 	n := tbl.cols()
 	changed := false

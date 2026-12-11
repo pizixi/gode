@@ -1,6 +1,8 @@
 package app
 
 import (
+	"iter"
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/ui/richtext"
@@ -68,28 +70,29 @@ func mdIndent(s string) int {
 
 // mdSplitRow 把一行表格切成单元格:去掉首尾的 |,按「未转义的 |」切开(\| 原样留在单元格里),单元格去首尾空白。
 func mdSplitRow(line string) []string {
-	s := strings.TrimSpace(line)
-	s = strings.TrimPrefix(s, "|")
-	if strings.HasSuffix(s, "|") && !strings.HasSuffix(s, `\|`) {
-		s = s[:len(s)-1]
-	}
-	var cells []string
-	var cur strings.Builder
-	for i := 0; i < len(s); i++ {
-		ch := s[i]
-		if ch == '\\' && i+1 < len(s) && s[i+1] == '|' {
-			cur.WriteString(`\|`)
-			i++
-			continue
+	return slices.Collect(mdRowCells(line))
+}
+
+func mdRowCells(line string) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		row := strings.TrimPrefix(strings.TrimSpace(line), "|")
+		if !strings.HasSuffix(row, `\|`) {
+			row = strings.TrimSuffix(row, "|")
 		}
-		if ch == '|' {
-			cells = append(cells, strings.TrimSpace(cur.String()))
-			cur.Reset()
-			continue
+		start := 0
+		for index := 0; index < len(row); index++ {
+			switch {
+			case row[index] == '\\' && index+1 < len(row) && row[index+1] == '|':
+				index++
+			case row[index] == '|':
+				if !yield(strings.TrimSpace(row[start:index])) {
+					return
+				}
+				start = index + 1
+			}
 		}
-		cur.WriteByte(ch)
+		yield(strings.TrimSpace(row[start:]))
 	}
-	return append(cells, strings.TrimSpace(cur.String()))
 }
 
 // mdDelimCell 是不是分隔行里的一格(:?-+:?)。
@@ -113,14 +116,18 @@ func mdTableAt(lines []string, i int) int {
 	if !strings.Contains(d, "-") || mdIndent(strings.TrimRight(lines[i+1], "\r\n")) != 0 {
 		return 0
 	}
-	hc, dc := mdSplitRow(h), mdSplitRow(d)
-	if len(hc) != len(dc) {
-		return 0
-	}
-	for _, c := range dc {
-		if !mdDelimCell(c) {
+	columns := 0
+	for cell := range mdRowCells(d) {
+		if !mdDelimCell(cell) {
 			return 0
 		}
+		columns++
+	}
+	for range mdRowCells(h) {
+		columns--
+	}
+	if columns != 0 {
+		return 0
 	}
 	j := i + 2
 	for j < len(lines) {
@@ -323,11 +330,6 @@ func mdNewSeg(lines []string, table bool) *mdSeg {
 		s.post = "\n" + s.post
 	}
 	s.raw = mid
-	if table {
-		s.tbl = parseMdTable(lines[a:b])
-	} else {
-		s.split = mdSplitBodyBlocks(mid)
-	}
 	return s
 }
 
@@ -383,6 +385,53 @@ func mdSegsHaveTable(segs []*mdSeg) bool {
 	for _, s := range segs {
 		if s.table {
 			return true
+		}
+	}
+	return false
+}
+
+func mdGridOverBudget(segs []*mdSeg) bool {
+	const cellBudget = 2048
+	cells := 0
+	for _, segment := range segs {
+		if segment.table {
+			head, _, _ := strings.Cut(segment.raw, "\n")
+			width := 0
+			for range mdRowCells(head) {
+				width++
+			}
+			rows := strings.Count(segment.raw, "\n")
+			if rows > (cellBudget-cells)/max(1, width) {
+				return true
+			}
+			cells += width * rows
+			for line := range strings.Lines(segment.raw) {
+				if len(line) > previewPartBytes {
+					return true
+				}
+			}
+			continue
+		}
+		if !strings.Contains(segment.raw, "|") {
+			continue
+		}
+		columns, previous := 0, ""
+		for line := range strings.Lines(segment.raw) {
+			if !strings.Contains(line, "|") {
+				columns, previous = 0, ""
+				continue
+			}
+			if columns == 0 && previous != "" && mdTableDelimiter(line) {
+				columns = strings.Count(previous, "|") + 1
+				if len(previous) > previewPartBytes {
+					return true
+				}
+			}
+			cells += columns
+			if cells > cellBudget || columns > 0 && len(line) > previewPartBytes {
+				return true
+			}
+			previous = line
 		}
 	}
 	return false

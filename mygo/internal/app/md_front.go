@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
+	"github.com/egoist/mygo/ui/markdown/parser"
 	"gode/internal/kit"
 	"gode/internal/theme"
 )
@@ -324,14 +325,67 @@ func fmStrip(front string) string {
 	return strings.Join(lines, "\n")
 }
 
-// mdDoc 渲染一份可能带 YAML 头的 Markdown 全文:头是属性卡片,正文是 Markdown。
-// id 区分折叠状态;maxH 见 mdFrontCard。头只认文件最开头的那一段,别处的 `---` 仍是分隔线。
-func (a *App) mdDoc(c *ui.Context, id, src string, maxH float32) {
-	src = strings.TrimPrefix(src, "\xef\xbb\xbf") // 去掉 UTF-8 BOM
-	front, body := mdSplitFront(strings.ReplaceAll(src, "\r\n", "\n"))
-	a.mdFrontCard(c, id, front, maxH)
-	if strings.TrimSpace(body) == "" {
-		return
+type mdReadPreview struct {
+	body      string
+	tables    map[int]string
+	base, opt *markdown.Options
+}
+
+func prepareMdReadPreview(body string, plain bool) *mdReadPreview {
+	if !plain {
+		return &mdReadPreview{body: padCode(body)}
 	}
-	markdown.View(c, padCode(body), a.mdOptions())
+	preview := &mdReadPreview{tables: make(map[int]string)}
+	var source strings.Builder
+	for _, segment := range mdSplitSegs(body) {
+		source.WriteString(segment.pre)
+		switch {
+		case segment.table:
+			source.WriteString("\n\n")
+			preview.tables[source.Len()] = segment.raw
+			source.WriteString("```\n```\n\n")
+		case mdHasTableDelimiter(segment.raw):
+			source.WriteString(segment.raw)
+		default:
+			source.WriteString(padCode(segment.raw))
+		}
+		source.WriteString(segment.post)
+	}
+	preview.body = source.String()
+	return preview
+}
+
+func (a *App) mdDoc(c *ui.Context, tab *ideTab, md *mdState) {
+	if md.reader == nil {
+		_, body := mdSplitFront(strings.TrimPrefix(tab.buf.String(), "\ufeff"))
+		md.reader = prepareMdReadPreview(body, md.hasTable && !tab.tableGrid)
+	}
+	a.mdFrontCard(c, tab.id, md.front, 0)
+	reader, base := md.reader, a.mdOptions()
+	if reader.tables != nil && reader.base != base {
+		reader.base = base
+		reader.opt = &markdown.Options{
+			Theme: base.Theme, OnLink: base.OnLink, LinkMenu: base.LinkMenu, HTML: base.HTML,
+			LoadImage: base.LoadImage, CodeBlock: base.CodeBlock, Extensions: parser.Default &^ parser.ExtTables,
+			Block: func(c *ui.Context, doc *parser.Document, index int) bool {
+				block := doc.Block(index)
+				if raw, ok := reader.tables[block.Start]; ok && block.Kind == parser.CodeBlock {
+					a.previewTableText(c.Key(index), raw, true)
+					return true
+				}
+				if block.Kind == parser.Paragraph {
+					raw := doc.Source()[block.Start:block.End]
+					if mdHasTableDelimiter(raw) {
+						a.previewTableText(c.Key(index), raw, true)
+						return true
+					}
+				}
+				return false
+			},
+		}
+	}
+	if reader.opt != nil {
+		base = reader.opt
+	}
+	markdown.View(c, reader.body, base)
 }

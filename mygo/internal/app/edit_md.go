@@ -33,13 +33,16 @@ func isMarkdownFile(p string) bool {
 
 // mdState 是一个 Markdown 标签的所见即所得状态。
 type mdState struct {
-	doc    *richtext.Document
-	ver    uint64      // 文档是按缓冲区的这一版建的
-	front  string      // 文件开头的 YAML 头(原样保留,不进文档)
-	unsafe string      // 非空 = 含无法往返的内容(HTML / 脚注 / 列表里的表格),只读预览
-	notes  int         // 若编辑对应块会被规范化的非空行数
-	edited bool        // 在所见即所得里改过
-	body   mdBodySplit // 读入时切分的正文块(写回时只替换变了的块)
+	doc        *richtext.Document
+	ver        uint64      // 文档是按缓冲区的这一版建的
+	front      string      // 文件开头的 YAML 头(原样保留,不进文档)
+	unsafe     string      // 非空 = 含无法往返的内容(HTML / 脚注 / 列表里的表格),只读预览
+	notes      int         // 若编辑对应块会被规范化的非空行数
+	edited     bool        // 在所见即所得里改过
+	body       mdBodySplit // 读入时切分的正文块(写回时只替换变了的块)
+	hasTable   bool
+	largeTable bool
+	reader     *mdReadPreview
 
 	loaded   bool     // 已按 ver 这一版读入过(只读预览也没有 doc,不能再靠 doc 判断)
 	segs     []*mdSeg // 含顶层表格时:按「正文 / 表格」切成的段(此时 doc 为 nil),见 edit_md_table.go
@@ -99,6 +102,7 @@ func (a *App) toggleMdReadOnly(tb *ideTab) {
 	}
 	md := a.mdEnsure(tb)
 	md.readOnly = !md.readOnly
+	md.reader = nil
 	uxLog.Info("Markdown 只读预览", "path", tb.path, "on", md.readOnly)
 }
 
@@ -131,11 +135,15 @@ var (
 // mdUnsafe 找无法在所见即所得里无损表示的内容,返回它的名字("" = 没有)。围栏代码块里的不算。
 // 顶层表格有自己的可编辑网格(edit_md_table.go),不算;缩进在列表 / 引用里的表格仍算。
 func mdUnsafe(body string) string {
-	for _, s := range mdSplitSegs(body) {
+	return mdUnsafeSegs(mdSplitSegs(body))
+}
+
+func mdUnsafeSegs(segs []*mdSeg) string {
+	for _, s := range segs {
 		if s.table {
 			continue
 		}
-		if u := mdUnsafeText(s.pre + s.raw + s.post); u != "" {
+		if u := mdUnsafeText(s.raw); u != "" {
 			return u
 		}
 	}
@@ -157,7 +165,7 @@ func mdUnsafeText(body string) string {
 			continue
 		}
 		switch {
-		case strings.Contains(trim, "|") && strings.Contains(trim, "-") && mdTableSep.MatchString(trim):
+		case mdTableDelimiter(trim):
 			return "表格"
 		case mdHTML.MatchString(ln):
 			return "HTML"
@@ -166,6 +174,25 @@ func mdUnsafeText(body string) string {
 		}
 	}
 	return ""
+}
+
+func mdTableDelimiter(line string) bool {
+	line = strings.TrimSpace(line)
+	for strings.HasPrefix(line, ">") {
+		line = strings.TrimSpace(line[1:])
+	}
+	return strings.Contains(line, "|") && strings.Contains(line, "-") && mdTableSep.MatchString(line)
+}
+
+func mdHasTableDelimiter(raw string) bool {
+	if strings.Contains(raw, "|") {
+		for line := range strings.Lines(raw) {
+			if mdTableDelimiter(line) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // mdNormalized 统计编辑时可能被规范化的非空行数(只计会变的块)。
@@ -186,20 +213,28 @@ func (a *App) mdEnsure(tb *ideTab) *mdState {
 	defer diag.SpanSlow("edit", "Markdown 解析", 30*time.Millisecond, "path", tb.path)()
 	src := tb.buf.String()
 	front, body := mdSplitFront(src)
+	segs := mdSplitSegs(body)
 	md.front, md.edited = front, false
-	md.unsafe = mdUnsafe(body)
+	md.unsafe = mdUnsafeSegs(segs)
+	md.hasTable = mdSegsHaveTable(segs) || md.unsafe != "" && mdHasTableDelimiter(body)
+	md.largeTable = md.hasTable && mdGridOverBudget(segs)
+	if md.largeTable {
+		tb.tableGrid = false
+	}
+	md.reader = nil
 	md.notes = 0
-	md.body = mdSplitBodyBlocks(body)
+	md.body = mdBodySplit{}
 	md.segs, md.pend = nil, nil
 	if md.unsafe != "" {
 		md.doc = nil
-	} else if segs := mdSplitSegs(body); mdSegsHaveTable(segs) {
+	} else if md.hasTable {
 		// 含顶层表格:按段编辑,正文段各一份富文本文档,表格段是网格
 		md.doc = nil
 		for _, sg := range segs {
 			if sg.table {
 				continue
 			}
+			sg.split = mdSplitBodyBlocks(sg.raw)
 			md.notes += mdNormalized(sg.raw)
 			sg.doc = richtext.NewDocument(richtext.ParseMarkdown(sg.raw))
 			sg.doc.SetSelection(0, 0)
@@ -207,6 +242,7 @@ func (a *App) mdEnsure(tb *ideTab) *mdState {
 		}
 		md.segs = segs
 	} else {
+		md.body = mdSplitBodyBlocks(body)
 		md.notes = mdNormalized(body)
 		text := richtext.ParseMarkdown(body)
 		if md.doc == nil {
@@ -303,17 +339,19 @@ func (a *App) rtSpans(p int, st richtext.ParagraphStyle, spans []ui.Span) []ui.S
 
 // mdView 是 Markdown 标签的所见即所得内容(顶部已有面包屑条)。
 func (a *App) mdView(c *ui.Context, tb *ideTab) {
-	t := a.tk
 	md := a.mdEnsure(tb)
 	ui.Column(c).Grow(1).MinHeight(0).Children(func() {
+		if md.hasTable {
+			a.viewerBar(c, func() { a.previewTableMode(c, tb) }, func() {})
+		}
 		switch {
 		case a.mdPreviewReadOnly(tb):
 			if md.unsafe != "" {
 				a.mdBanner(c, tb, true, "这个文件含"+md.unsafe+",预览里编辑会把它压成普通段落,所以只读显示。", nil)
 			}
 			kit.VScroll(c).Key("mdprev-" + tb.id).Grow(1).MinHeight(0).Children(func() {
-				ui.Column(c).Padding(14, 34, 28, 34).MaxWidth(860).Children(func() {
-					a.mdDoc(c, tb.id, tb.buf.String(), 0) // 带 YAML 头时头是属性卡片,不再被渲染成分隔线 + 大标题
+				ui.Column(c).MinWidth(0).FillWidth().Padding(14, 34, 28, 34).MaxWidth(860).Children(func() {
+					a.mdDoc(c, tb, md)
 				})
 			})
 			return
@@ -366,7 +404,6 @@ func (a *App) mdView(c *ui.Context, tb *ideTab) {
 			})
 		})
 	})
-	_ = t
 }
 
 // mdBanner 是视图顶部的一条提示:警告(只读预览)或信息(写法会被规范化),带「用源码编辑」。

@@ -519,6 +519,11 @@ func (a *App) EditorDemo(spec string) {
 			continue
 		}
 		switch name {
+		case "table-mode":
+			if tb != nil && (tb.viewer == "table" || tb.buf != nil && isMarkdownFile(tb.path)) {
+				a.setPreviewGrid(tb, arg == "grid")
+			}
+			continue
 		case "md": // md:src / md:wysiwyg:当前 Markdown 标签的视图
 			if tb != nil && tb.buf != nil {
 				a.setMdMode(tb, arg == "src")

@@ -397,6 +397,31 @@ func (a *App) tableView(c *ui.Context, tb *ideTab) {
 		v.sheet = 0
 	}
 	sh := &wb.Sheets[v.sheet]
+	ext := strings.ToLower(path.Ext(tb.path))
+	a.viewerBar(c, func() {
+		a.previewTableMode(c, tb)
+		ui.Text(c, "首行作表头").FontSize(theme.FsCap).TextColor(t.Tx3)
+		if kit.Tog(c, !v.noHeader, "tbl-hdr", kit.TogOpt{Label: "首行作表头"}) {
+			v.noHeader = !v.noHeader
+		}
+		if !tb.tableGrid {
+			ui.Text(c, v.info).FontSize(theme.FsCap).TextColor(t.Tx3).SingleLine().Shrink(1).MinWidth(0)
+		}
+	}, func() {
+		if ext == ".csv" || ext == ".tsv" {
+			a.tableModeSeg(c, tb)
+		}
+	})
+	if tb.viewer == "" {
+		return
+	}
+	if len(wb.Sheets) > 1 {
+		defer a.tblSheetTabs(c, tb, v, wb)
+	}
+	if !tb.tableGrid {
+		a.tableRecordView(c, tb, sh)
+		return
+	}
 	if v.tvs == nil {
 		v.tvs = map[int]*tableView{}
 	}
@@ -407,17 +432,12 @@ func (a *App) tableView(c *ui.Context, tb *ideTab) {
 	} else if tv.header != !v.noHeader {
 		tv.setHeader(sh, !v.noHeader)
 	}
-	if len(wb.Sheets) > 1 { // 多工作表:底部放表标签(同传统表格软件),空表 / 无命中等提前返回时也要画
-		defer a.tblSheetTabs(c, tb, v, wb)
-	}
 	tv.refresh(sh)
 	total := len(sh.Rows) - tv.start
 	if total < 0 {
 		total = 0
 	}
 	n := len(tv.rows)
-	ext := strings.ToLower(path.Ext(tb.path))
-	isText := ext == ".csv" || ext == ".tsv"
 	nFilter := len(tv.filters)
 	if strings.TrimSpace(tv.q) != "" {
 		nFilter++
@@ -474,13 +494,6 @@ func (a *App) tableView(c *ui.Context, tb *ideTab) {
 				a.tblColumnsMenu(m, tv)
 			})
 		}
-		ui.Text(c, "首行作表头").FontSize(theme.FsCap).TextColor(t.Tx3)
-		if kit.Tog(c, !v.noHeader, "tbl-hdr") {
-			v.noHeader = !v.noHeader
-		}
-		if isText {
-			a.tableModeSeg(c, tb)
-		}
 		kit.Ib(c, "folder", kit.IbOpt{Small: true, Tip: "在访达中显示", Disabled: a.proj == ""}).OnClick(func() { a.revealInFinder(a.absPath(tb.path)) })
 	})
 	if tv.showFilters || len(tv.filters) > 0 {
@@ -523,7 +536,7 @@ func (a *App) tableView(c *ui.Context, tb *ideTab) {
 		}
 	}
 	tv.list.HeaderMenu = func(m *ui.Menu, col int) { a.tblHeaderMenu(m, tv, sh, col) }
-	tv.list.CellMenu = func(m *ui.Menu, row, col int) { a.tblCellMenu(m, tv, sh, row, col) }
+	tv.list.CellMenu = func(m *ui.Menu, row, col int) { a.tblCellMenu(m, tb, tv, sh, row, col) }
 	// Key 必须在构造 Table 之前给(构造之后再 .Key 会 panic:Key on a Table, whose state was initialized)
 	ui.Table(c.Key("tbl-"+tb.id+"-"+strconv.Itoa(tv.sheet)), tv.list, tv.cols, n, func(row, col int) {
 		if row < 0 || row >= len(tv.rows) {
@@ -622,11 +635,16 @@ func (a *App) tblHeaderMenu(m *ui.Menu, tv *tableView, sh *tabular.Sheet, col in
 	}
 }
 
-func (a *App) tblCellMenu(m *ui.Menu, tv *tableView, sh *tabular.Sheet, row, col int) {
+func (a *App) tblCellMenu(m *ui.Menu, tab *ideTab, tv *tableView, sh *tabular.Sheet, row, col int) {
 	if row < 0 || row >= len(tv.rows) {
 		return
 	}
 	r := tv.rows[row]
+	if menuItem(m, "查看这条记录的全文").Chosen() {
+		a.setPreviewGrid(tab, false)
+		tab.vw.record = r - tv.start
+		return
+	}
 	if tv.sel.Len() > 1 {
 		if menuItem(m, "复制所选  ⌘C").Chosen() {
 			a.tblCopy(tv, sh)
@@ -719,14 +737,14 @@ func (a *App) tblFilterBar(c *ui.Context, tb *ideTab, tv *tableView, sh *tabular
 
 // tableModeSeg 是 csv / tsv 的「预览 | 源码」分段:预览 = 这个表格查看器,源码 = 文本编辑器(可编辑保存)。
 func (a *App) tableModeSeg(c *ui.Context, tb *ideTab) {
-	if i := kit.Seg(c, []kit.SegItem{{Text: "预览", Tip: "表格视图,可搜索、筛选、排序"}, {Text: "源码", Tip: "用文本编辑器打开原文,可以编辑与保存"}}, 0, kit.SegOpt{Key: "tbl-mode"}); i == 1 {
+	if i := kit.Seg(c, []kit.SegItem{{Text: "预览", Tip: "按记录阅读或切换表格网格"}, {Text: "源码", Tip: "用文本编辑器打开原文,可以编辑与保存"}}, 0, kit.SegOpt{Key: "tbl-mode"}); i == 1 {
 		a.viewerAsText(tb)
 	}
 }
 
 // tableTextSeg 是 csv / tsv 在文本编辑器里的「预览 | 源码」分段,选「预览」回到表格查看器。
 func (a *App) tableTextSeg(c *ui.Context, tb *ideTab) {
-	if i := kit.Seg(c, []kit.SegItem{{Text: "预览", Tip: "表格视图,可搜索、筛选、排序"}, {Text: "源码", Tip: "显示 CSV 原文"}}, 1, kit.SegOpt{Key: "tbl-mode"}); i == 0 {
+	if i := kit.Seg(c, []kit.SegItem{{Text: "预览", Tip: "按记录阅读或切换表格网格"}, {Text: "源码", Tip: "显示文件原文"}}, 1, kit.SegOpt{Key: "tbl-mode"}); i == 0 {
 		a.textAsTable(tb)
 	}
 }
@@ -768,8 +786,8 @@ func (a *App) tblSheetTabs(c *ui.Context, tb *ideTab, v *viewerState, wb *tabula
 							tx.FontWeight(600)
 						}
 					})
-					if b.Clicked() {
-						v.sheet = i
+					if b.Clicked() && !on {
+						v.sheet, v.record, v.recordJump = i, 0, ""
 					}
 				}
 			})

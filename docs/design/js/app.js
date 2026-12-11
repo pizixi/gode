@@ -130,6 +130,10 @@
   state.session = params.get('project-session');
   state.external = params.get('external');
   state.largeText = params.get('large-text');
+  state.tablePreview = params.get('table-preview');
+  state.tableGrid = params.get('table-grid') === '1';
+  state.tableRecord = 0;
+  state.tablePart = 0;
   state.encoding = params.get('encoding');
   state.editorRules = params.get('editorconfig');
   state.completion = params.get('completion');
@@ -140,6 +144,7 @@
   state.paletteIgnored = params.get('palette-ignored') === '1';
   state.restore = params.get('restore') !== '0';
   const sessionEditor = () => {
+    if (state.page === 'work' && state.tablePreview) return IDE.tablePreview(state);
     if (state.page === 'work' && state.completion) return IDE.completionExample(state.completion, state.completionChoice);
     if (tree.items.get(tree.opened)?.renameExample && !untitled) return WS.renameExample(tree.opened);
     if (tree.opened && !untitled) return IDE.editor({ empty: !state.treeFileOpen, createdFile: tree.opened, readOnly: tree.opened === externalTab, roots: tree.roots, untitledTabs });
@@ -498,6 +503,13 @@
       $('[data-action="right-more"]')?.setAttribute('aria-expanded', 'false');
     }
     switch (id) {
+      case 'table-full': state.tableGrid = false; break;
+      case 'table-grid': state.tableGrid = true; break;
+      case 'table-prev': state.tableRecord = state.tablePart = 0; break;
+      case 'table-next': state.tableRecord = 1; state.tablePart = 0; break;
+      case 'table-part-prev': state.tablePart = 0; break;
+      case 'table-part-next': state.tablePart = 1; break;
+      case 'table-copy': navigator.clipboard?.writeText(control.dataset.full).catch(() => {}); return;
       case 'completion-pick': state.completionChoice = Number(control.dataset.index); state.completion = 'accepted'; break;
       case 'completion-retry': state.completion = 'import'; break;
       case 'completion-open': closePalettePreview(); state.completion = 'import'; break;
