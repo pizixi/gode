@@ -52,3 +52,15 @@ func TestScopeIndentLevel(t *testing.T) {
 		t.Fatalf("缩进应为 4,得 %d", n)
 	}
 }
+
+func TestScopeHoverOverCursorAncestor(test *testing.T) {
+	app, tester := demoIDE(test)
+	app.dbgScopeHover()
+	tester.Frame()
+	tab := app.ide.cur()
+	snapshot := app.scopeSnapshot(tab)
+	if snapshot.inner < 0 || snapshot.hover < 0 || snapshot.syms[snapshot.inner].Parent != snapshot.hover {
+		test.Fatalf("%s 第 %d 行应有悬停的外层符号，当前链 %v、悬停 %d", tab.path, tab.st.CursorPos().Line+1, snapshot.chain, snapshot.hover)
+	}
+	tester.Frame()
+}

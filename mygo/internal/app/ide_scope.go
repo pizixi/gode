@@ -141,7 +141,7 @@ func (a *App) scopeOverlay(c *ui.Context, tb *ideTab, edEl ui.Element) {
 		if h < edLineH*edScale {
 			h = edLineH * edScale
 		}
-		key := fmt.Sprintf("sc-rail-%d-%d", symIx, boolInt(strong))
+		key := "sc-rail-" + strconv.Itoa(symIx)
 		z := ui.Box(c).Key(key).Absolute().Left(bx).Top(y0).Width(scopeBarW).Height(h)
 		z.Background(col).Radius(1)
 		// 首尾横杆
@@ -166,7 +166,7 @@ func (a *App) scopeOverlay(c *ui.Context, tb *ideTab, edEl ui.Element) {
 	}
 	// 外层变淡
 	for _, ix := range snap.chain {
-		if ix == snap.inner {
+		if ix == snap.inner || ix == snap.hover {
 			continue
 		}
 		drawBar(ix, false, false)
@@ -177,13 +177,6 @@ func (a *App) scopeOverlay(c *ui.Context, tb *ideTab, edEl ui.Element) {
 	if snap.inner >= 0 {
 		drawBar(snap.inner, true, false)
 	}
-}
-
-func boolInt(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
 }
 
 func (a *App) selectSymbolBlock(tb *ideTab, s symbols.Symbol) {
@@ -248,6 +241,7 @@ func (a *App) dbgScopeLine(line int) {
 	}
 	if tb != nil && tb.st != nil {
 		tb.scopeDbgHover = false
+		tb.scopeCacheLn = -1
 		tb.scopeHoverLn = -1
 		tb.st.GoTo(editor.Pos{Line: line - 1, Col: 0})
 	}
@@ -261,6 +255,7 @@ func (a *App) dbgScopeHover() {
 	if tb != nil && tb.st != nil {
 		tb.st.GoTo(editor.Pos{Line: 16, Col: 8})
 		tb.scopeDbgHover = true
+		tb.scopeCacheLn = -1
 		tb.scopeHoverLn = -1
 	}
 }
