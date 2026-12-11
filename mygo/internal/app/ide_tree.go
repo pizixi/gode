@@ -367,11 +367,11 @@ func (a *App) treeRow(c *ui.Context, e workspace.Entry, depth, row int, fileDir,
 		if e.Dir {
 			d.open[e.Path] = !d.open[e.Path]
 		} else {
-			d.openFile(e.Path, !a.prefs.Bool(pTreePreview, true))
+			a.openPickedFile(e.Path, !a.prefs.Bool(pTreePreview, true))
 		}
 	}
 	if r.DoubleClicked() && !e.Dir {
-		d.openFile(e.Path, true)
+		a.openPickedFile(e.Path, true)
 	}
 	r.Children(func() {
 		if on {

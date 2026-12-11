@@ -51,10 +51,15 @@ func cursorXY(tb *ideTab, line, col int) (x, y float32) {
 
 // codeView 是代码区:编辑器 + 右侧迷你地图 + 浮层。
 func (a *App) codeView(c *ui.Context, tb *ideTab) {
-	if tb.restoring {
+	if tb.restoring || tb.textLoad != nil {
 		ui.Column(c).Grow(1).Justify(ui.Center).AlignItems(ui.Center).Gap(8).Children(func() {
 			kit.Spin(c, a.tk.Tx3)
-			ui.Text(c, "正在恢复文件…").FontSize(theme.FsCap).TextColor(a.tk.Tx3)
+			if tb.textLoad == nil {
+				ui.Text(c, "正在恢复文件…").FontSize(theme.FsCap).TextColor(a.tk.Tx3)
+			} else {
+				ui.Text(c, "正在打开文件…").FontSize(theme.FsCap).TextColor(a.tk.Tx3)
+				kit.Btn(c, "取消打开", kit.BtnOpt{Small: true}).OnClick(func() { a.askCloseEditorTab(tb) })
+			}
 		})
 		return
 	}

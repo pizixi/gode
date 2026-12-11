@@ -176,6 +176,21 @@ func (a *App) EditorDemo(spec string) {
 		case "file-encoding":
 			a.demoFileEncoding(arg)
 			continue
+		case "file-open":
+			if a.runDemo && (arg == "loading" || arg == "error") {
+				const name = "src/router.rs"
+				a.ide.openFile(name, true)
+				target := a.ide.cur()
+				if !target.hasEdits() {
+					target.buf, target.st = nil, nil
+					if arg == "loading" {
+						a.prepareTextOpen(target)
+					} else {
+						target.err = "无法打开:找不到文件"
+					}
+				}
+			}
+			continue
 		case "editorconfig":
 			a.demoProjectRules(arg)
 			continue

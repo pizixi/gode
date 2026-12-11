@@ -98,8 +98,13 @@ type symEntry struct {
 
 // fileText 返回文件内容:已打开的取缓冲区(含未保存修改),其余读磁盘并缓存。
 func (d *ide) fileText(p string) (string, bool) {
-	if t := d.tab(p); t != nil && t.buf != nil {
-		return t.buf.String(), true
+	if t := d.tab(p); t != nil {
+		if t.buf != nil {
+			return t.buf.String(), true
+		}
+		if t.textLoad != nil || t.restoring || t.err != "" {
+			return "", false
+		}
 	}
 	if s, ok := d.textCache[p]; ok {
 		return s, true

@@ -194,6 +194,7 @@ func (a *App) renameTabs(from, to string) {
 		return p, false
 	}
 	var drop []string
+	var reopen []*ideTab
 	reload := false
 	for _, tb := range a.allFileTabs() {
 		if tb.virt != "" {
@@ -213,12 +214,19 @@ func (a *App) renameTabs(from, to string) {
 		if tb.id == d.active2 {
 			d.active2 = np
 		}
+		if tb.textLoad != nil {
+			d.detachTextLoad(tb)
+			reopen = append(reopen, tb)
+		}
 		tb.id, tb.path, tb.hooked = np, np, false
 		tb.syncFileLanguage()
 		reload = reload || tb.restoring
 	}
 	for _, id := range drop {
 		a.closeWsTab(id)
+	}
+	for _, tab := range reopen {
+		a.startTextOpen(tab)
 	}
 	if np, ok := remap(d.sel); ok {
 		d.sel = np

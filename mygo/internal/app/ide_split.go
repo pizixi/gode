@@ -1,6 +1,8 @@
 package app
 
 import (
+	"slices"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"gode/internal/kit"
@@ -21,8 +23,12 @@ func (a *App) splitEditor(dir int8) {
 	d.splitDir = dir
 	d.paneSel = 1
 	tb := d.curOn(0)
-	if isFileTab(tb) && tb.buf != nil && !tb.diff {
-		a.openSharedInPane(1, tb)
+	if isFileTab(tb) && !tb.diff {
+		if tb.buf != nil {
+			a.openSharedInPane(1, tb)
+		} else if tb.textLoad != nil && d.tabOn(tb.id, d.tabs2) == nil {
+			d.addTabTo(1, &ideTab{id: tb.id, path: tb.path, diskRO: tb.diskRO, textLoad: tb.textLoad})
+		}
 	}
 	uxLog.Info("拆分编辑器组", "dir", dir)
 }
@@ -31,6 +37,11 @@ func (a *App) mergeSplit() {
 	d := a.ide
 	if d.splitDir == 0 {
 		return
+	}
+	for _, tab := range d.tabs2 {
+		if tab.textLoad != nil && !slices.Contains(d.tabs, tab) {
+			d.detachTextLoad(tab)
+		}
 	}
 	d.tabs2, d.active2 = nil, ""
 	d.splitDir = 0
@@ -72,23 +83,25 @@ func (a *App) openSide(p string, preview bool) {
 		a.splitEditor(1)
 	}
 	d := a.ide
+	if tab := d.tabOn(p, d.tabs2); tab != nil {
+		d.active2, d.paneSel = tab.id, 1
+		if !preview {
+			tab.preview = false
+		}
+		return
+	}
 	if t := d.tab(p); t != nil && t.buf != nil {
 		a.openSharedInPane(1, t)
 		return
 	}
-	d.addTabTo(1, a.mkFileTab(p, preview))
-	d.paneSel = 1
-}
-
-func (a *App) mkFileTab(p string, preview bool) *ideTab {
-	d := a.ide
 	t := &ideTab{id: p, path: p, preview: preview}
+	d.addTabTo(1, t)
+	d.paneSel = 1
 	if k := viewerKind(p); k != "" {
 		t.viewer, t.vw = k, &viewerState{}
-		return t
+	} else {
+		a.startTextOpen(t)
 	}
-	d.loadText(t)
-	return t
 }
 
 // wsSplit 画拆分后的两个编辑器组(各 ≥200px)。每个组 = 自己的标签条 + 面包屑 + 内容,
@@ -257,6 +270,9 @@ func (a *App) closePane(pane int8) {
 	closing := d.paneTabs(pane)
 	a.confirmLeaving("关闭编辑器组", "关闭", closing, func() {
 		selected := d.sel
+		for _, tab := range closing {
+			d.detachTextLoad(tab)
+		}
 		if pane == 0 { // 关主组:把次组的标签换过来再合并
 			d.tabs, d.active = d.tabs2, d.active2
 		}

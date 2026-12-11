@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -140,6 +141,24 @@ func TestReadSizedTextChecksActualSize(test *testing.T) {
 		} else if err != nil || got != sample.data {
 			test.Errorf("%s：应保留原字节，得到 %q，%v", sample.name, got, err)
 		}
+	}
+}
+
+func TestCancelableFileRead(test *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	source := strings.NewReader("第一段和第二段")
+	reader := textReader{ctx: ctx, source: source}
+	var first [3]byte
+	if _, err := reader.Read(first[:]); err != nil {
+		test.Fatal(err)
+	}
+	left := source.Len()
+	cancel()
+	if read, err := reader.Read(first[:]); !errors.Is(err, context.Canceled) || read != 0 || source.Len() != left {
+		test.Fatal("取消后不应继续读取下一块")
+	}
+	if _, err := ReadLimitContext(ctx, NewOS(test.TempDir()), "不存在.txt", MaxRead); !errors.Is(err, context.Canceled) {
+		test.Fatal("已取消的打开不应访问磁盘")
 	}
 }
 

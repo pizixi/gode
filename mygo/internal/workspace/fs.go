@@ -3,6 +3,7 @@
 package workspace
 
 import (
+	"context"
 	"crypto/rand"
 	"errors"
 	"io"
@@ -183,17 +184,24 @@ func (o *OS) Read(p string) (string, error) {
 
 // ReadLimit 在磁盘文件分配内容缓冲区之前检查大小。
 func ReadLimit(fs FS, path string, limit int) (string, error) {
+	return ReadLimitContext(context.Background(), fs, path, limit)
+}
+
+func ReadLimitContext(ctx context.Context, fs FS, path string, limit int) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	switch v := fs.(type) {
 	case *OS:
-		return readLimitedFile(v.Abs(path), limit)
+		return readFileContext(ctx, v.Abs(path), limit)
 	case *WithExternal:
 		if IsExternalPath(path) {
-			return readLimitedFile(path, limit)
+			return readFileContext(ctx, path, limit)
 		}
-		return ReadLimit(v.base, path, limit)
+		return ReadLimitContext(ctx, v.base, path, limit)
 	case *Multi:
 		if i, rel, ok := v.Split(path); ok {
-			return ReadLimit(v.roots[i].FS, rel, limit)
+			return ReadLimitContext(ctx, v.roots[i].FS, rel, limit)
 		}
 	}
 	text, err := fs.Read(path)
@@ -204,6 +212,22 @@ func ReadLimit(fs FS, path string, limit int) (string, error) {
 }
 
 func readLimitedFile(path string, limit int) (string, error) {
+	return readFileContext(context.Background(), path, limit)
+}
+
+type textReader struct {
+	ctx    context.Context
+	source io.Reader
+}
+
+func (reader textReader) Read(buffer []byte) (int, error) {
+	if err := reader.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return reader.source.Read(buffer)
+}
+
+func readFileContext(ctx context.Context, path string, limit int) (string, error) {
 	st, err := os.Stat(path)
 	if err != nil {
 		return "", err
@@ -219,6 +243,12 @@ func readLimitedFile(path string, limit int) (string, error) {
 		return "", err
 	}
 	defer f.Close()
+	if ctx.Done() != nil {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
+		return readSizedText(textReader{ctx: ctx, source: f}, int(st.Size()), limit)
+	}
 	return readSizedText(f, int(st.Size()), limit)
 }
 

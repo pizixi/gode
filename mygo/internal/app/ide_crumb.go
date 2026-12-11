@@ -73,7 +73,7 @@ func (a *App) crumbPartMenu(m *ui.Menu, tb *ideTab, partIx int) {
 			a.revealInTree(p)
 		}
 		if !e.Dir && it.Chosen() {
-			a.ide.openFile(p, partIx == len(parts)-1)
+			a.openPickedFile(p, partIx == len(parts)-1)
 			a.ide.sel = p
 			a.revealInTree(p)
 		}

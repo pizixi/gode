@@ -101,7 +101,7 @@ func uniqueTreeDest(into, base string, fs workspace.FS) string {
 func (a *App) treeFileActions(m *ui.Menu, rel string, dir bool) {
 	if !dir {
 		if menuItem(m, "打开").Trailing("⏎").Chosen() {
-			a.ide.openFile(rel, true)
+			a.openPickedFile(rel, true)
 		}
 		if menuItem(m, "在侧边打开").Trailing("⌘⏎").Chosen() {
 			a.openSide(rel, true)

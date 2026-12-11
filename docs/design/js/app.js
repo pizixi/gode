@@ -136,6 +136,7 @@
   state.session = params.get('project-session');
   state.external = params.get('external');
   state.largeText = params.get('large-text');
+  state.openText = params.get('file-open');
   state.tablePreview = params.get('table-preview');
   state.markdown = params.get('markdown');
   state.mdPart = 0;
@@ -156,6 +157,10 @@
   state.restore = params.get('restore') !== '0';
   state.backupIssue = params.get('backup');
   const sessionEditor = () => {
+    if (state.page === 'work' && ['loading', 'error'].includes(state.openText)) {
+      const loading = state.openText === 'loading';
+      return `<div class="ws-in">${WS.tabStrip({ empty: true, createdFile: 'src/router.rs' })}<div class="ide-proto-empty" role="status"><p>${loading ? '正在打开文件…' : '无法打开:找不到文件'}</p><div class="f g2">${loading ? U.btn('取消打开', 'sm ghost', '', action('file-open-cancel')) : U.btn('重试', 'sm', '', action('file-open-retry')) + U.btn('在资源管理器中显示', 'sm ghost', '', action('file-open-cancel')) + U.btn('用默认应用打开', 'sm ghost', '', action('file-open-cancel'))}</div></div></div>`;
+    }
     if (state.page === 'work' && state.markdown?.startsWith('mixed')) return IDE.mixedMarkdown(state.markdown, THEMES.find(theme => theme.id === state.theme)?.dark);
     if (state.page === 'work' && state.markdown) return IDE.markdownGuide(state.markdown, state.mdPart, state.mdSourceExample);
     if (state.page === 'work' && state.tablePreview) return IDE.tablePreview(state);
@@ -641,6 +646,8 @@
       case 'shortcut-cancel': state.shortcutRecording = ''; state.shortcutConflict = false; break;
       case 'shortcut-retry': state.shortcutSaveError = false; break;
       case 'session-dismiss': state.session = ''; break;
+      case 'file-open-cancel': state.openText = ''; return show('empty');
+      case 'file-open-retry': state.openText = 'loading'; setTimeout(() => { if (state.openText === 'loading') { state.openText = ''; render(); } }, 450); break;
       case 'external-reload': case 'external-keep': case 'external-saved': state.external = ''; break;
       case 'external-cancel': state.external = state.external === 'recreate' ? 'deleted' : 'changed'; break;
       case 'external-close': state.external = ''; state.session = 'confirm-tab'; break;

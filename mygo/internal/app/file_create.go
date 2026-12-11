@@ -135,6 +135,7 @@ func (a *App) openCreatedFile(target string, snap *diskSnap) {
 		} else {
 			model.syncSavedFile(target, "")
 			for _, existing := range a.tabsForPath(target) {
+				model.detachTextLoad(existing)
 				existing.restoring, existing.draftRecovered = false, false
 				if existing.buf == nil {
 					existing.cancelLargeRead()

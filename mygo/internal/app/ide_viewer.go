@@ -253,6 +253,9 @@ func (a *App) viewerFail(c *ui.Context, tb *ideTab, msg string) {
 		kit.Ic(c, "file", kit.S20).TextColor(t.Tx4)
 		ui.Text(c, msg).TextColor(t.Tx3)
 		ui.Row(c).Gap(8).Children(func() {
+			if tb.viewer == "" && tb.buf == nil && !tb.tooLarge && !tb.encodingIssue {
+				kit.Btn(c, "重试", kit.BtnOpt{Small: true}).OnClick(func() { a.startTextOpen(tb) })
+			}
 			if tb.tooLarge {
 				kit.Btn(c, "只读查看", kit.BtnOpt{Small: true, Variant: kit.BtnPri}).OnClick(func() { a.openLargeText(tb, 1) })
 			}

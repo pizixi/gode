@@ -92,10 +92,9 @@ func (a *App) gotoLineInCurrent(line, col int) {
 
 // paletteOpenFile 命令面板选中文件项:支持查询里带 :行号。
 func (a *App) paletteOpenFile(p, query string) {
-	if _, line, col, ok := parsePathLine(query); ok {
-		a.openFileAtLine(p, line, col)
-	} else {
-		a.ide.openFile(p, true)
+	tab := a.openPickedFile(p, true)
+	if _, line, col, ok := parsePathLine(query); ok && (tab.buf != nil || tab.textLoad != nil || tab.restoring) {
+		tab.reveal = &[3]int{line, col, col}
 	}
 	a.screen = ScreenWork
 }

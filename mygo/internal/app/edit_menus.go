@@ -59,7 +59,7 @@ func (a *App) reopenClosed() {
 		if d.tab(p) != nil {
 			continue
 		}
-		d.openFile(p, true)
+		a.openPickedFile(p, true)
 		uxLog.Info("重新打开已关闭的标签", "path", p)
 		return
 	}

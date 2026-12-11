@@ -53,6 +53,7 @@ type ideTab struct {
 	ref             string // 虚拟标签关联的路径或标识
 
 	restoring              bool
+	textLoad               *textLoadTask
 	draftRecovered         bool
 	draftRev, draftVersion uint64
 	draftEOL               string
@@ -382,6 +383,7 @@ func (d *ide) useFS(fs workspace.FS, git map[string]string, head func(string) (s
 	}
 	for _, tabs := range [][]*ideTab{d.tabs, d.tabs2} {
 		for _, tab := range tabs {
+			d.detachTextLoad(tab)
 			tab.cancelDiffLoad()
 			tab.cancelLargeRead()
 		}
@@ -473,14 +475,26 @@ func (d *ide) paneActive(pane int8) *string {
 	return &d.active
 }
 
+func (d *ide) focusFile(p string, pin bool) *ideTab {
+	pane := d.paneSel
+	tab := d.tabOn(p, d.paneTabs(pane))
+	if tab == nil && d.splitDir != 0 {
+		pane = 1 - pane
+		tab = d.tabOn(p, d.paneTabs(pane))
+	}
+	if tab != nil {
+		d.reveal()
+		d.paneSel, *d.paneActive(pane), d.sel = pane, tab.id, p
+		if pin {
+			tab.preview = false
+		}
+	}
+	return tab
+}
+
 // openFile 打开文件。pin=false 打开预览标签(替换已有的预览标签),pin=true 固定。
 func (d *ide) openFile(p string, pin bool) {
-	d.reveal()
-	if t := d.tab(p); t != nil {
-		if pin {
-			t.preview = false
-		}
-		d.active, d.sel = p, p
+	if d.focusFile(p, pin) != nil {
 		return
 	}
 	t0 := time.Now()
@@ -506,8 +520,15 @@ func (d *ide) openFile(p string, pin bool) {
 
 // loadText 把标签的内容当文本读进缓冲区;读不出 / 是二进制时写 t.err(由 errView 显示并给出口)。
 func (d *ide) loadText(t *ideTab) {
+	src, err := d.fs.Read(t.path)
+	d.decodeTab(t, src, err)
+	if t.err == "" {
+		d.restoreFolds(t)
+	}
+}
+
+func (d *ide) decodeTab(t *ideTab, src string, err error) {
 	p := t.path
-	src, err := d.fs.Read(p)
 	t.tooLarge = errors.Is(err, workspace.ErrTooLarge)
 	if err != nil {
 		t.err = "无法打开:" + friendlyReadErr(err)
@@ -524,7 +545,6 @@ func (d *ide) loadText(t *ideTab) {
 		return
 	}
 	d.initFileText(t, text, format)
-	d.restoreFolds(t)
 }
 
 func (d *ide) initFileText(t *ideTab, text string, format fileEncoding) {
@@ -532,6 +552,7 @@ func (d *ide) initFileText(t *ideTab, text string, format fileEncoding) {
 	t.buf = editor.NewBuffer(text)
 	t.syncFileLanguage()
 	t.saved = normEOL(text)
+	t.dirtyM = dirtyMemo{ok: true, ver: t.buf.Version(), saved: unsafe.StringData(t.saved), slen: len(t.saved)}
 	t.eol = detectEOL(text)
 	t.eolDisk = t.eol
 	t.eolManual = false
@@ -569,7 +590,7 @@ func (d *ide) syncSavedFile(p, src string) {
 // openAt 打开文件并(在下一次渲染时)选中 line 行 [col,end) 列的范围。
 func (d *ide) openAt(p string, line, col, end int, pin bool) {
 	d.openFile(p, pin)
-	if t := d.tab(p); t != nil && t.buf != nil {
+	if t := d.cur(); t != nil && (t.buf != nil || t.textLoad != nil || t.restoring) {
 		t.reveal = &[3]int{line, col, end}
 	}
 }
@@ -664,6 +685,7 @@ func (d *ide) addTabTo(pane int8, t *ideTab) {
 		for index, previous := range *tabs { // 替换已有预览标签,原位
 			previous.keepEditedPreview()
 			if previous.preview {
+				d.detachTextLoad(previous)
 				previous.cancelDiffLoad()
 				previous.cancelLargeRead()
 				d.saveFolds(previous)
@@ -698,6 +720,7 @@ func (d *ide) closeOnPane(id string, tabs *[]*ideTab, active *string) {
 			continue
 		}
 		d.saveFolds(t)
+		d.detachTextLoad(t)
 		t.cancelDiffLoad()
 		t.cancelLargeRead()
 		*tabs = append((*tabs)[:i], (*tabs)[i+1:]...)

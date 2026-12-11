@@ -62,6 +62,7 @@ type App struct {
 	mdCell                           *markdown.Options
 	projRealOf, projReal             string
 	diffReadSlots                    chan struct{}
+	textReadSlots                    chan struct{}
 	diffSelTab                       *ideTab
 	diffSelRange                     editor.DiffLineRange
 	codeActs                         []lsp.CodeAction
