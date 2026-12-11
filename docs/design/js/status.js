@@ -148,6 +148,7 @@
   ];
   window.STATUS_BLOCK = (page) => {
     const rows = page === 'appearance' ? appearance : page === 'general' ? general : page === 'editor-settings' ? editorSettings : page === 'terminal-settings' ? [scrollbackSetting] : page === 'shortcuts' ? shortcuts : page === 'title-menus' ? titleMenus : page === 'brand' ? brand : page === 'terminal' ? terminal : page === 'right-panel' ? rightPanel : page === 'search' ? search : page === 'diff' ? diff : ['work', 'empty', 'welcome'].includes(page) ? work : [['编辑器能力', '沿用原有编辑器实现；此页只展示界面参考。', '未实机测试'], ...(page === 'scm' ? [sideScroll] : [])];
+    if (page === 'scm') rows.push(['提交按钮', '构建按钮前绑定稳定的控件标识，切换暂存、储藏或提交状态时不因标题变化而中断绘制；沿用原有禁用和进行中状态。', '已实现 · 未实机测试']);
     return `<section class="ds"><h2>实现状态</h2><table><thead><tr><th>功能</th><th>行为</th><th>状态</th></tr></thead><tbody>${rows.map(row => `<tr>${row.map(text => `<td>${text}</td>`).join('')}</tr>`).join('')}</tbody></table></section>`;
   };
 })();

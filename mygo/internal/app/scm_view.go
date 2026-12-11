@@ -190,8 +190,8 @@ func (a *App) scmCommitBox(c *ui.Context, nStaged int) {
 				label = "提交 " + itoa(nStaged) + " 个文件"
 			}
 			busy := s.busy == "提交" || s.busy == "提交并同步"
-			btn := kit.Btn(c, label, kit.BtnOpt{Variant: kit.BtnPri, Icon: "check", Loading: busy, Disabled: !ready || busy})
-			btn.Key("scm-commit").Grow(1).OnClick(func() { a.scmCommit(false) })
+			btn := kit.Btn(c.Key("scm-commit"), label, kit.BtnOpt{Variant: kit.BtnPri, Icon: "check", Loading: busy, Disabled: !ready || busy})
+			btn.Grow(1).OnClick(func() { a.scmCommit(false) })
 			dd := ui.ButtonBase(c).Key("scm-dd").Size(26, 26).Radius(t.RSm()).Justify(ui.Center).AlignItems(ui.Center).
 				Background(t.Ac).TextColor(t.OnAc).Cursor(ui.CursorPointer).Tooltip("更多提交方式")
 			if !ready {
