@@ -81,7 +81,7 @@ func TestMarkdownHelpers(t *testing.T) {
 func TestMarkdownWysiwyg(t *testing.T) {
 	a, tt := demoIDE(t)
 	d := a.ide
-	d.openFile("docs/guide.md", true)
+	d.openFile("docs/routing.md", true)
 	tt.Frame()
 	tb := d.cur()
 	if tb == nil || tb.md == nil || tb.md.doc == nil || tb.md.unsafe != "" {

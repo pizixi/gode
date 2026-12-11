@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egoist/mygo/ui/markdown"
+	"github.com/egoist/mygo/ui/markdown/parser"
 	"github.com/egoist/mygo/ui/richtext"
 )
 
@@ -17,10 +19,15 @@ import (
 // mdSeg 是文档里的一段:正文(富文本)或一张表格(网格)。
 // pre / raw / post 三者首尾相接恰好是原文:pre = 开头的空行,post = 末尾的换行与空行,raw = 中间的内容。
 type mdSeg struct {
-	table bool
-	pre   string
-	raw   string
-	post  string
+	table         bool
+	native        string
+	code          bool
+	anchor        bool
+	offset        int
+	base, options *markdown.Options
+	pre           string
+	raw           string
+	post          string
 
 	doc   *richtext.Document // 正文段的富文本文档
 	split mdBodySplit        // 正文段读入时切的块(写回时只替换变了的块)
@@ -335,10 +342,10 @@ func mdNewSeg(lines []string, table bool) *mdSeg {
 	return s
 }
 
-// mdSplitSegs 把正文按「顶层表格 / 其余」切成段;围栏代码块里的 | 不算表格。
-// 第一段和最后一段一定是正文段(必要时补空段),这样表格前后总有地方可以输入。
+// mdSplitSegs 按原文边界切分原生文档块、可编辑表格和正文；首尾的表格保留相邻输入位置。
 func mdSplitSegs(body string) []*mdSeg {
 	lines := mdLinesKeep(body)
+	native := mdNativeRanges(body)
 	var segs []*mdSeg
 	var rich []string
 	flush := func() {
@@ -347,30 +354,30 @@ func mdSplitSegs(body string) []*mdSeg {
 			rich = nil
 		}
 	}
-	fence := ""
-	for i := 0; i < len(lines); {
-		trim := strings.TrimSpace(lines[i])
-		if fence != "" {
-			if strings.HasPrefix(trim, fence) {
-				fence = ""
+	for i, offset := 0, 0; i < len(lines); {
+		if block, ok := native[offset]; ok {
+			flush()
+			start := offset
+			for i < len(lines) && offset < block.end {
+				offset += len(lines[i])
+				i++
 			}
-			rich = append(rich, lines[i])
-			i++
-			continue
-		}
-		if strings.HasPrefix(trim, "```") || strings.HasPrefix(trim, "~~~") {
-			fence = trim[:3]
-			rich = append(rich, lines[i])
-			i++
+			source := body[start:offset]
+			raw := strings.TrimSuffix(source, "\n")
+			segs = append(segs, &mdSeg{raw: raw, post: source[len(raw):], native: source, code: block.code, anchor: block.anchor, offset: start})
 			continue
 		}
 		if j := mdTableAt(lines, i); j > 0 {
 			flush()
 			segs = append(segs, mdNewSeg(lines[i:j], true))
+			for _, line := range lines[i:j] {
+				offset += len(line)
+			}
 			i = j
 			continue
 		}
 		rich = append(rich, lines[i])
+		offset += len(lines[i])
 		i++
 	}
 	flush()
@@ -380,7 +387,68 @@ func mdSplitSegs(body string) []*mdSeg {
 	if len(segs) > 0 && segs[len(segs)-1].table {
 		segs = append(segs, &mdSeg{})
 	}
+	offset := 0
+	for _, segment := range segs {
+		segment.offset = offset + len(segment.pre)
+		offset = segment.offset + len(segment.raw) + len(segment.post)
+	}
 	return segs
+}
+
+type mdNativeRange struct {
+	end    int
+	code   bool
+	anchor bool
+}
+
+func mdNativeRanges(body string) map[int]mdNativeRange {
+	doc := parser.New(mdExtensions &^ parser.ExtTables)
+	doc.Set(body)
+	var result map[int]mdNativeRange
+	for index := range doc.Children(0) {
+		root := doc.Block(index)
+		if root.End <= root.Start || root.End > len(body) {
+			continue
+		}
+		native, anchor := mdNativeBlock(doc, index)
+		if !native {
+			continue
+		}
+		start := strings.LastIndexByte(body[:root.Start], '\n') + 1
+		if result == nil {
+			result = make(map[int]mdNativeRange)
+		}
+		result[start] = mdNativeRange{end: root.End, code: root.Kind == parser.CodeBlock, anchor: anchor}
+	}
+	return result
+}
+
+func mdNativeBlock(doc *parser.Document, index int) (native, anchor bool) {
+	for child := index; child < doc.Block(index).Next; child++ {
+		block := doc.Block(child)
+		switch block.Kind {
+		case parser.CodeBlock, parser.MathBlock, parser.ThematicBreak:
+			native = true
+		case parser.Quote:
+			if block.Alert != 0 {
+				native = true
+			}
+		case parser.Paragraph, parser.Heading:
+			raw := doc.Source()[block.Start:block.End]
+			if !strings.ContainsAny(raw, "!$\\#") || mdHasTableDelimiter(raw) {
+				continue
+			}
+			for _, inline := range doc.Inlines(child) {
+				if inline.Kind == parser.Image || inline.Kind == parser.Math {
+					native = true
+				}
+				if inline.Kind == parser.Link && strings.HasPrefix(inline.Dest, "#") {
+					return true, true
+				}
+			}
+		}
+	}
+	return native, false
 }
 
 func mdSegsHaveTable(segs []*mdSeg) bool {
@@ -396,6 +464,9 @@ func mdGridOverBudget(segs []*mdSeg) bool {
 	const cellBudget = 2048
 	cells := 0
 	for _, segment := range segs {
+		if segment.code {
+			continue
+		}
 		if segment.table {
 			head, _, _ := strings.Cut(segment.raw, "\n")
 			width := 0
@@ -437,25 +508,28 @@ func (md *mdState) segsText() string {
 	n := len(md.segs)
 	for i, s := range md.segs {
 		pre, post := s.pre, s.post
-		if !s.table && s.dirty {
+		if !s.table && s.native == "" && s.dirty {
 			if s.raw == "" {
 				if i > 0 && i < n-1 && pre+post == "" {
 					pre = "\n"
 				}
 			} else {
-				if i > 0 && md.segs[i-1].table {
+				if i > 0 && (md.segs[i-1].table || md.segs[i-1].native != "") {
 					if need := 2 - strings.Count(md.segs[i-1].post, "\n") - strings.Count(pre, "\n"); need > 0 {
 						pre = strings.Repeat("\n", need) + pre
 					}
 				}
-				if i < n-1 && md.segs[i+1].table {
+				if i < n-1 && (md.segs[i+1].table || md.segs[i+1].native != "") {
 					if need := 2 - strings.Count(post, "\n") - strings.Count(md.segs[i+1].pre, "\n"); need > 0 {
 						post += strings.Repeat("\n", need)
 					}
 				}
 			}
 		}
-		sb.WriteString(pre + s.raw + post)
+		sb.WriteString(pre)
+		s.offset = sb.Len()
+		sb.WriteString(s.raw)
+		sb.WriteString(post)
 	}
 	return sb.String()
 }

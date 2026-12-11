@@ -1,8 +1,11 @@
 package app
 
 import (
-	"fmt"
+	"crypto/rand"
+	"errors"
+	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -10,13 +13,29 @@ import (
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
+	"gode/internal/diag"
+	"gode/internal/workspace"
 )
 
 const mdPasteImageMax = 10 << 20 // 10 MiB
 
 // mdTryPasteImage 从剪贴板读图片,落盘并插入 Markdown(源码写语法,WYSIWYG 写图片语法进文档)。
 // 返回 true 表示已处理,调用方不要再走默认粘贴。
-func (a *App) mdTryPasteImage(c *ui.Context, tb *ideTab, md *mdState) bool {
+func (a *App) mdTryPasteImage(c *ui.Context, tb *ideTab, md *mdState, segment *mdSeg) bool {
+	source := a.mdSource(tb)
+	var doc *richtext.Document
+	if tb.diskRO || tb.st == nil || !source && (md == nil || !md.loaded || a.mdPreviewReadOnly(tb)) {
+		return false
+	}
+	if !source {
+		doc = md.doc
+		if segment != nil {
+			doc = segment.doc
+		}
+		if doc == nil {
+			return false
+		}
+	}
 	raw, ext, err := mdReadClipboardImage(c)
 	if err != nil || len(raw) == 0 {
 		return false
@@ -26,28 +45,46 @@ func (a *App) mdTryPasteImage(c *ui.Context, tb *ideTab, md *mdState) bool {
 		mdImgLog.Warn("粘贴图片过大", "bytes", len(raw))
 		return true
 	}
-	rel, saveErr := a.mdSaveClipboardImage(raw, ext)
-	if saveErr != nil {
-		a.toast = "无法保存图片:" + saveErr.Error()
-		return true
+	project, buffer, version, filename := a.ide.fs, tb.buf, tb.buf.Version(), tb.path
+	root, document := mdDocumentRoot(project, filename)
+	dir := a.mdAssetDir()
+	anchor, caret := 0, tb.st.Cursor()
+	if doc != nil {
+		anchor, caret = doc.Selection()
 	}
-	if a.mdSource(tb) {
-		a.insertMdImage(tb, rel, "")
-		a.toast = "已粘贴图片 " + rel
-		mdImgLog.Info("源码粘贴图片", "dest", rel)
-		return true
-	}
-	if md == nil || md.doc == nil {
-		return false
-	}
-	anchor, caret := md.doc.Selection()
-	snip := "![](" + rel + ")\n"
-	md.doc.Edit(func(e *richtext.Edit) {
-		e.ReplaceString(anchor, caret, snip, richtext.Attributes{})
+	a.bg("保存 Markdown 粘贴图片", func() func() {
+		defer diag.SpanSlow("edit.mdimg", "保存粘贴图片", 120*time.Millisecond)()
+		rel, saveErr := saveMdClipboardImage(root, document, dir, raw, ext)
+		return func() {
+			if project != a.ide.fs || tb.buf != buffer || a.ide.tabOn(tb.id, a.ide.tabs) != tb && a.ide.tabOn(tb.id, a.ide.tabs2) != tb {
+				return
+			}
+			if saveErr != nil {
+				mdImgLog.Warn("保存粘贴图片失败", "err", saveErr)
+				a.toast = "未能保存图片，请检查资源目录权限后重试"
+				return
+			}
+			a.ide.dropLists()
+			if tb.path != filename || buffer.Version() != version || a.mdSource(tb) != source || doc != nil && (tb.md != md || !md.loaded || a.mdPreviewReadOnly(tb)) {
+				a.toast = "图片已保存为 " + rel + "；文档已变化，未插入引用"
+				return
+			}
+			if doc == nil {
+				tb.st.Select(caret, caret)
+				a.insertMdImage(tb, rel, "")
+			} else {
+				doc.Edit(func(edit *richtext.Edit) { edit.Replace(anchor, caret, richtext.ParseMarkdown("![图片]("+rel+")")) })
+				if segment != nil {
+					a.mdWriteSegs(tb, md, segment)
+				} else {
+					a.mdWrite(tb, md)
+				}
+				md.loaded = false
+			}
+			a.toast = "已粘贴图片 " + rel
+			mdImgLog.Info("已粘贴文档图片", "dest", rel)
+		}
 	})
-	a.mdWrite(tb, md)
-	a.toast = "已粘贴图片 " + rel
-	mdImgLog.Info("预览粘贴图片", "dest", rel)
 	return true
 }
 
@@ -66,32 +103,38 @@ func mdReadClipboardImage(c *ui.Context) (raw []byte, ext string, err error) {
 	return raw, ext, nil
 }
 
-func (a *App) mdSaveClipboardImage(raw []byte, ext string) (rel string, err error) {
-	dir := a.mdAssetDir()
-	name := mdUniqueAssetName(a.ide.fs.Abs(dir), "paste-"+itoa(int(time.Now().Unix()%1e9))+ext)
-	outAbs := a.ide.fs.Abs(filepath.Join(dir, name))
-	if err := os.MkdirAll(filepath.Dir(outAbs), 0o755); err != nil {
-		return "", err
+func saveMdClipboardImage(project workspace.FS, document, dir string, raw []byte, ext string) (string, error) {
+	if workspace.ValidPath(dir) != nil || strings.ContainsAny(dir, "\\:") || project == nil {
+		return "", errors.New("无效的图片资源目录")
 	}
-	if err := os.WriteFile(outAbs, raw, 0o644); err != nil {
-		return "", err
-	}
-	a.ide.invalidate()
-	return filepath.ToSlash(filepath.Join(dir, name)), nil
-}
-
-// mdUniqueAssetName 在目录中生成不冲突的文件名。
-func mdUniqueAssetName(dirAbs, base string) string {
-	if _, err := os.Stat(filepath.Join(dirAbs, base)); os.IsNotExist(err) {
-		return base
-	}
-	ext := filepath.Ext(base)
-	stem := strings.TrimSuffix(base, ext)
-	for n := 2; n < 10000; n++ {
-		cand := fmt.Sprintf("%s-%d%s", stem, n, ext)
-		if _, err := os.Stat(filepath.Join(dirAbs, cand)); os.IsNotExist(err) {
-			return cand
+	destination := path.Join(dir, "paste-"+rand.Text()+ext)
+	switch root := project.(type) {
+	case *workspace.Mem:
+		if err := root.Write(destination, string(raw)); err != nil {
+			return "", err
 		}
+	case *workspace.OS:
+		base, err := os.OpenRoot(root.Abs(""))
+		if err != nil {
+			return "", err
+		}
+		defer base.Close()
+		if err = base.MkdirAll(filepath.FromSlash(dir), 0o755); err != nil {
+			return "", err
+		}
+		name := filepath.FromSlash(destination)
+		file, err := base.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		if err != nil {
+			return "", err
+		}
+		_, err = file.Write(raw)
+		if err = errors.Join(err, file.Close()); err != nil {
+			_ = base.Remove(name)
+			return "", err
+		}
+	default:
+		return "", errors.New("无法写入这个工作区")
 	}
-	return base
+	rel, err := filepath.Rel(filepath.Dir(filepath.FromSlash(document)), filepath.FromSlash(destination))
+	return (&url.URL{Path: filepath.ToSlash(rel)}).EscapedPath(), err
 }

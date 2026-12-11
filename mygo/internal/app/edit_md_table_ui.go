@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	mdSegSlack = 36 // 正文段编辑器在内容下方多留的高度:新打一行不用先滚动,下一帧再收敛
+	mdSegSlack = 10 // 正文与下一块之间的留白
 	mdSegMin   = 30 // 正文段最小高度(空段也要能点进去输入)
 	mdCellH    = 32 // 表格一行的高度
 	mdDelW     = 26 // 表格每行最右的「删除行」列宽
@@ -84,10 +84,20 @@ func (a *App) mdWriteSegs(tb *ideTab, md *mdState, s *mdSeg) {
 // mdSegsView 是含表格的 Markdown 的预览:一个整页滚动容器,里面按顺序放正文编辑器与表格网格。
 func (a *App) mdSegsView(c *ui.Context, tb *ideTab, md *mdState, gutter float32) {
 	a.mdRunPend(tb, md)
+	target, top := md.revealSegment(tb)
 	kit.VScroll(c).Key("mdsegs-" + tb.id).Grow(1).MinHeight(0).Children(func() {
 		mdPage(c, gutter).Children(func() {
 			var changed *mdSeg
 			for i, s := range md.segs {
+				if s == target {
+					ui.Box(c.Key("md-section-marker")).Height(0).Shrink(0).Children(func() {
+						ui.Box(c).Absolute().Top(top).Size(1, 1).IgnoreInput(true).ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollStart})
+					})
+				}
+				if s.native != "" {
+					a.mdNativeSection(c.Key("md-block-"+tb.id+"-"+itoa(i)), tb, md, s)
+					continue
+				}
 				if s.table {
 					if md.largeTable {
 						ui.Text(c, "表格较大，按原文分段显示").FontSize(theme.FsCap).TextColor(a.tk.Tx3)
@@ -106,8 +116,11 @@ func (a *App) mdSegsView(c *ui.Context, tb *ideTab, md *mdState, gutter float32)
 					Theme:        a.rtTheme(),
 					Spans:        a.rtSpans,
 					SpansVersion: 1,
-					OnLink:       a.openMdLink,
-					NoScrollbar:  true,
+					OnLink:       func(dest string) { a.openDocumentLink(tb, dest) },
+					OnKey: func(key ui.Key, mods ui.Modifiers) bool {
+						return key == ui.KeyV && mods == ui.Cmd && a.mdTryPasteImage(c, tb, md, s)
+					},
+					NoScrollbar: true,
 				}).FillWidth().Height(s.h)
 				if ed.Changed() {
 					changed = s
@@ -136,11 +149,11 @@ func (a *App) mdSegFit(s *mdSeg) {
 		if f := boxes[0]; f.Index == 0 && f.Top < 0 {
 			bottom -= f.Top // 编辑器为了露出光标自己滚过一点
 		}
-		want = bottom + mdSegSlack
+		want = bottom + theme.Px(mdSegSlack)
 	} else {
 		want = s.h*1.5 + 120
 	}
-	want = max(want, mdSegMin)
+	want = max(want, theme.Px(mdSegMin))
 	if d := want - s.h; d > .5 || d < -.5 {
 		s.h = want
 		a.frameSoon()

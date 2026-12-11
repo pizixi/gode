@@ -1,0 +1,203 @@
+package app
+
+import (
+	"net/url"
+	"path"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
+	"github.com/egoist/mygo/ui/markdown"
+	"github.com/egoist/mygo/ui/markdown/parser"
+	"gode/internal/kit"
+	"gode/internal/theme"
+	"gode/internal/workspace"
+)
+
+var mdHeadingScale = [...]float32{1.75, 1.45, 1.2, 1.1, 1, 1}
+
+const mdExtensions = parser.Default | parser.ExtDollarMath
+
+func (a *App) mdDocumentOptions(tab *ideTab, md *mdState) *markdown.Options {
+	base := a.mdOptions()
+	if md.viewBase == base && md.viewPath == tab.path && md.viewOptions != nil {
+		return md.viewOptions
+	}
+	look := *base.Theme
+	look.Font, look.FontSize, look.LineHeight = "system-ui", theme.FsRead, 1.65
+	look.BlockSpacing, look.ItemSpacing = .8, .24
+	look.CodeSize, look.InlineCodeSize, look.CodeLineHeight = .9, .9, 1.55
+	look.CodeColors, look.CodeBlockPadding = a.editorTheme(), .85
+	look.Rule, look.Checkbox = a.tk.Bd1, a.tk.AcTx
+	look.TableStripe = a.tk.Tx1.Alpha(.025)
+	for level, size := range mdHeadingScale {
+		look.Headings[level] = markdown.HeadingStyle{Size: size, Weight: 600, Color: a.tk.Tx1, Top: .85, Bottom: .4}
+	}
+	look.Headings[5].Color = a.tk.Tx2
+	options := &markdown.Options{
+		Theme: &look, Extensions: mdExtensions, HTML: a.mdHTMLBlock,
+		Math: func(c *ui.Context, tex string) {
+			ui.Column(c).FillWidth().MinWidth(0).Background(a.tk.Fill1).Radius(a.tk.RSm()).Label("块级公式（TeX）").Children(func() {
+				kit.HScroll(c).MinWidth(0).Children(func() {
+					ui.Text(c, tex).Font(theme.CodeFont()).FontSize(theme.FsRead).LineHeight(1.5).NoWrap().Padding(8, 12)
+				})
+			})
+		},
+		LoadImage: mdDocumentImages(a.ide.fs, tab.path), OnLink: func(dest string) { a.openDocumentLink(tab, dest) },
+		LinkMenu: func(menu *ui.Menu, dest string) {
+			if target, memory := a.documentLinkPath(tab, dest); memory {
+				if menuItem(menu, "在工作区打开").Chosen() {
+					a.openDocumentLink(tab, dest)
+				}
+				if menuItem(menu, "复制链接").Chosen() {
+					a.copyOut(dest, "链接")
+				}
+			} else {
+				a.linkMenu(menu, target)
+			}
+		},
+	}
+	a.setDocumentCodeRenderer(options, nil)
+	md.viewBase, md.viewPath, md.viewOptions = base, tab.path, options
+	return options
+}
+
+func (a *App) documentLinkPath(tab *ideTab, dest string) (string, bool) {
+	root, document := mdDocumentRoot(a.ide.fs, tab.path)
+	rel, ok := mdImagePath(document, dest)
+	if !ok || root == nil {
+		return dest, false
+	}
+	if _, memory := root.(*workspace.Mem); !memory {
+		return root.Abs(rel), false
+	}
+	if multi, ok := workspace.Unwrap(a.ide.fs).(*workspace.Multi); ok {
+		if index, _, found := multi.Split(tab.path); found {
+			rel = path.Join(multi.Roots()[index].Name, rel)
+		}
+	}
+	return rel, true
+}
+
+func (a *App) openDocumentLink(tab *ideTab, dest string) {
+	if strings.HasPrefix(dest, "#") && tab.md != nil {
+		if anchor, err := url.PathUnescape(dest[1:]); err == nil && anchor != "" {
+			tab.md.anchor, tab.md.anchorVersion = anchor, tab.md.anchorVersion+1
+			a.frameSoon()
+		}
+		return
+	}
+	if target, memory := a.documentLinkPath(tab, dest); memory {
+		a.ide.openFile(target, true)
+	} else {
+		a.openMdLink(target)
+	}
+}
+
+func (a *App) mdNativeSection(c *ui.Context, tab *ideTab, md *mdState, segment *mdSeg) {
+	base := a.mdDocumentOptions(tab, md)
+	edit := func() {
+		if tab.md != md || tab.st == nil || md.ver != tab.buf.Version() {
+			return
+		}
+		offset := len(md.front) + segment.offset
+		if offset > tab.buf.Len() {
+			return
+		}
+		a.setMdMode(tab, true)
+		tab.st.Select(offset, offset)
+		a.focusEditor = tab
+	}
+	box := ui.Column(c).FillWidth().MinWidth(0).Margin(theme.Px(4), 0)
+	kit.CtxMenu(box, func(menu *ui.Menu) {
+		if menuItem(menu, "在源码中编辑此块").Chosen() {
+			edit()
+		}
+	})
+	if segment.code && segment.base != base {
+		segment.base = base
+		segment.options = &markdown.Options{Theme: base.Theme, Extensions: base.Extensions}
+		a.setDocumentCodeRenderer(segment.options, edit)
+	}
+	if segment.options != nil {
+		base = segment.options
+	}
+	box.Children(func() { markdown.View(c, segment.native, base) })
+}
+
+func codeCardLabel(language string) string {
+	if codeBlockPlain(language) {
+		return "纯文本"
+	}
+	if known := editor.LanguageNamed(language); known != nil {
+		return known.Name
+	}
+	return clipRunes(language, 32)
+}
+
+func (a *App) documentCodeCard(c *ui.Context, language string, edit func(), tools, body func()) {
+	tokens := a.tk
+	card := ui.Column(c).MinWidth(0).FillWidth().Direction(ui.LeftToRight).Background(tokens.Sunken).
+		Border(1, tokens.Bd1).Radius(tokens.RMd()).Clip().Role(ui.RoleGroup).Label("代码块：" + language)
+	card.Children(func() {
+		ui.Row(c).Height(theme.Px(28)).Shrink(0).PaddingX(theme.Px(10)).Gap(6).AlignItems(ui.Center).
+			Background(tokens.Fill1).BorderWidth(0, 0, 1, 0).BorderColor(tokens.Bd1).Children(func() {
+			kit.Ic(c, "code", kit.S12).TextColor(tokens.Tx3)
+			ui.Text(c, language).Grow(1).MinWidth(0).SingleLine().FontWeight(500).FontSize(theme.FsCap).TextColor(tokens.Tx2).Unselectable()
+			if edit != nil {
+				kit.Ib(c, "edit", kit.IbOpt{Small: true, Tip: "在源码中编辑此代码块"}).OnClick(edit)
+			}
+			tools()
+		})
+		body()
+	})
+}
+
+func (a *App) setDocumentCodeRenderer(options *markdown.Options, edit func()) {
+	options.CodeBlock = func(c *ui.Context, block *markdown.CodeBlockView) {
+		if isMermaidInfo(block.Info) {
+			a.foldMermaidBlock(c, block)
+			return
+		}
+		a.documentCodeCard(c, codeCardLabel(block.Language), edit, func() {
+			if kit.Btn(c, "复制", kit.BtnOpt{Small: true, Tip: "复制完整代码"}).Clicked() {
+				a.copyOut(block.Code(), "代码")
+			}
+		}, func() {
+			kit.VScroll(c).MinWidth(0).MaxHeight(theme.Px(360)).Children(func() { block.Body(c) })
+		})
+	}
+	options.Block = func(c *ui.Context, doc *parser.Document, index int) bool {
+		block := doc.Block(index)
+		if block.Kind != parser.CodeBlock || block.End-block.Start <= 32<<10 && doc.LineCount(index) <= 160 {
+			return false
+		}
+		box := ui.Column(c).MinWidth(0).FillWidth()
+		type codePage struct {
+			source, text string
+			part         int
+		}
+		page := ui.Local(box, "code-page", func() codePage { return codePage{} })
+		if raw := doc.Source()[block.Start:block.End]; raw != page.source {
+			*page = codePage{source: raw, text: doc.Lines(index)}
+		}
+		box.Children(func() {
+			shown, count := previewPart(page.text, page.part)
+			a.documentCodeCard(c, codeCardLabel(block.Language()), edit, func() {
+				kit.Btn(c, "复制", kit.BtnOpt{Small: true, Tip: "复制完整代码"}).OnClick(func() { a.copyOut(page.text, "代码") })
+			}, func() {
+				ui.Row(c).Gap(6).Padding(4, 10).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, "大代码块 · "+itoa(page.part+1)+" / "+itoa(count)).FontSize(theme.FsCap).TextColor(a.tk.Tx3)
+					kit.Btn(c, "上一段", kit.BtnOpt{Small: true, Disabled: page.part == 0}).OnClick(func() { page.part = max(0, page.part-1) })
+					kit.Btn(c, "下一段", kit.BtnOpt{Small: true, Disabled: page.part+1 >= count}).OnClick(func() { page.part = min(count-1, page.part+1) })
+				})
+				kit.XYScroll(c).Key("md-code-page-" + itoa(page.part)).MinWidth(0).MaxHeight(theme.Px(360)).Children(func() {
+					ui.Column(c).Shrink(0).Padding(8, 12).Selectable().Children(func() {
+						ui.Text(c, shown).NoWrap().Font(theme.CodeFont()).FontSize(theme.FsMono).TabSize(4).LineHeight(1.55)
+					})
+				})
+			})
+		})
+		return true
+	}
+}

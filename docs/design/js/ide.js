@@ -4,6 +4,21 @@
   const { ic, btn, ib, chip, tag, cnt, kbd, rust } = U;
   const IDE = {};
 
+  IDE.longMarkdownCode = '保留缩进：\t这条记录包含完整的内容。\n'.repeat(210) + '最后一行\n';
+  IDE.markdownGuide = (mode, part, source) => {
+    if (mode === 'loading') return '<div class="etabs"><span class="etab on">文档预览.md</span></div><div class="draft-note" role="status">正在排版 Markdown…</div>';
+    if (mode === 'error') return '<div class="draft-note" role="alert"><span class="grow">未能排版 Markdown，原文未修改。</span><button class="btn sm" data-action="md-retry">重试</button></div>';
+    const code = (lang, text, pages = '') => `<section class="md-code-card" ${pages ? 'data-large="1"' : ''}><header>${ic('code', 's12')}<strong>${lang}</strong><span class="grow"></span>${ib('edit', 'sm', '在源码中编辑此代码块', 'data-action="md-edit-code"')}<button class="btn ghost sm" data-action="md-copy-code">复制</button></header>${pages}<pre><code>${text}</code></pre></section>`;
+    if (mode === 'source') return `<div class="dv-bar">源码<span class="grow"></span><button class="btn sm" data-action="md-back">预览</button></div><pre class="md-page">${U.esc(source || '~~~go\nfunc main() {\n\tfmt.Println("文档预览")\n}\n~~~')}</pre>`;
+    if (mode === 'large') {
+      const source = IDE.longMarkdownCode, half = source.indexOf('\n', source.length / 2) + 1;
+      const pages = `<div class="dv-bar"><span>大代码块 · ${part + 1} / 2</span><button class="btn sm" data-action="md-page-prev" ${part ? '' : 'disabled'}>上一段</button><button class="btn sm" data-action="md-page-next" ${part ? 'disabled' : ''}>下一段</button></div>`;
+      return `<article class="md-page md-guide"><h1>长代码示例</h1>${code('纯文本', U.esc(part ? source.slice(half) : source.slice(0, half)), pages)}</article>`;
+    }
+    const example = code('Go', '<b>func</b> main() {\n\tfmt.Println(<em>"文档预览"</em>)\n}');
+    return `<div class="etabs"><span class="etab on">文档预览.md</span></div><article class="md-page md-guide">${mode === 'empty' ? '<p class="t3">开始写点什么……</p>' : `<h1>项目手册</h1><p>这是含有 <strong>粗体</strong>、<em>斜体</em>、<del>废弃说明</del>、<code>行内代码</code> 和链接的文档。</p><h2>快速开始</h2>${example}<h3>检查清单</h3><ol><li>准备环境<ul><li>安装工具</li></ul></li><li>启动项目</li></ol><p>☑ 完成配置　☐ 检查输出</p><blockquote>配置与示例可以一起阅读。</blockquote><aside><strong>提示</strong><p>窄分栏也可以横向查看完整代码行。</p></aside><hr><h2>其他格式</h2>${code('纯文本', '列一\t列二\n保留缩进、空行和标点。')}<p>公式保留 TeX 表达式；图片不可用时保留替代文字。</p>`}</article>`;
+  };
+
   IDE.tablePreview = ({ tablePreview: kind, tablePart: part, tableCell: cell }) => {
     const large = kind === 'large', md = large || kind === 'md', empty = kind === 'empty';
     const rows = [['接口', '说明'], ['GET /users', '列出全部用户，保留完整的筛选条件、排序说明与分页地址。窄窗内这段话自然换行，不用拖动列边界。'], ['POST /users', '保留引号、逗号，以及\n字段内部的换行。']];

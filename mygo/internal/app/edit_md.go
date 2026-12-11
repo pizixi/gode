@@ -3,10 +3,12 @@ package app
 import (
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/richtext"
 	"gode/internal/diag"
 	"gode/internal/kit"
@@ -33,16 +35,22 @@ func isMarkdownFile(p string) bool {
 
 // mdState 是一个 Markdown 标签的所见即所得状态。
 type mdState struct {
-	doc        *richtext.Document
-	ver        uint64      // 文档是按缓冲区的这一版建的
-	front      string      // 文件开头的 YAML 头(原样保留,不进文档)
-	unsafe     string      // 非空 = 含无法往返的内容(HTML / 脚注 / 列表里的表格),只读预览
-	notes      int         // 若编辑对应块会被规范化的非空行数
-	edited     bool        // 在所见即所得里改过
-	body       mdBodySplit // 读入时切分的正文块(写回时只替换变了的块)
-	hasTable   bool
-	largeTable bool
-	reader     *mdReadPreview
+	doc                   *richtext.Document
+	ver                   uint64      // 文档是按缓冲区的这一版建的
+	front                 string      // 文件开头的 YAML 头(原样保留,不进文档)
+	unsafe                string      // 需要整篇解析或不能无损回写的语法，使用只读文档渲染
+	notes                 int         // 若编辑对应块会被规范化的非空行数
+	edited                bool        // 在所见即所得里改过
+	body                  mdBodySplit // 读入时切分的正文块(写回时只替换变了的块)
+	hasTable              bool
+	largeTable            bool
+	reader                *mdReadPreview
+	viewBase, viewOptions *markdown.Options
+	viewPath              string
+	demoReady             time.Time
+	anchor                string
+	anchorVersion         uint64
+	failed                bool
 
 	loaded   bool     // 已按 ver 这一版读入过(只读预览也没有 doc,不能再靠 doc 判断)
 	segs     []*mdSeg // 含顶层表格时:按「正文 / 表格」切成的段(此时 doc 为 nil),见 edit_md_table.go
@@ -127,9 +135,10 @@ func mdSplitFront(src string) (front, body string) {
 }
 
 var (
-	mdTableSep = regexp.MustCompile(`^[\s|:\-]+$`)
-	mdHTML     = regexp.MustCompile(`^\s*(<!--|</?[A-Za-z][A-Za-z0-9-]*(\s[^>]*)?/?>)`)
-	mdFootnote = regexp.MustCompile(`^\[\^[^\]]+\]:`)
+	mdTableSep  = regexp.MustCompile(`^[\s|:\-]+$`)
+	mdHTML      = regexp.MustCompile(`^\s*(<!--|</?[A-Za-z][A-Za-z0-9-]*(\s[^>]*)?/?>)`)
+	mdFootnote  = regexp.MustCompile(`^\[\^[^\]]+\]:`)
+	mdReference = regexp.MustCompile(`^ {0,3}\[[^\]\n]+\]:`)
 )
 
 // mdUnsafe 找无法在所见即所得里无损表示的内容,返回它的名字("" = 没有)。围栏代码块里的不算。
@@ -140,7 +149,10 @@ func mdUnsafe(body string) string {
 
 func mdUnsafeSegs(segs []*mdSeg) string {
 	for _, s := range segs {
-		if s.table {
+		if s.anchor {
+			return "章节链接"
+		}
+		if s.table || s.code {
 			continue
 		}
 		if u := mdUnsafeText(s.raw); u != "" {
@@ -171,6 +183,8 @@ func mdUnsafeText(body string) string {
 			return "HTML"
 		case mdFootnote.MatchString(trim):
 			return "脚注"
+		case mdReference.MatchString(ln):
+			return "引用定义"
 		}
 	}
 	return ""
@@ -207,28 +221,67 @@ func (a *App) mdEnsure(tb *ideTab) *mdState {
 		md = &mdState{}
 		tb.md = md
 	}
-	if md.loaded && md.ver == tb.buf.Version() {
+	buffer := tb.buf
+	version := buffer.Version()
+	if md.loaded && md.ver == version {
 		return md
 	}
-	defer diag.SpanSlow("edit", "Markdown 解析", 30*time.Millisecond, "path", tb.path)()
-	src := tb.buf.String()
+	if buffer.Len() > 64<<10 && a.win != nil {
+		md.loaded = false
+		if !a.mdParsing {
+			a.mdParsing = true
+			src, filename, project := buffer.String(), tb.path, a.ide.fs
+			a.bg("排版 Markdown", func() func() {
+				prepared := prepareMdState(filename, src, version)
+				return func() {
+					a.mdParsing = false
+					if a.ide.fs == project && tb.md == md && tb.buf == buffer && buffer.Version() == version {
+						md.install(prepared)
+					}
+				}
+			})
+		}
+	} else {
+		md.install(prepareMdState(tb.path, buffer.String(), version))
+	}
+	return md
+}
+
+func (md *mdState) install(prepared *mdState) {
+	prepared.readOnly = md.readOnly
+	prepared.demoReady = md.demoReady
+	prepared.viewBase, prepared.viewPath, prepared.viewOptions = md.viewBase, md.viewPath, md.viewOptions
+	*md = *prepared
+}
+
+func prepareMdState(filename, src string, version uint64) (result *mdState) {
+	defer diag.SpanSlow("edit", "Markdown 解析", 30*time.Millisecond, "path", filename)()
+	defer func() {
+		if failure := recover(); failure != nil {
+			diag.Report("Markdown 排版", failure)
+			result = &mdState{ver: version, loaded: true, failed: true}
+		}
+	}()
+	md := &mdState{ver: version, loaded: true}
 	front, body := mdSplitFront(src)
 	segs := mdSplitSegs(body)
-	md.front, md.edited = front, false
+	md.front = front
 	md.unsafe = mdUnsafeSegs(segs)
 	md.hasTable = mdSegsHaveTable(segs) || md.unsafe != "" && mdHasTableDelimiter(body)
 	md.largeTable = md.hasTable && mdGridOverBudget(segs)
-	md.reader = nil
-	md.notes = 0
-	md.body = mdBodySplit{}
-	md.segs, md.pend = nil, nil
+	if md.unsafe == "" && len(segs) > 256 {
+		md.unsafe = "大量混排区块"
+	}
 	if md.unsafe != "" {
-		md.doc = nil
-	} else if md.hasTable {
-		// 含顶层表格:按段编辑,正文段各一份富文本文档,表格段是网格
-		md.doc = nil
-		for _, sg := range segs {
-			if sg.table {
+		md.reader = prepareMdReadPreview(body, md.largeTable, segs)
+		return md
+	}
+	if md.hasTable || slices.ContainsFunc(segs, func(seg *mdSeg) bool { return seg.native != "" }) {
+		for index, sg := range segs {
+			if sg.table || sg.native != "" {
+				continue
+			}
+			if sg.raw == "" && !(index == 0 && len(segs) > 1 && segs[1].table || index == len(segs)-1 && index > 0 && segs[index-1].table) {
 				continue
 			}
 			sg.split = mdSplitBodyBlocks(sg.raw)
@@ -241,16 +294,9 @@ func (a *App) mdEnsure(tb *ideTab) *mdState {
 	} else {
 		md.body = mdSplitBodyBlocks(body)
 		md.notes = mdNormalized(body)
-		text := richtext.ParseMarkdown(body)
-		if md.doc == nil {
-			md.doc = richtext.NewDocument(text)
-		} else {
-			md.doc.SetText(text)
-		}
+		md.doc = richtext.NewDocument(richtext.ParseMarkdown(body))
 		md.doc.SetSelection(0, 0) // 光标在开头:编辑器会滚到光标处,默认落在末尾会一上来就滚到文末
 	}
-	md.ver = tb.buf.Version()
-	md.loaded = true
 	return md
 }
 
@@ -290,24 +336,18 @@ func (a *App) rtTheme() *richtext.Theme {
 	th.Text, th.Muted, th.Link = t.Tx1, t.Tx3, t.AcTx
 	th.Caret, th.Selection = t.Ac, t.Ac.Alpha(.22)
 	th.Code, th.CodeBackground = a.inlineCodeColors()
-	th.CodeSize = 11.5 / theme.FsRead
+	th.CodeSize, th.CodeFont = .9, theme.CodeFont()
 	th.CodeBlockBackground = t.Sunken
 	th.CodeBlockPadding = [2]float32{.8, .55}
 	th.Marker, th.Checkbox = t.Tx4, t.Ok
 	th.QuoteBar, th.QuoteText = t.Bd3, t.Tx2
 	th.QuoteBarWidth = 3
 	th.Indent = 1.4
-	for i := range th.Headings {
-		th.Headings[i].Color = t.Tx1
+	for level, size := range mdHeadingScale {
+		th.Headings[level] = richtext.HeadingStyle{Size: size, Weight: 600, Color: t.Tx1, Top: .85, Bottom: .4}
 	}
-	// 设计稿:h1 21 / 700(下 8)、h2 15 / 650(上 12 下 4)、h3 14 / 650(上 8 下 4);Size 以正文 13px 为 1。
-	heads := [3]richtext.HeadingStyle{
-		{Size: 21.0 / theme.FsRead, Weight: 700, Color: t.Tx1, Top: .6, Bottom: .6},
-		{Size: 15.0 / theme.FsRead, Weight: 650, Color: t.Tx1, Top: .8, Bottom: .3},
-		{Size: 14.0 / theme.FsRead, Weight: 650, Color: t.Tx1, Top: .55, Bottom: .3},
-	}
-	copy(th.Headings[:3], heads[:])
-	th.ParagraphSpacing = .5
+	th.Headings[5].Color = t.Tx2
+	th.ParagraphSpacing = .6
 	th.CodeBlockRadius = float32(t.RMd()) / theme.FsRead
 	a.ux.rt = th
 	return th
@@ -341,10 +381,23 @@ func (a *App) mdView(c *ui.Context, tb *ideTab) {
 	pane := ui.Column(c).Grow(1).MinWidth(0).MinHeight(0)
 	gutter := clamp(pane.Bounds().W*.025, theme.Px(12), theme.Px(32))
 	pane.Children(func() {
+		if wait := md.demoReady.Sub(a.now()); !md.loaded || wait > 0 {
+			if wait > 0 {
+				c.After(wait)
+			}
+			a.mdBanner(c, tb, false, "正在排版 Markdown…", nil)
+			return
+		}
+		if md.failed {
+			a.mdBanner(c, tb, true, "未能排版 Markdown，原文未修改。", func() {
+				kit.Btn(c, "重试", kit.BtnOpt{Small: true}).OnClick(func() { md.loaded = false })
+			})
+			return
+		}
 		switch {
 		case a.mdPreviewReadOnly(tb):
 			if md.unsafe != "" {
-				a.mdBanner(c, tb, true, "这个文件含"+md.unsafe+",预览里编辑会把它压成普通段落,所以只读显示。", nil)
+				a.mdBanner(c, tb, false, "只读预览 · 文档含"+md.unsafe+"，请在源码中编辑。", nil)
 			}
 			kit.VScroll(c).Key("mdprev-" + tb.id).Grow(1).MinHeight(0).Children(func() {
 				mdPage(c, gutter).Children(func() {
@@ -364,7 +417,6 @@ func (a *App) mdView(c *ui.Context, tb *ideTab) {
 		}
 		a.mdFrontCard(c, tb.id, md.front, 150, gutter)
 		if md.segs != nil { // 含表格:正文 + 可编辑网格分段显示
-			a.mdApplyReveal(tb, md)
 			a.mdSegsView(c, tb, md, gutter)
 			return
 		}
@@ -383,10 +435,10 @@ func (a *App) mdView(c *ui.Context, tb *ideTab) {
 					Theme:        a.rtTheme(),
 					Spans:        a.rtSpans,
 					SpansVersion: 1,
-					OnLink:       a.openMdLink,
+					OnLink:       func(dest string) { a.openDocumentLink(tb, dest) },
 					OnKey: func(key ui.Key, mods ui.Modifiers) bool {
 						if mods == ui.Cmd && key == ui.KeyV {
-							if a.mdTryPasteImage(c, tb, md) {
+							if a.mdTryPasteImage(c, tb, md, nil) {
 								return true
 							}
 						}

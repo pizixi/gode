@@ -69,6 +69,7 @@ type App struct {
 	mmCache                          map[string]*mmCached
 	mmView                           mmViewer
 	md                               *markdown.Options
+	mdParsing                        bool
 	mdThemeKey                       string
 	folds                            map[string]bool
 	foldAt                           map[string]time.Time

@@ -331,23 +331,24 @@ type mdReadPreview struct {
 	base, opt *markdown.Options
 }
 
-func prepareMdReadPreview(body string, plain bool) *mdReadPreview {
+func prepareMdReadPreview(body string, plain bool, segments []*mdSeg) *mdReadPreview {
 	if !plain {
-		return &mdReadPreview{body: padCode(body)}
+		return &mdReadPreview{body: body}
 	}
 	preview := &mdReadPreview{tables: make(map[int]string)}
+	if segments == nil {
+		segments = mdSplitSegs(body)
+	}
 	var source strings.Builder
-	for _, segment := range mdSplitSegs(body) {
+	for _, segment := range segments {
 		source.WriteString(segment.pre)
 		switch {
 		case segment.table:
 			source.WriteString("\n\n")
 			preview.tables[source.Len()] = segment.raw
 			source.WriteString("```\n```\n\n")
-		case mdHasTableDelimiter(segment.raw):
-			source.WriteString(segment.raw)
 		default:
-			source.WriteString(padCode(segment.raw))
+			source.WriteString(segment.raw)
 		}
 		source.WriteString(segment.post)
 	}
@@ -358,15 +359,16 @@ func prepareMdReadPreview(body string, plain bool) *mdReadPreview {
 func (a *App) mdDoc(c *ui.Context, tab *ideTab, md *mdState) {
 	if md.reader == nil {
 		_, body := mdSplitFront(strings.TrimPrefix(tab.buf.String(), "\ufeff"))
-		md.reader = prepareMdReadPreview(body, md.largeTable)
+		md.reader = prepareMdReadPreview(body, md.largeTable, nil)
 	}
 	a.mdFrontCard(c, tab.id, md.front, 0, 0)
-	reader, base := md.reader, a.mdOptions()
+	reader, base := md.reader, a.mdDocumentOptions(tab, md)
 	if reader.tables != nil && reader.base != base {
 		reader.base = base
+		fallback := base.Block
 		reader.opt = &markdown.Options{
 			Theme: base.Theme, OnLink: base.OnLink, LinkMenu: base.LinkMenu, HTML: base.HTML,
-			LoadImage: base.LoadImage, CodeBlock: base.CodeBlock, Extensions: parser.Default &^ parser.ExtTables,
+			LoadImage: base.LoadImage, CodeBlock: base.CodeBlock, Math: base.Math, Extensions: base.Extensions &^ parser.ExtTables,
 			Block: func(c *ui.Context, doc *parser.Document, index int) bool {
 				block := doc.Block(index)
 				if raw, ok := reader.tables[block.Start]; ok && block.Kind == parser.CodeBlock {
@@ -380,12 +382,13 @@ func (a *App) mdDoc(c *ui.Context, tab *ideTab, md *mdState) {
 						return true
 					}
 				}
-				return false
+				return fallback != nil && fallback(c, doc, index)
 			},
 		}
 	}
 	if reader.opt != nil {
 		base = reader.opt
 	}
+	base.Anchor, base.AnchorVersion = md.anchor, md.anchorVersion
 	markdown.View(c, reader.body, base)
 }

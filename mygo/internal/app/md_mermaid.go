@@ -84,12 +84,11 @@ func (a *App) mmCardTitle(src string) string {
 func (a *App) foldMermaidBlock(c *ui.Context, b *markdown.CodeBlockView) {
 	src := strings.TrimRight(b.Code(), "\n")
 	t := a.tk
-	keyBase := foldKey("cb-mm", itoa(b.Index))
-	srcKey := keyBase + ":src"
-	showSrc := a.foldExpanded(srcKey)
 	tile := a.mmCardTitle(src)
 	entry := a.mmEnsure(src)
-	a.box(c).Background(t.Sunken).Radius(t.RMd()).Border(1, t.Bd1).Clip().Children(func() {
+	card := a.box(c).Background(t.Sunken).Radius(t.RMd()).Border(1, t.Bd1).Clip()
+	showSrc := ui.Local(card, "mermaid-source", func() bool { return false })
+	card.Children(func() {
 		ui.Row(c).Height(theme.Px(28)).PaddingX(8).Gap(6).AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(t.Bd1).Children(func() {
 			kit.Ic(c, "layers", kit.S12).TextColor(t.Tx3)
 			ui.Text(c, tile).FontSize(theme.FsCap).TextColor(t.Tx3)
@@ -100,11 +99,11 @@ func (a *App) foldMermaidBlock(c *ui.Context, b *markdown.CodeBlockView) {
 					a.openMmViewer(tile, src)
 				})
 			}
-			kit.Btn(c, map[bool]string{true: "查看图", false: "查看源码"}[showSrc], kit.BtnOpt{Small: true, Variant: kit.BtnGhost}).OnClick(func() {
-				a.setFold(srcKey, !showSrc)
+			kit.Btn(c, map[bool]string{true: "查看图", false: "查看源码"}[*showSrc], kit.BtnOpt{Small: true, Variant: kit.BtnGhost}).OnClick(func() {
+				*showSrc = !*showSrc
 			})
 		})
-		if showSrc || (entry.ready && entry.err != nil) {
+		if *showSrc || (entry.ready && entry.err != nil) {
 			a.mmSourceBody(c, src, entry.err)
 		} else if !entry.ready {
 			ui.Column(c).Height(120).Padding(12).Gap(8).Children(func() {

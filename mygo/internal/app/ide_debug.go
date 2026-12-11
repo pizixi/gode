@@ -527,6 +527,12 @@ func (a *App) EditorDemo(spec string) {
 		case "md": // md:src / md:wysiwyg:当前 Markdown 标签的视图
 			if tb != nil && tb.buf != nil {
 				a.setMdMode(tb, arg == "src")
+				if arg == "loading" && a.runDemo && isMarkdownFile(tb.path) {
+					a.mdEnsure(tb).demoReady = a.now().Add(2 * time.Second)
+				}
+				if arg == "error" && a.runDemo && isMarkdownFile(tb.path) {
+					a.mdEnsure(tb).failed = true
+				}
 			}
 			continue
 		case "wrap": // 切换自动换行

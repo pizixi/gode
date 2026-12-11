@@ -3,9 +3,43 @@ package app
 import (
 	"strings"
 
+	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/richtext"
 	"gode/internal/symbols"
 )
+
+func (md *mdState) revealSegment(tab *ideTab) (*mdSeg, float32) {
+	if tab.reveal == nil {
+		return nil, 0
+	}
+	offset := tab.buf.Offset(editor.Pos{Line: tab.reveal[0]}) - len(md.front)
+	tab.reveal = nil
+	var target *mdSeg
+	for _, segment := range md.segs {
+		if !segment.table && segment.native == "" && segment.doc == nil {
+			continue
+		}
+		if target != nil && segment.offset > offset {
+			break
+		}
+		target = segment
+	}
+	var top float32
+	if target != nil && target.doc != nil {
+		local := min(max(0, offset-target.offset), len(target.raw))
+		line := strings.Count(target.raw[:local], "\n")
+		if pos := mdHeadingOffset(target.raw, line, target.doc.Text()); pos >= 0 {
+			target.doc.SetSelection(pos, pos)
+			for _, box := range target.doc.VisibleParagraphs() {
+				if box.Start > pos {
+					break
+				}
+				top = max(0, box.Top)
+			}
+		}
+	}
+	return target, top
+}
 
 // mdScrollToLine 在所见即所得里滚到源码第 line(0 起)附近:按标题序号或行比例估算段落。
 func (a *App) mdScrollToLine(tb *ideTab, md *mdState, line int) {

@@ -137,6 +137,8 @@
   state.external = params.get('external');
   state.largeText = params.get('large-text');
   state.tablePreview = params.get('table-preview');
+  state.markdown = params.get('markdown');
+  state.mdPart = 0;
   state.tableCell = params.has('table-cell') ? [1, 1] : null;
   state.tablePart = 0;
   state.encoding = params.get('encoding');
@@ -149,6 +151,7 @@
   state.paletteIgnored = params.get('palette-ignored') === '1';
   state.restore = params.get('restore') !== '0';
   const sessionEditor = () => {
+    if (state.page === 'work' && state.markdown) return IDE.markdownGuide(state.markdown, state.mdPart, state.mdSourceExample);
     if (state.page === 'work' && state.tablePreview) return IDE.tablePreview(state);
     if (state.page === 'work' && state.completion) return IDE.completionExample(state.completion, state.completionChoice);
     if (tree.items.get(tree.opened)?.renameExample && !untitled) return WS.renameExample(tree.opened);
@@ -532,6 +535,22 @@
       $('[data-action="right-more"]')?.setAttribute('aria-expanded', 'false');
     }
     switch (id) {
+      case 'md-copy-code': {
+        const code = control.closest('.md-code-card').dataset.large ? IDE.longMarkdownCode : control.closest('.md-code-card').querySelector('code').textContent;
+        navigator.clipboard?.writeText(code).then(() => { control.textContent = '已复制'; }).catch(() => { control.textContent = '可选择代码复制'; });
+        return;
+      }
+      case 'md-retry': state.markdown = 'guide'; break;
+      case 'md-page-prev': state.mdPart = 0; break;
+      case 'md-page-next': state.mdPart = 1; break;
+      case 'md-edit-code': {
+        const card = control.closest('.md-code-card');
+        const language = card.querySelector('strong').textContent;
+        const body = card.dataset.large ? IDE.longMarkdownCode : card.querySelector('code').textContent;
+        state.mdSourceExample = `~~~${language === '纯文本' ? '' : language.toLowerCase()}\n${body}\n~~~`;
+        state.mdReturn = state.markdown; state.markdown = 'source'; break;
+      }
+      case 'md-back': state.markdown = state.mdReturn || 'guide'; break;
       case 'table-cell-open': state.tableCell = control.dataset.coords.split(':').map(Number); state.tablePart = 0; break;
       case 'table-cell-close': state.tableCell = null; break;
       case 'table-part-prev': state.tablePart = 0; break;

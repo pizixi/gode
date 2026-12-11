@@ -87,7 +87,7 @@ func (a *App) codeView(c *ui.Context, tb *ideTab) {
 			return true
 		}
 		if isMarkdownFile(tb.path) && a.mdSource(tb) && ev.Kind == ui.InputKeyDown && ev.Mods == ui.Cmd && ev.Key == ui.KeyV {
-			return a.mdTryPasteImage(c, tb, a.mdEnsure(tb))
+			return a.mdTryPasteImage(c, tb, nil, nil)
 		}
 		return false
 	}
