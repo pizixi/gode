@@ -12,6 +12,12 @@ func editorEmptyDirs() []string {
 
 func editorSandboxFiles() map[string]string {
 	out := map[string]string{
+		"samples/names/README.md":                                  "# 名称排版\n",
+		"samples/names/apiClient.ts":                               "export interface ApiClient {}\n",
+		"samples/names/HTTP2_API.go":                               "package names\n",
+		"samples/names/路由API_说明.md":                                "# 路由说明\n",
+		"samples/names/archive-2026.12.json":                       "{}\n",
+		"samples/names/VeryLongConfigurationFileNameForPreview.ts": "export const enabled = true;\n",
 		// ── 多语言 ──
 		"samples/langs/go_demo.go": `package demo
 

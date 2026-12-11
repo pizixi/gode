@@ -265,14 +265,26 @@ ${Array.from({ length: 24 }, (_, index) => `${String(index + 1).padStart(2, '0')
   };
   IDE.rightTermConfirm = () => `<dialog id="right-term-confirm" aria-labelledby="right-end-title"><div class="dlg"><strong id="right-end-title">结束正在运行的命令?</strong><p class="t2">这个终端里还有前台命令在跑,结束 shell 会一并终止。</p><div class="f ai g2"><span class="grow"></span>${btn('取消', 'ghost', '', 'data-action="right-end-cancel" autofocus')}${btn('结束 shell', 'danger', '', 'data-action="right-end-confirm"')}</div></div></dialog>`;
 
+  const treeName = (name, dir, find, root) => {
+    const dot = name.lastIndexOf('.'), stem = !dir && dot > 0 ? name.slice(0, dot) : name;
+    let capitals = 0;
+    for (const char of stem) {
+      if (/\p{Lu}/u.test(char)) capitals++;
+      else if (/\p{L}/u.test(char)) { capitals = 0; break; }
+    }
+    const hit = find?.exec(name);
+    const text = hit ? esc(name.slice(0, hit.index)) + `<mark>${esc(hit[0])}</mark>` + esc(name.slice(hit.index + hit[0].length)) : esc(name);
+    return `<span class="ell tree-name${capitals >= 2 ? ' tree-caps' : ''}${root ? ' tree-root-name' : ''}">${text}</span>`;
+  };
   const tr = (d, name, o = {}) => {
     const tag = o.action ? 'button' : 'div';
     const icon = o.dir ? o.open ? 'folderOpen' : name === '.git' ? 'branch' : 'folder' : o.icon || 'fileText';
-    return `<${tag} class="row tr ${o.dir ? 'dir' : ''} ${o.fileParent ? 'file-parent' : ''} ${o.on ? 'on' : ''} ${o.g ? 'g' + o.g.toLowerCase() : ''}" style="--d:${d}" ${o.dir ? `aria-expanded="${o.open}"` : ''} ${o.fileParent ? 'aria-description="当前文件所在文件夹"' : ''} ${o.action ? `type="button" data-action="${o.action}" data-path="${encodeURIComponent(o.path)}"` : ''}>${ic(icon, 's14 tree-icon')}<span class="ell">${esc(name)}</span>${o.g ? `<span class="g">${o.g}</span>` : ''}</${tag}>`;
+    return `<${tag} class="row tr ${o.dir ? 'dir' : ''} ${o.fileParent ? 'file-parent' : ''} ${o.on ? 'on' : ''} ${o.g ? 'g' + o.g.toLowerCase() : ''}" style="--d:${d}" ${o.dir ? `aria-expanded="${o.open}"` : ''} ${o.fileParent ? 'aria-description="当前文件所在文件夹"' : ''} ${o.action ? `type="button" data-action="${o.action}" data-path="${encodeURIComponent(o.path)}"` : ''}>${ic(icon, 's14 tree-icon')}${treeName(name, o.dir, o.find, o.root)}${o.g ? `<span class="g">${o.g}</span>` : ''}</${tag}>`;
   };
-  const treeInput = (depth, draft) => `<form class="tree-create" style="--d:${depth}"><div class="tr f ai">${ic(draft.folder ? 'folder' : 'file', 's14 tree-icon')}${draft.pending ? `<span class="ell">${esc(draft.value)}</span><span class="t3 fs-cap" role="status">正在创建…</span>` : `<input class="inp grow" id="tree-name" aria-label="${draft.folder ? '文件夹名' : '文件名'}" placeholder="${draft.folder ? '文件夹名' : '文件名'}" autocomplete="off" spellcheck="false" ${draft.error ? 'aria-invalid="true" aria-describedby="tree-error"' : ''}>`}</div>${draft.location ? `<div class="t3 fs-cap tree-location" role="status">${esc(draft.location)}</div>` : ''}${draft.error ? `<div class="c-err fs-cap" role="alert" id="tree-error">${esc(draft.error)}</div>` : ''}</form>`;
+  const treeInput = (depth, draft) => `<form class="tree-create" style="--d:${depth}"><div class="tr f ai">${ic(draft.folder ? 'folder' : 'file', 's14 tree-icon')}${draft.pending ? `${treeName(draft.value, draft.folder)}<span class="t3 fs-cap" role="status">正在创建…</span>` : `<input class="inp grow" id="tree-name" aria-label="${draft.folder ? '文件夹名' : '文件名'}" placeholder="${draft.folder ? '文件夹名' : '文件名'}" autocomplete="off" spellcheck="false" ${draft.error ? 'aria-invalid="true" aria-describedby="tree-error"' : ''}>`}</div>${draft.location ? `<div class="t3 fs-cap tree-location" role="status">${esc(draft.location)}</div>` : ''}${draft.error ? `<div class="c-err fs-cap" role="alert" id="tree-error">${esc(draft.error)}</div>` : ''}</form>`;
   const treeRows = (tree, selected, closePreview, visible, fileDir) => {
     const children = new Map();
+    const find = visible ? new RegExp(tree.query.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'iu') : null;
     for (const path of tree.items.keys()) {
       if (visible && !visible.has(path) || !tree.showHidden && path.split('/').some(part => part.startsWith('.'))) continue;
       const parent = path.slice(0, Math.max(0, path.lastIndexOf('/')));
@@ -291,7 +303,7 @@ ${Array.from({ length: 24 }, (_, index) => `${String(index + 1).padStart(2, '0')
         }
         const represents = target => target === start || target === path || target.startsWith(start + '/') && path.startsWith(target + '/');
         const open = !!visible || tree.open.has(path);
-        rows += tr(depth, path.slice(start.lastIndexOf('/') + 1), { ...item, path, dir, open, on: represents(selected), fileParent: dir && represents(fileDir), action: closePreview && path === 'src/router.rs' ? 'tree-file-open' : 'tree-select' });
+        rows += tr(depth, path.slice(start.lastIndexOf('/') + 1), { ...item, path, dir, open, find, root: tree.roots.includes(start), on: represents(selected), fileParent: dir && represents(fileDir), action: closePreview && path === 'src/router.rs' ? 'tree-file-open' : 'tree-select' });
         if (dir && open) rows += walk(path, depth + 1);
       }
       return rows;

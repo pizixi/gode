@@ -146,5 +146,5 @@ func (a *App) treeLineAt(c *ui.Context, ln treeLine, row int, fileDir string) {
 		a.treeCompactRow(c, ln, row, fileDir)
 		return
 	}
-	a.treeRow(c, ln.entry, ln.depth, row, fileDir)
+	a.treeRow(c, ln.entry, ln.depth, row, fileDir, "")
 }

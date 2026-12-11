@@ -150,7 +150,7 @@ func (a *App) treeViewport(c *ui.Context) ui.Element {
 	if d.fltActive() {
 		// 过滤结果是递归画出来的(没有虚拟列表),自己放进一个滚动容器
 		return sideVScroll(c, "files", &d.treeSt).Grow(1).MinHeight(0).Children(func() {
-			ui.Column(c).Children(func() { a.treeFiltered(c, "", 0, fileDir) })
+			ui.Column(c).Children(func() { a.treeFiltered(c, "", 0, fileDir, strings.ToLower(strings.TrimSpace(d.flt))) })
 		})
 	}
 	a.resolveCreateTarget()
@@ -313,13 +313,13 @@ func (d *ide) visible(dir string, es []workspace.Entry) []workspace.Entry {
 	return out
 }
 
-func (a *App) treeRow(c *ui.Context, e workspace.Entry, depth, row int, fileDir string) {
+func (a *App) treeRow(c *ui.Context, e workspace.Entry, depth, row int, fileDir, foldedQuery string) {
 	t := a.tk
 	d := a.ide
 	on := d.sel == e.Path // 文件夹点过之后也高亮,否则只看得到文件被选中
 	rowEl := kit.RowEl(c.Key("tr-"+e.Path), on)
 	var r ui.Element
-	if d.fltActive() {
+	if foldedQuery != "" {
 		if e.Path == d.revealTo {
 			d.treeHit = d.treeIdx
 		}
@@ -382,21 +382,16 @@ func (a *App) treeRow(c *ui.Context, e workspace.Entry, depth, row int, fileDir 
 			if depth == 0 && a.multiRoot() {
 				folderCol = a.rootFolderColor(e.Name) // 多根顶层:活动仓库强调色、非仓库更淡、其余次级色
 			}
-			a.treeFolderMark(c, r, e.Name, d.open[e.Path] || d.fltActive(), e.Path == fileDir, folderCol)
+			a.treeFolderMark(c, r, e.Name, d.open[e.Path] || foldedQuery != "", e.Path == fileDir, folderCol)
 		} else {
 			a.fileIc(c, e.Name).Width(theme.Px(kit.S14)).Shrink(0)
 		}
-		plain := !d.fltActive()
-		if d.fltActive() {
-			a.treeHighlightName(c, e.Name, strings.TrimSpace(d.flt))
-		} else {
-			nm := ui.Text(c, e.Name).Grow(1).SingleLine()
-			if depth == 0 && e.Dir && a.multiRoot() { // 多根:顶层是各个文件夹,加粗并标注改动数 / 非仓库
-				nm.FontWeight(500)
-			}
-			_ = nm
+		name := a.treeNameLabel(c, e.Name, e.Dir, foldedQuery)
+		root := depth == 0 && e.Dir && a.multiRoot()
+		if root {
+			name.FontWeight(500)
 		}
-		if plain && depth == 0 && e.Dir && a.multiRoot() { // 徽章仍要画
+		if foldedQuery == "" && root {
 			a.rootBadges(c, e.Name)
 		} else if e.Dir && a.multiRoot() {
 			a.nestedBadges(c, e.Path) // 嵌套仓库 / 子模块的根目录:类别标签 + 改动数

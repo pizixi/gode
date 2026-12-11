@@ -44,6 +44,6 @@ func (a *App) treeCompactRow(c *ui.Context, line treeLine, row int, fileDir stri
 			kit.SelBar(c)
 		}
 		a.treeFolderMark(c, r, line.label, d.open[tail], line.represents(fileDir), a.tk.Tx3)
-		ui.Text(c, line.label).Grow(1).SingleLine().FontFeatures("tnum")
+		a.treeNameLabel(c, line.label, true, "")
 	})
 }

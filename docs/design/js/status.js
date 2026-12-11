@@ -1,10 +1,12 @@
 (() => {
+  const treeType = ['文件名排版', '保留文件名的大小写、扩展名和原始字符。树行采用系统比例字体、常规字重和轻微字距；README.md 等全大写主名略收小，驼峰和中英混排保持正文字号。选中与过滤不改变字宽，命中只用强调色和下划线。长名称单行省略，悬停看全名；不改变图标、Git 标记和行高。预览：#page=work&amp;tree-type=1，可加 &amp;tree-filter=api。演示版：GODE_DEMO_STRESS=1，GODE_ED=open:samples/names/apiClient.ts,expand:samples;samples/names。', '已实现 · 未实机测试'];
   const treeSync = ['文件树自动更新', '终端或其他程序新建、移动、重命名、删除文件后，左右共用的文件树自动更新。成批变更合并处理，保留展开、选中、过滤和正在输入的名称；手动刷新仍可用。系统监听不可用时，在显示文件树时低频核对。预览：#page=work&amp;tree-sync=created、renamed、deleted 或 scanning；演示版：GODE_ED=tree-sync:created、renamed 或 deleted。', '已实现 · 未实机测试'];
   const sideScroll = ['左侧栏滚动条', '文件、搜索与源代码管理的滚动轨道贴侧栏右缘；可交互行在滚动区内仍可悬停高亮，高亮和按钮不伸入轨道，标题与拖拽行为不变。预览：#page=work&amp;side-scroll=1。', '已实现 · 未实机测试'];
   const treeContext = ['文件树右键新建', '参考 VS Code 资源管理器，将新建文件和文件夹置于菜单开头。右键文件夹在其中新建，右键文件在同级新建；右键项目标题或树内空白在根目录新建，不使用之前的选中项。多根工作区先选目标文件夹。右键不会打开文件或展开目录。Enter 创建，Esc 取消；只读或正在创建时禁用新建。行菜单保留重命名、删除、复制路径等原有操作。设计稿预览新建分组：#page=right-panel&amp;right=files&amp;tree-context=folder、file、root 或 workspace；可加 &amp;tree-readonly=1 或 &amp;tree-create=pending。辅助入口：cmd/shot -ed rightpanel:files -context ROUTER-DEMO。', '已实现 · 未实机测试'];
   const compactToolbar = ['精简工作台顶栏', '前进与后退沿用原有行为，不在按钮后重复显示项目目录；中间留空以便拖动窗口。在右侧工具组用同尺寸的放大镜打开命令面板，悬停显示用途和当前快捷键，窄窗保留该入口。目录仍可在文件树与系统窗口标题查看。预览：#page=title-menus&amp;menu=none，可加 &amp;narrow=1；演示版：GODE_ED=palette-mode:all。', '已实现 · 未实机测试'];
   const saveBefore = ['保存后关闭或切换', '关闭标签、编辑器组、窗口或切换项目时，列出需要确认的未保存文件，可取消、丢弃或保存后继续。正常退出时，可随会话恢复的未命名标签不列入确认。后台逐个保存，保存失败停在原处，显示路径和原因。预览：#page=work&amp;project-session=confirm、confirm-tab、confirm-group、confirm-saving 或 confirm-error。演示版：GODE_ED=projectsession:对应状态。', '已实现 · 未实机测试'];
   const work = [
+    treeType,
     ['表格与长单元格', 'CSV、TSV、XLSX 和 Markdown 默认显示网格。截断或多行的字段可悬停阅读；超长提示限长，右键「查看单元格全文」可在原表上方分段阅读和复制，Esc 或关闭后回到原来的表格。长列不再触发整表降级；Markdown 仅在单元格总量过大时使用保护性全文视图。「全文」仍可手动选择。预览：#page=work&amp;table-preview=long 或 large，加 &amp;table-cell=1 可看弹窗。演示版：GODE_ED=open:data/long-fields.csv,table-mode:cell。', '已实现 · 未实机测试'],
     treeSync,
     ['文件标签名称与路径', '文件标签只显示文件名和扩展名，同名文件也不追加目录。悬停名称或仅有图标的固定标签时，提示完整路径：真实项目显示绝对路径，多根工作区按所属根解析，演示项目显示沙盒虚拟路径。提示框跟随当前主题的浮层底色、正文色和描边，流光浅色与夜色使用磨砂，降低透明度时使用实色，高对比度时加强描边。长路径在窗口内换行，不受标签条裁剪。Ctrl/⌘+单击跳转到项目外依赖时保留只读标记；预览、分栏、差异说明和无磁盘路径的未命名标签沿用原有行为。预览：#page=work&amp;tab-path=external&amp;theme=glow-night，可切换主题或加 &amp;platform=win、&amp;platform=opaque；悬停两个 router.rs 可分别查看来源。辅助入口：cmd/shot -ed open:src/router.rs -hover-tab /demo/router-demo/src/router.rs。', '已实现 · 未实机测试'],
@@ -99,6 +101,7 @@
   const terminalFind = ['终端内查找', '查找覆盖可见画面及回看历史，按字符格定位高亮。查找时各行复用临时缓冲。', '已实现 · 未实机测试'];
   const terminalCommand = ['终端命令导航', '通过命令面板或终端菜单跳到上一个命令、下一个命令或最近一次失败。Ctrl/⌘+↑ 和 Ctrl/⌘+↓ 用于当前终端。操作依赖 Shell 集成的 OSC 133 命令边界。每个会话最多留 2,048 个边界，绘制时仅读取可见范围。预览：#page=terminal&amp;term=commands 或 #page=right-panel&amp;right=commands；演示版：GODE_ED=termstate:commands 或 rightpanel:commands。', '已实现 · 未实机测试'];
   const rightPanel = [
+    treeType,
     treeSync,
     ['右侧面板快捷键', 'macOS 用 ⌥⌘B，Windows 和 Linux 用 Ctrl+Alt+B。可在快捷键设置改键，标题栏提示与命令面板显示现用键位。此键只显隐面板；底部最大化时沿用原有提示。演示版：GODE_ED=rightpanel:panel。', '已实现 · 未实机测试'],
     ['右侧面板容器', '标题栏右侧图标、视图菜单与命令面板负责显隐；未打开视图时显示空态，不会启动 Shell。预览：#page=right-panel；开发版：GODE_ED=rightpanel:panel。', '已实现 · 未实机测试'],

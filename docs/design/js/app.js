@@ -19,6 +19,12 @@
   ].map(([path, icon, g]) => [path, { icon, g }])), open: new Set(['src', 'tests']), shut: false, selected: null, draft: null, opened: '' };
   Object.assign(tree, { menu: params.get('tree-menu') === '1', filterOpen: params.has('tree-filter'), query: params.get('tree-filter') || '', showHidden: true });
   tree.readOnly = params.get('tree-readonly') === '1';
+  if (params.get('tree-type') === '1') {
+    const names = ['README.md', 'apiClient.ts', 'HTTP2_API.go', '路由API_说明.md', 'archive-2026.12.json', 'VeryLongConfigurationFileNameForPreview.ts'];
+    tree.items = new Map([['samples', { icon: 'folder' }], ['samples/names', { icon: 'folder' }], ...names.map(name => [`samples/names/${name}`, { icon: 'fileText' }]), ...tree.items]);
+    tree.open.add('samples'); tree.open.add('samples/names');
+    tree.selected = 'samples/names/apiClient.ts';
+  }
   const treeSync = params.get('tree-sync');
   if (treeSync === 'scanning') Object.assign(tree, { filterOpen: true, query: 'draft', scanning: true });
   if (treeSync === 'created' || treeSync === 'renamed') {
@@ -471,6 +477,10 @@
     if (state.wallpaper && state.wallpaper !== sample) URL.revokeObjectURL(state.wallpaper);
     Object.assign(state, { wallpaper: '', path: '', error: '', loading: false });
   }
+  document.addEventListener('pointerover', event => {
+    const name = event.target.closest('.tree-name');
+    if (name) name.title = name.scrollWidth > name.clientWidth ? name.textContent : '';
+  });
   document.addEventListener('contextmenu', event => {
     const cell = event.target.closest('[data-table-cell]');
     if (cell) {

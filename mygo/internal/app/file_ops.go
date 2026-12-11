@@ -336,7 +336,7 @@ func (a *App) fileOpInput(c *ui.Context, depth int, isDir bool, icon string) {
 			kit.Ic(c, icon, kit.S14)
 			if a.fo.creating() {
 				a.fo.focus = false
-				ui.Text(c, a.fo.buf).Grow(1).SingleLine()
+				a.treeNameLabel(c, a.fo.buf, isDir, "")
 				ui.Text(c, "正在创建…").FontSize(theme.FsCap).TextColor(t.Tx3).Shrink(0)
 				return
 			}
@@ -344,7 +344,7 @@ func (a *App) fileOpInput(c *ui.Context, depth int, isDir bool, icon string) {
 				Background(t.Fill1).Radius(t.RSm()).Border(1, t.Ac)
 			box.Children(func() {
 				previous := a.fo.buf
-				in := ui.TextInputBase(c.Key(key), &a.fo.buf).Grow(1).MinWidth(0).Label(label).Placeholder(label).FontSize(theme.FsBody).
+				in := treeNameFont(ui.TextInputBase(c.Key(key), &a.fo.buf), false).Grow(1).MinWidth(0).Label(label).Placeholder(label).
 					Background(ui.Transparent).BorderWidth(0).Padding(0).FocusRing(false)
 				if requestFocus {
 					in.Focus(ui.FocusOptions{PreventScroll: true})

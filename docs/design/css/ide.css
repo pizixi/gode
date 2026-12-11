@@ -114,6 +114,11 @@ button.tr { width: 100%; text-align: start; }
 .tr .g { margin-left: auto; font-size: 10px; font-weight: var(--fw-bold); flex: none; }
 .tr.gm { color: var(--warn); } .tr.ga { color: var(--ok); }
 .tr.dir { color: var(--tx-1); }
+.tree-name, .tree-create input { font-family: system-ui, sans-serif; font-size: var(--fs-body); font-weight: var(--fw-regular); letter-spacing: .1px; font-kerning: normal; font-variant-numeric: proportional-nums; }
+.tree-name { flex: 1; min-width: 0; }
+.tree-name.tree-caps { font-size: calc(var(--fs-body) - .5px); letter-spacing: -.1px; }
+.tree-name.tree-root-name { font-weight: var(--fw-medium); }
+.tree-name mark { font: inherit; color: var(--ac-tx); background: none; text-decoration: underline; text-underline-offset: .12em; }
 .tr.file-parent .tree-icon { color: var(--ac-tx); background: var(--ac-soft); border-radius: var(--r-sm); }
 .tree-tools { display: inline-flex; flex: none; }
 .tree-h { position: relative; }
