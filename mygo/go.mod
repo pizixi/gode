@@ -13,6 +13,7 @@ require (
 	github.com/creack/pty v1.1.24
 	github.com/editorconfig/editorconfig-core-go/v2 v2.6.5
 	github.com/egoist/mygo v0.11.1
+	github.com/olaure/chardet v0.0.7
 	golang.org/x/image v0.48.0
 	golang.org/x/net v0.63.0
 	golang.org/x/sys v0.50.0
@@ -37,6 +38,7 @@ require (
 	github.com/mattn/go-runewidth v0.0.31 // indirect
 	github.com/muesli/cancelreader v0.2.2 // indirect
 	github.com/rivo/uniseg v0.4.7 // indirect
+	github.com/sirupsen/logrus v1.10.2 // indirect
 	github.com/stretchr/testify v1.12.1 // indirect
 	github.com/ulikunitz/xz v0.5.18 // indirect
 	github.com/xo/terminfo v1.3.1 // indirect

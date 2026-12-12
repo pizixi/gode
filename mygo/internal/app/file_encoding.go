@@ -3,14 +3,20 @@ package app
 import (
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 	"gode/internal/diag"
 	"golang.org/x/text/encoding"
+	"golang.org/x/text/encoding/charmap"
+	"golang.org/x/text/encoding/japanese"
+	"golang.org/x/text/encoding/korean"
 	"golang.org/x/text/encoding/simplifiedchinese"
+	"golang.org/x/text/encoding/traditionalchinese"
 	encunicode "golang.org/x/text/encoding/unicode"
 )
 
@@ -19,8 +25,32 @@ const (
 	utf16LE      = "UTF-16 LE"
 	utf16BE      = "UTF-16 BE"
 	gb18030      = "GB18030"
+	gbk          = "GBK"
+	big5         = "Big5"
+	shiftJIS     = "Shift JIS"
+	eucJP        = "EUC-JP"
+	eucKR        = "EUC-KR"
+	windows1252  = "Windows-1252"
 	utf8Mark     = "\xef\xbb\xbf"
+	encodingHint = "无法自动识别文件编码，请选择编码重新打开。"
 )
+
+var fileEncodings = []struct {
+	name  string
+	codec encoding.Encoding
+	mark  string
+}{
+	{name: utf8Encoding, mark: utf8Mark},
+	{name: utf16LE, codec: encunicode.UTF16(encunicode.LittleEndian, encunicode.IgnoreBOM), mark: "\xff\xfe"},
+	{name: utf16BE, codec: encunicode.UTF16(encunicode.BigEndian, encunicode.IgnoreBOM), mark: "\xfe\xff"},
+	{name: gb18030, codec: simplifiedchinese.GB18030},
+	{name: gbk, codec: simplifiedchinese.GBK},
+	{name: big5, codec: traditionalchinese.Big5},
+	{name: shiftJIS, codec: japanese.ShiftJIS},
+	{name: eucJP, codec: japanese.EUCJP},
+	{name: eucKR, codec: korean.EUCKR},
+	{name: windows1252, codec: charmap.Windows1252},
+}
 
 type fileEncoding struct {
 	name string
@@ -40,30 +70,17 @@ func (e fileEncoding) label() string {
 func (e fileEncoding) legacy() bool { return e.name != "" && e.name != utf8Encoding }
 
 func encodingFor(name string) (encoding.Encoding, string) {
-	switch name {
-	case utf16LE:
-		return encunicode.UTF16(encunicode.LittleEndian, encunicode.IgnoreBOM), "\xff\xfe"
-	case utf16BE:
-		return encunicode.UTF16(encunicode.BigEndian, encunicode.IgnoreBOM), "\xfe\xff"
-	case gb18030:
-		return simplifiedchinese.GB18030, ""
+	for _, option := range fileEncodings {
+		if option.name == name {
+			return option.codec, option.mark
+		}
 	}
 	return nil, utf8Mark
 }
 
 var errNotText = errors.New("文件不是有效的文本")
 
-func decodeFileText(raw, name string) (string, fileEncoding, error) {
-	if name == "" {
-		switch {
-		case strings.HasPrefix(raw, "\xff\xfe"):
-			name = utf16LE
-		case strings.HasPrefix(raw, "\xfe\xff"):
-			name = utf16BE
-		default:
-			name = utf8Encoding
-		}
-	}
+func decodeAs(raw, name string) (string, fileEncoding, error) {
 	codec, mark := encodingFor(name)
 	if codec == nil {
 		name = utf8Encoding
@@ -104,7 +121,12 @@ func (e fileEncoding) encode(text string) (string, error) {
 }
 
 func (a *App) encodingMenuFor(m *ui.Menu, tab *ideTab) {
-	for _, name := range []string{utf8Encoding, utf16LE, utf16BE, gb18030} {
+	if menuItem(m, "自动检测").Disabled(tab.encodingBusy).Chosen() {
+		a.reopenFileEncoding(tab, "")
+	}
+	m.Separator()
+	for _, option := range fileEncodings {
+		name := option.name
 		if menuItem(m, name).Radio(!tab.encodingIssue && (tab.encoding.name == name || tab.encoding.name == "" && name == utf8Encoding)).
 			Disabled(tab.encodingBusy).Chosen() {
 			a.reopenFileEncoding(tab, name)
@@ -163,8 +185,19 @@ func (a *App) readFileEncoding(tab *ideTab, name string) {
 			if a.ide != d || d.fs != fs {
 				return
 			}
+			current := a.tabsForPath(path)
+			if !slices.Contains(current, tab) {
+				return
+			}
 			if err != nil {
-				a.toast = "无法按 " + name + " 重开：" + err.Error()
+				switch {
+				case name == "" && errors.Is(err, errNotText):
+					a.toast = encodingHint
+				case name == "":
+					a.toast = "自动检测失败：" + err.Error()
+				default:
+					a.toast = "无法按 " + name + " 重开：" + err.Error()
+				}
 				ideLog.Warn("按编码重新打开失败", "path", path, "encoding", name, "err", err)
 				if tab.buf == nil {
 					tab.err = a.toast
@@ -177,16 +210,18 @@ func (a *App) readFileEncoding(tab *ideTab, name string) {
 					return
 				}
 			}
-			for _, item := range a.tabsForPath(path) {
+			for _, item := range current {
 				if item.buf != nil {
 					setKeepCursor(item, loaded.saved)
 					item.buf.MarkSaved()
 				} else {
-					item.buf, item.st = loaded.buf, loaded.st
+					item.buf = loaded.buf
+					item.st = &editor.State{Buffer: item.buf, ReadOnly: item.diskRO}
+					item.resolvePendingJump()
 				}
 				item.saved, item.eol, item.eolDisk = loaded.saved, loaded.eol, loaded.eolDisk
 				item.encoding, item.encodingIssue, item.err = loaded.encoding, false, ""
-				item.draftRecovered = false
+				item.eolManual, item.draftRecovered = false, false
 				item.md, item.mm = nil, nil
 			}
 			d.extSetState(path, extUnchanged)
@@ -194,7 +229,7 @@ func (a *App) readFileEncoding(tab *ideTab, name string) {
 				a.setDiskSnap(path, snap)
 			}
 			d.invalidate()
-			ideLog.Info("已按编码重新打开", "path", path, "encoding", name)
+			ideLog.Info("已按编码重新打开", "path", path, "encoding", loaded.encoding.label(), "auto", name == "")
 		}
 	})
 }
@@ -204,15 +239,20 @@ func (a *App) demoFileEncoding(mode string) {
 	if !a.runDemo || diskBacked(a.ide.fs, name) {
 		return
 	}
-	raw, _ := fileEncoding{name: gb18030}.encode("中文示例\r\n第二行\r\n")
+	format := fileEncoding{name: gb18030}
+	switch mode {
+	case "utf16le":
+		format.name = utf16LE
+	case "utf16be":
+		format.name = utf16BE
+	}
+	raw, _ := format.encode("中文示例\r\n第二行\r\n")
+	if mode == "invalid" || mode == "loading" {
+		raw = "\xe9"
+	}
 	_ = a.ide.fs.Write(name, raw)
 	a.ide.openFile(name, true)
-	if tab := a.ide.tab(name); tab != nil {
-		switch mode {
-		case "gb18030":
-			a.readFileEncoding(tab, gb18030)
-		case "loading":
-			tab.encodingBusy = true
-		}
+	if tab := a.ide.tab(name); tab != nil && mode == "loading" {
+		tab.encodingBusy = true
 	}
 }

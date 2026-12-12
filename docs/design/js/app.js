@@ -174,7 +174,8 @@
   state.mdPart = 0;
   state.tableCell = params.has('table-cell') ? [1, 1] : null;
   state.tablePart = 0;
-  state.encoding = params.get('encoding');
+  const initialEncoding = params.get('encoding');
+  state.encoding = IDE.encodings.has(initialEncoding) || ['invalid', 'loading'].includes(initialEncoding) ? initialEncoding : '';
   state.editorRules = params.get('editorconfig');
   state.indent = IDE.indentOptions.find(([value]) => value === params.get('indent'))?.[0] || (state.editorRules === 'global' ? '4' : 'auto');
   state.indentMenuOpen = !!state.editorRules;
@@ -205,7 +206,7 @@
     }
     if (untitled) return IDE.editor({ ...editorPreview, untitled, untitledTabs });
     if (state.largeText) return IDE.largeText(state.largeText);
-    if (state.encoding === 'invalid' || state.encoding === 'loading') return IDE.encodingError(state.encoding);
+    if (state.encoding) return IDE.encodingView(state.encoding);
     if (state.session === 'loading') return '<div class="ide-proto-empty" role="status">正在恢复文件…</div>';
     if (state.session === 'missing') return `<div class="ide-proto-empty">${ic('file', 's20')}<p class="t3">无法打开:找不到文件</p><div class="f g2"><button class="btn" ${action('session-dismiss')}>在资源管理器中显示</button><button class="btn" ${action('session-dismiss')}>用默认应用打开</button></div></div>`;
     const banner = state.session === 'draft-conflict'
@@ -477,7 +478,9 @@
     } else if (state.page === 'brand') {
       $('#vmain').innerHTML = brandSpec() + STATUS_BLOCK(state.page);
     } else {
-      $('#vmain').innerHTML = `<div class="ide-proto-stage"><div class="ide-proto-window"><div class="ide-proto-wallpaper"></div><div class="ide-proto-content">${toolbar()}${inSettings() ? settings[state.page]() : work(state.page)}<div class="ide-proto-status">${ic('branch', 's12')} main <span class="grow"></span>${state.page === 'work' && state.treeFileOpen ? `<button ${action('indent-menu')} aria-haspopup="menu" aria-expanded="${state.indentMenuOpen}">${indentLabel()}</button> · ` : ''}UTF-8 · LF</div></div></div></div>${STATUS_BLOCK(state.page)}`;
+      const encoding = state.page === 'work' && !tree.opened && !untitled && state.encoding;
+      const format = !encoding ? 'UTF-8 · LF' : IDE.encodings.has(encoding) ? `<button ${action('encoding-menu')} aria-haspopup="menu" title="文件编码 · 以其他编码重新打开">${IDE.encodings.get(encoding)}</button> · ${encoding === 'cp1252' ? 'LF' : 'CRLF'}` : '';
+      $('#vmain').innerHTML = `<div class="ide-proto-stage"><div class="ide-proto-window"><div class="ide-proto-wallpaper"></div><div class="ide-proto-content">${toolbar()}${inSettings() ? settings[state.page]() : work(state.page)}<div class="ide-proto-status">${ic('branch', 's12')} main <span class="grow"></span>${state.page === 'work' && state.treeFileOpen && format ? `<button ${action('indent-menu')} aria-haspopup="menu" aria-expanded="${state.indentMenuOpen}">${indentLabel()}</button> · ` : ''}${format}</div></div></div></div>${STATUS_BLOCK(state.page)}`;
       paint();
       if (state.page === 'terminal-settings') syncScrollbackField();
       if (state.page === 'lsp-settings') syncScanLimit();
@@ -637,6 +640,7 @@
     const control = event.target.closest('[data-action]');
     const id = control?.dataset.action;
     $('#preview-cell-menu')?.remove();
+    if (id !== 'encoding-menu') $('#encoding-menu')?.remove();
     if (state.rightMenu && id !== 'right-more') {
       state.rightMenu = false;
       $('.right-term-menu')?.remove();
@@ -698,7 +702,7 @@
         }
         break;
       }
-      case 'tree-created-close': state.markdown = null; tree.opened = ''; tree.selected = null; if (!state.treeFileOpen) return show('empty'); break;
+      case 'tree-created-close': state.encoding = ''; state.markdown = null; tree.opened = ''; tree.selected = null; if (!state.treeFileOpen) return show('empty'); break;
       case 'tree-file-open': state.treeFileOpen = true; tree.selected = 'src/router.rs'; tree.opened = ''; untitled = null; break;
       case 'tree-file-close': state.treeFileOpen = false; tree.selected = ''; break;
       case 'untitled-back': if (!untitled && !tree.opened) return; untitled = null; tree.opened = ''; tree.selected = null; break;
@@ -757,7 +761,15 @@
       case 'search-ignored': state.searchIgnored = !state.searchIgnored; break;
       case 'palette-ignored': state.paletteIgnored = !state.paletteIgnored; break;
       case 'large-read': state.largeText = 'ready'; break;
-      case 'encoding-open': state.encoding = 'gb18030'; break;
+      case 'encoding-menu':
+        if ($('#encoding-menu')) return $('#encoding-menu').remove();
+        $('.ide-proto-content').insertAdjacentHTML('beforeend', IDE.encodingMenu(state.encoding));
+        $('#encoding-menu button').focus();
+        return;
+      case 'encoding-auto': if (IDE.encodings.has(initialEncoding)) state.encoding = initialEncoding; break;
+      case 'encoding-open':
+        if (initialEncoding !== 'invalid' || control.dataset.encoding === 'cp1252') state.encoding = control.dataset.encoding;
+        break;
       case 'terminal-command': state.commandNavigation = false; break;
       case 'read-editor-rules': state.editorRules = 'project'; break;
       case 'indent-menu': state.indentMenuOpen = !state.indentMenuOpen; break;
@@ -897,6 +909,7 @@
     if (event.key === 'ArrowRight' && event.target.matches('[data-choose-root]')) { event.preventDefault(); event.target.click(); return; }
     if ((treeContext || tree.menu) && event.key === 'Escape') { const anchor = treeContext?.anchor || $('[data-action="tree-more"]'); closeTreeMenu(); anchor?.focus(); return; }
     if (event.key === 'Escape' && $('#preview-cell-menu')) { $('#preview-cell-menu').remove(); return; }
+    if (event.key === 'Escape' && $('#encoding-menu')) { $('#encoding-menu').remove(); $('[data-action="encoding-menu"]')?.focus(); return; }
     if (event.target.closest('.tree-menu') && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
       event.preventDefault();
       const items = [...$('.tree-menu').querySelectorAll('button:not(:disabled)')];

@@ -543,10 +543,13 @@ func (d *ide) decodeTab(t *ideTab, src string, err error) {
 	text, format, err := decodeFileText(src, t.encoding.name)
 	if err != nil {
 		t.encodingIssue = true
-		t.err = "文件不是有效的 UTF-8 文本，请选择编码重新打开。"
+		t.err = encodingHint
 		if strings.IndexByte(src, 0) >= 0 {
 			t.err = binaryHint(p)
+		} else if t.encoding.name != "" {
+			t.err = "无法按 " + t.encoding.label() + " 打开文件，请选择其他编码。"
 		}
+		ideLog.Warn("文件解码失败", "path", p, "encoding", t.encoding.name, "err", err)
 		return
 	}
 	d.initFileText(t, text, format)

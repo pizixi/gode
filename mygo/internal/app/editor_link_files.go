@@ -1,11 +1,12 @@
 package app
 
 import (
-	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
-	"unicode/utf8"
+	"time"
+
+	"gode/internal/diag"
 )
 
 func (a *App) openDirRef(ref string) bool {
@@ -49,20 +50,31 @@ func (a *App) openPathSmart(ref string) bool {
 	if !ok {
 		return a.openPathRef(ref)
 	}
-	info, err := os.Stat(abs)
-	if err != nil || !info.Mode().IsRegular() {
-		return a.openPathRef(ref)
-	}
-	extension := strings.ToLower(filepath.Ext(abs))
-	if isImageExt(extension) {
-		a.openImageLightboxPath(abs)
-		return true
-	}
-	if extension == ".html" || extension == ".htm" || extension == ".xhtml" || !isTextFile(abs) {
-		a.openSystemFile(abs)
-		return true
-	}
-	return a.openPathRef(ref)
+	model, fs := a.ide, a.ide.fs
+	a.bg("识别链接文件", func() func() {
+		defer diag.SpanSlow("ide", "识别链接文件", 50*time.Millisecond)()
+		info, err := os.Stat(abs)
+		regular := err == nil && info.Mode().IsRegular()
+		extension := strings.ToLower(filepath.Ext(abs))
+		image := regular && isImageExt(extension)
+		external := regular && !image && (extension == ".html" || extension == ".htm" || extension == ".xhtml" || !isTextFile(abs))
+		return func() {
+			if a.ide != model || model.fs != fs {
+				return
+			}
+			switch {
+			case image:
+				a.openImageLightboxPath(abs)
+			case external:
+				a.openSystemFile(abs)
+			default:
+				if !a.openPathRef(ref) {
+					a.flash("找不到 " + ref)
+				}
+			}
+		}
+	})
+	return true
 }
 
 var binaryExts = map[string]bool{
@@ -81,14 +93,17 @@ func isTextFile(abs string) bool {
 		return true
 	}
 	defer file.Close()
-	var buffer [8192]byte
+	var buffer [zeroByteSample]byte
 	count, _ := file.Read(buffer[:])
-	data := buffer[:count]
-	if bytes.IndexByte(data, 0) >= 0 {
-		return false
+	sample := string(buffer[:count])
+	if strings.IndexByte(sample, 0) >= 0 {
+		name := bomEncoding(sample)
+		return name == utf16LE || name == utf16BE || name == "" && guessUTF16(sample) != ""
 	}
-	if len(data) == len(buffer) {
-		data = data[:len(data)-3]
+	for _, value := range buffer[:count] {
+		if binaryControl(value) {
+			return false
+		}
 	}
-	return utf8.Valid(data)
+	return true
 }

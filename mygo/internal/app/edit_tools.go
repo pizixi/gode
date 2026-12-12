@@ -76,6 +76,6 @@ func (a *App) crumbTools(c *ui.Context, tb *ideTab) {
 		if l := langName(tb.path); l != "" {
 			ui.Text(c, l).TextColor(t.Tx4).Margin(0, 0, 0, 6)
 		}
-		ui.Text(c, "UTF-8").TextColor(t.Tx4).Margin(0, 0, 0, 4)
+		ui.Text(c, tb.encoding.label()).TextColor(t.Tx4).Margin(0, 0, 0, 4)
 	})
 }

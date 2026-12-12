@@ -104,12 +104,11 @@ func (a *App) openExternalJump(filename string, jump fileJump, confirmed bool) {
 		if err == nil && !info.IsDir() && info.Size() <= workspace.MaxRead && (confirmed || info.Size() <= externalOpenWarn) {
 			var source string
 			source, err = workspace.ReadLimit(workspace.NewWithExternal(fs), filename, workspace.MaxRead)
-			binary = strings.IndexByte(source, 0) >= 0
-			if err == nil && !binary {
-				loaded = &ideTab{id: filename, path: filename, diskRO: true, buf: editor.NewBuffer(source)}
-				loaded.buf.SetLanguage(editor.LanguageFor(filepath.Base(filename)))
-				loaded.saved = loaded.buf.String()
-				loaded.st = &editor.State{Buffer: loaded.buf, ReadOnly: true}
+			if err == nil {
+				loaded = &ideTab{id: filename, path: filename, diskRO: true}
+				loader := ide{fs: fs}
+				loader.decodeTab(loaded, source, nil)
+				binary = loaded.encodingIssue && strings.IndexByte(source, 0) >= 0
 			}
 		}
 		return func() {

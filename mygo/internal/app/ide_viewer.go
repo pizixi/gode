@@ -226,10 +226,7 @@ func (a *App) viewerTab(c *ui.Context, tb *ideTab) {
 func (a *App) viewerAsText(tb *ideTab) {
 	viewLog.Info("改用文本方式打开", "path", tb.path, "kind", tb.viewer)
 	tb.viewer, tb.vw = "", nil
-	a.ide.loadText(tb)
-	if a.ide.onDiskSnap != nil && tb.buf != nil {
-		a.ide.onDiskSnap(tb)
-	}
+	a.startTextOpen(tb)
 }
 
 func (a *App) openDefault(rel string) {
