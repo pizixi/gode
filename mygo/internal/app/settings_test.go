@@ -34,6 +34,24 @@ func TestSettingsThemeCardAppliesAndPersists(t *testing.T) {
 	}
 }
 
+func TestSettingsNumericBounds(test *testing.T) {
+	store := prefs.Memory()
+	store.Update(map[string]any{kRadius: 3, kDensity: -1, pEdFont: 0, pTermFont: 24, pTermScrollback: "900"})
+	app := New(Options{Prefs: store})
+	if app.radius != 1 || app.density != 1 || store.Has(pEdFont) || store.Int(pTermFont, 0) != 24 || app.termScrollback() != 900 {
+		test.Fatal("越界项应恢复默认，合法边界和旧回看设置应保留")
+	}
+	raw, err := prefs.DecodeObject([]byte(`{"appearance.radius":2,"appearance.density":-1,"editor.fontSize":12.5,"term.fontSize":null,"editor.autosave":"1","term.scrollback":"1000"}`))
+	if err != nil {
+		test.Fatal(err)
+	}
+	clean, dropped := importableSettings(raw)
+	app.applySettingsBackup("配置.mcsettings", clean)
+	if dropped != 4 || app.radius != 2 || app.density != 1 || store.Int(pTermFont, 0) != 24 || app.termScrollback() != 1000 {
+		test.Fatalf("应仅导入有效偏好，实际忽略 %d 项", dropped)
+	}
+}
+
 // 密度与圆角实时改变令牌。
 func TestSettingsDensityRadius(t *testing.T) {
 	a, tt, _ := settingsApp(t, "appearance")

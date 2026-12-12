@@ -127,6 +127,34 @@ func (a *App) setTabByID(id string) *setTabDef {
 
 // ───────── 偏好读写(带默认值) ─────────
 
+type settingRange struct{ low, high int }
+
+var settingRanges = map[string]settingRange{}
+
+func init() {
+	for _, tab := range settingsTabs {
+		for _, group := range tab.groups {
+			for _, row := range group.rows {
+				switch row.kind {
+				case kSeg, kChips:
+					settingRanges[row.key] = settingRange{low: 0, high: len(row.opts) - 1}
+				case kStep:
+					settingRanges[row.key] = settingRange{low: row.min, high: row.max}
+				}
+			}
+		}
+	}
+}
+
+func (a *App) validateSettingRanges() {
+	for key, bounds := range settingRanges {
+		if value := a.prefs.Int(key, bounds.low); value < bounds.low || value > bounds.high {
+			a.prefs.Update(map[string]any{key: nil})
+			setLog.Warn("设置超出范围，使用默认值", "key", key)
+		}
+	}
+}
+
 func (a *App) prefInt(r setRow) int {
 	d, _ := r.def.(int)
 	return a.prefs.Int(r.key, d)

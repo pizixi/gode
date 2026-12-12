@@ -203,6 +203,7 @@ func New(o Options) *App {
 		a.ide.useFS(workspace.NewWithExternal(workspace.NewMem("", nil)), nil, nil)
 		a.applyProjectLayout(projectLayout{})
 	}
+	a.validateSettingRanges()
 	a.loadProjectSessions(o.SessionHome)
 	a.applyPrefs()
 	a.ide.onSaved = a.lspSaved

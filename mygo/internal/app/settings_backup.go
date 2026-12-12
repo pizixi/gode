@@ -49,6 +49,22 @@ func editorBackupPrefs[Value any](raw map[string]Value) (map[string]Value, int) 
 	return clean, len(raw) - len(clean)
 }
 
+func importableSettings(raw map[string]any) (map[string]any, int) {
+	clean, dropped := editorBackupPrefs(raw)
+	for key, bounds := range settingRanges {
+		value, exists := clean[key]
+		if !exists {
+			continue
+		}
+		number, ok := value.(float64)
+		if !ok || number < float64(bounds.low) || number > float64(bounds.high) || number != float64(int(number)) {
+			delete(clean, key)
+			dropped++
+		}
+	}
+	return clean, dropped
+}
+
 // exportSettingsJSON 导出设置备份:写到「下载」并在访达里显示。
 func (a *App) exportSettingsJSON() {
 	if a.prefs == nil {
@@ -115,7 +131,7 @@ func (a *App) importSettingsFile(path string) {
 	a.bg("read-settings", func() func() {
 		defer diag.SpanSlow("settings", "读取设置备份", 300*time.Millisecond)()
 		raw, err := readSettingsBackup(path)
-		clean, dropped := editorBackupPrefs(raw)
+		clean, dropped := importableSettings(raw)
 		return func() {
 			if err != nil {
 				a.backupReadWarning(err)
