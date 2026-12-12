@@ -100,6 +100,26 @@ func TestCloseTabKeepsFileSelectedInOtherPane(test *testing.T) {
 	}
 }
 
+func TestClosingTabReleasesSelectionAndLoad(test *testing.T) {
+	app := newFilterApp()
+	model := app.ide
+	first := &ideTab{id: "main.go", path: "main.go"}
+	closed := &ideTab{id: "diff:main.go", path: "main.go", diff: true}
+	canceled := false
+	closed.diffLoad = &diffLoadTask{cancel: func() { canceled = true }}
+	model.tabs, model.active = []*ideTab{first, closed}, closed.id
+	model.lastActive, model.diffSelTab = closed, closed
+	model.closeEditorTab(closed)
+	if !canceled || model.cur() != first || model.lastActive != nil || model.diffSelTab != nil {
+		test.Fatal("关闭差异后应取消读取、清除行选择并保留普通文件")
+	}
+	for _, tab := range model.tabs[:cap(model.tabs)] {
+		if tab == closed {
+			test.Fatal("标签切片仍保留已关闭的差异")
+		}
+	}
+}
+
 func TestScrollRowIntoView(t *testing.T) {
 	// 已可见:不动;在下方:滚到恰好露出并多留一行;在上方:回到上方并多留一行
 	if y := scrollRowIntoView(100, 300, 150, 24); y != 100 {

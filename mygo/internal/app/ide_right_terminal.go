@@ -42,7 +42,7 @@ func (a *App) addRightTerminal(tp *termPanel) {
 
 func (a *App) activateRightTerminal(tp *termPanel) {
 	if tp != a.ide.rightTerm {
-		a.blurRightTerminal(a.ide.rightTerm)
+		a.blurTerminal(a.ide.rightTerm)
 		a.ide.rightTerm = tp
 	}
 	if tp != nil {
@@ -61,7 +61,7 @@ func (a *App) selectRightTerminal(tp *termPanel) {
 	a.activateRightTerminal(tp)
 }
 
-func (a *App) blurRightTerminal(tp *termPanel) {
+func (a *App) blurTerminal(tp *termPanel) {
 	if tp == nil {
 		return
 	}
@@ -110,7 +110,7 @@ func (a *App) endRightTerminal(tp *termPanel) {
 }
 
 func (a *App) closeRightTerminals() {
-	a.blurRightTerminal(a.ide.rightTerm)
+	a.blurTerminal(a.ide.rightTerm)
 	for _, tp := range a.ide.rightTerms {
 		a.detachTerm(tp)
 	}
@@ -125,7 +125,7 @@ func (a *App) rightTerminalView() rightView {
 		view.focus = func() { tp.focusIt = true }
 		view.blur = func() {
 			a.ide.rightTermMenu = false
-			a.blurRightTerminal(tp)
+			a.blurTerminal(tp)
 		}
 	}
 	return view

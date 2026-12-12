@@ -128,7 +128,7 @@ func (a *App) beginRightTermRename(tp *termPanel) {
 	if !a.visibleTerminal(tp) || tp.rightID == 0 {
 		return
 	}
-	a.blurRightTerminal(tp)
+	a.blurTerminal(tp)
 	a.ide.rightTermRename = &rightTermRename{term: tp, text: tp.label}
 	a.redraw()
 }

@@ -63,8 +63,6 @@ type App struct {
 	projRealOf, projReal             string
 	diffReadSlots                    chan struct{}
 	textReadSlots                    chan struct{}
-	diffSelTab                       *ideTab
-	diffSelRange                     editor.DiffLineRange
 	codeActs                         []lsp.CodeAction
 	lb                               *lightboxState
 	mmCache                          map[string]*mmCached

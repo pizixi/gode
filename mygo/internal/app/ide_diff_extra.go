@@ -74,15 +74,15 @@ func (a *App) hunkAnnBar(c *ui.Context, tb *ideTab, i int) {
 
 // diffLineSel 在行号选区上显示行级暂存/还原。
 func (a *App) diffLineSel(tb *ideTab, r editor.DiffLineRange) {
-	a.diffSelTab, a.diffSelRange = tb, r
+	a.ide.diffSelTab, a.ide.diffSelRange = tb, r
 }
 
 // diffLineBar 在差异标签顶栏下方画行级操作条。
 func (a *App) diffLineBar(c *ui.Context, tb *ideTab) {
-	if a.diffSelTab != tb || !tb.dv.Editable {
+	if a.ide.diffSelTab != tb || !tb.dv.Editable {
 		return
 	}
-	r := a.diffSelRange
+	r := a.ide.diffSelRange
 	if r.Start < 0 {
 		return
 	}
@@ -95,7 +95,7 @@ func (a *App) diffLineBar(c *ui.Context, tb *ideTab) {
 		if tb.dk != dkStaged {
 			kit.Btn(c, "还原选中行", kit.BtnOpt{Variant: kit.BtnGhost, Small: true, Icon: "rewind", Disabled: tb.diffBusy}).OnClick(func() { a.revertLineRange(tb, r) })
 		}
-		kit.Btn(c, "清除选择", kit.BtnOpt{Variant: kit.BtnGhost, Small: true}).OnClick(func() { a.diffSelTab = nil })
+		kit.Btn(c, "清除选择", kit.BtnOpt{Variant: kit.BtnGhost, Small: true}).OnClick(func() { a.ide.diffSelTab = nil })
 	})
 }
 

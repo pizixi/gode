@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -119,7 +120,7 @@ func (a *App) closeTermTab(i int) {
 	}
 	a.detachTerm(a.ide.tps[i])
 	cw := a.ide.tpc().cellW
-	a.ide.tps = append(a.ide.tps[:i:i], a.ide.tps[i+1:]...)
+	a.ide.tps = slices.Concat(a.ide.tps[:i], a.ide.tps[i+1:])
 	if len(a.ide.tps) == 0 {
 		a.ide.tps = []*termPanel{{cellW: cw}}
 	}
@@ -158,7 +159,13 @@ func (a *App) stopTerminal(tm *term.Term) {
 }
 
 func (a *App) detachTerm(tp *termPanel) {
-	tp.cancelSelection()
+	a.blurTerminal(tp)
+	if a.pq.terminal == tp {
+		a.pq.terminal = nil
+	}
+	if a.winMenus.terminal == tp {
+		a.winMenus.terminal = nil
+	}
 	tp.detached.Store(true)
 	a.stopTerminal(cmp.Or(tp.t, tp.launch.Swap(nil)))
 }
@@ -483,7 +490,6 @@ func (a *App) replaceTerminal(tp *termPanel, message string) {
 	a.detachTerm(tp)
 	next := &termPanel{cwd: tp.cwd, cellW: tp.cellW, label: tp.label, err: message, focusIt: message == "", rightID: tp.rightID}
 	if tp.rightID != 0 {
-		a.blurRightTerminal(tp)
 		for index, current := range a.ide.rightTerms {
 			if current == tp {
 				a.ide.rightTerms[index], a.ide.rightTerm = next, next

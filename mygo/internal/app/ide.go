@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"path"
+	"slices"
 	"strings"
 	"time"
 	"unsafe"
@@ -255,6 +256,8 @@ type ide struct {
 	termTabW   map[int]float32 // 各终端标签上一帧宽度
 	panelW     float32         // 底部面板内容区宽度(上一帧)
 
+	diffSelTab    *ideTab
+	diffSelRange  editor.DiffLineRange
 	restoreCancel func()
 	replaceWrites map[string]bool
 
@@ -384,9 +387,7 @@ func (d *ide) useFS(fs workspace.FS, git map[string]string, head func(string) (s
 	}
 	for _, tabs := range [][]*ideTab{d.tabs, d.tabs2} {
 		for _, tab := range tabs {
-			d.detachTextLoad(tab)
-			tab.cancelDiffLoad()
-			tab.cancelLargeRead()
+			d.releaseTab(tab)
 		}
 	}
 	d.fs, d.git, d.headOf = fs, git, head
@@ -688,10 +689,8 @@ func (d *ide) addTabTo(pane int8, t *ideTab) {
 		for index, previous := range *tabs { // 替换已有预览标签,原位
 			previous.keepEditedPreview()
 			if previous.preview {
-				d.detachTextLoad(previous)
-				previous.cancelDiffLoad()
-				previous.cancelLargeRead()
 				d.saveFolds(previous)
+				d.releaseTab(previous)
 				(*tabs)[index] = t
 				*active, d.sel = t.id, t.path
 				return
@@ -717,16 +716,30 @@ func (d *ide) closeTab(id string) {
 	d.closeOnPane(id, &d.tabs2, &d.active2)
 }
 
+func (model *ide) releaseTab(tab *ideTab) {
+	model.detachTextLoad(tab)
+	tab.cancelDiffLoad()
+	tab.cancelLargeRead()
+	if model.lastActive == tab {
+		model.lastActive = nil
+	}
+	if model.diffSelTab == tab {
+		model.diffSelTab = nil
+	}
+	if tab.buf != nil && !tab.diff {
+		delete(model.symCache, tab.path)
+		model.symEpoch++
+	}
+}
+
 func (d *ide) closeOnPane(id string, tabs *[]*ideTab, active *string) {
 	for i, t := range *tabs {
 		if t.id != id {
 			continue
 		}
 		d.saveFolds(t)
-		d.detachTextLoad(t)
-		t.cancelDiffLoad()
-		t.cancelLargeRead()
-		*tabs = append((*tabs)[:i], (*tabs)[i+1:]...)
+		d.releaseTab(t)
+		*tabs = slices.Concat((*tabs)[:i], (*tabs)[i+1:])
 		if isFileTab(t) && !t.diff && !(workspace.IsExternalPath(t.path) && t.diskRO) {
 			d.closed = append(d.closed, t.path)
 			if len(d.closed) > 20 {

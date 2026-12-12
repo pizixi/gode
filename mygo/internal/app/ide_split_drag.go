@@ -1,6 +1,8 @@
 package app
 
 import (
+	"slices"
+
 	"github.com/egoist/mygo/ui"
 )
 
@@ -30,7 +32,7 @@ func (a *App) tabDrop(pane int8, beforeID string, d tabDrag) {
 	for i, t := range sl {
 		if t.id == d.ID {
 			moved = t
-			*src = append(sl[:i], sl[i+1:]...)
+			*src = slices.Concat(sl[:i], sl[i+1:])
 			break
 		}
 	}

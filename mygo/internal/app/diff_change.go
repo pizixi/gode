@@ -146,8 +146,8 @@ func (a *App) changeDiff(tab *ideTab, verb, target string, staged bool, hunks []
 			a.applyDiffSource(tab, old, work, missing)
 			if stale {
 				tab.diffIssue = "暂存区或工作区已变化。差异已刷新，请重新选择。"
-				if a.diffSelTab == tab {
-					a.diffSelTab = nil
+				if a.ide.diffSelTab == tab {
+					a.ide.diffSelTab = nil
 				}
 			} else {
 				a.toast = "已" + what

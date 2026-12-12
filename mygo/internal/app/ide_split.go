@@ -39,8 +39,8 @@ func (a *App) mergeSplit() {
 		return
 	}
 	for _, tab := range d.tabs2 {
-		if tab.textLoad != nil && !slices.Contains(d.tabs, tab) {
-			d.detachTextLoad(tab)
+		if !slices.Contains(d.tabs, tab) {
+			d.releaseTab(tab)
 		}
 	}
 	d.tabs2, d.active2 = nil, ""
@@ -270,11 +270,12 @@ func (a *App) closePane(pane int8) {
 	closing := d.paneTabs(pane)
 	a.confirmLeaving("关闭编辑器组", "关闭", closing, func() {
 		selected := d.sel
-		for _, tab := range closing {
-			d.detachTextLoad(tab)
-		}
 		if pane == 0 { // 关主组:把次组的标签换过来再合并
+			for _, tab := range closing {
+				d.releaseTab(tab)
+			}
 			d.tabs, d.active = d.tabs2, d.active2
+			d.tabs2 = nil
 		}
 		a.mergeSplit()
 		for _, tab := range closing {
