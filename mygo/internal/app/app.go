@@ -306,6 +306,7 @@ func (a *App) View(c *ui.Context) {
 		a.focusEditor = nil
 	}
 	a.autoPersist()
+	a.settingSaveTick(c)
 	a.draftTick(c)
 }
 

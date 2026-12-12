@@ -12,6 +12,7 @@
 - 差异视图区分工作区、暂存区和 HEAD。合并冲突在所有冲突项处理完后写盘并暂存；可以用 `GODE_ED=conflict` 打开演示场景。
 - 语言服务器按工作区根目录与服务器组合维护连接。请求先等待已排队的同步完成，结果经主线程应用；未就绪时，本地符号索引仍用于常见导航。
 - 快速打开参考 [VS Code 的文件与位置筛选](https://github.com/microsoft/vscode/blob/main/src/vs/workbench/contrib/search/browser/anythingQuickAccess.ts)：分离文件名和行列，只对路径打分。gode 的项目候选上限仍为 5,000，打分时只留前 20 项，同分沿用目录顺序；只改行列时复用排序。显式磁盘路径单独在后台检查，不为它扫描整个项目。
+- 参考 [VS Code 设置编辑器的延迟更新](https://github.com/microsoft/vscode/blob/main/src/vs/workbench/contrib/preferences/browser/settingsEditor2.ts)，普通设置文本框只更新内存，用 MyGo 的 `After` 在最后一次输入 350 毫秒后唤醒并提交后台保存。离开设置页提前提交，正常退出补写；其他设置可以把等候中的文本一起写入。回看行数等有独立校验的控件仍须明确应用。
 - 缩进参考 [VS Code 的正文采样](https://github.com/microsoft/vscode/blob/main/src/vs/editor/common/model/indentationGuesser.ts)。未设置 `editor.indent` 时使用 MyGo 的 `IndentDetect`，由控件缓存缓冲区样本，不在状态栏逐帧扫描正文。旧值 `0/1/2/3` 仍分别代表两空格、四空格、Tab、八空格；`.editorconfig` 仅覆盖它声明的属性。
 - 补全参考 [VS Code 接受候选的实现](https://github.com/microsoft/vscode/blob/main/src/vs/editor/contrib/suggest/browser/suggestController.ts) 和 [LSP 补全协议](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#textDocument_completion)。有些服务器直接给 `additionalTextEdits`，有些要把原始候选送回 `completionItem/resolve` 才给。只在接受时提交当前文档的文本编辑，不执行候选附带的命令；本地词表不推测导入。
 - Windows 终端优先使用内嵌的微软 ConPTY，未内嵌或不可用时使用系统版本；macOS、Linux 使用系统 PTY。按窗口大小同步行列；项目切换时清理旧终端。OSC 133 标记命令边界，便于终端识别命令块。

@@ -180,12 +180,24 @@ func (a *App) setPref(r setRow, v any) {
 		a.writeFormatPref(pFmtSave, enabled, false)
 		return
 	}
-	if v == r.def {
-		a.prefs.Reset(r.key)
-	} else {
-		a.prefs.Set(r.key, v)
+	value := v
+	if value == r.def {
+		value = nil
 	}
-	a.onTypographyPref(r.key, v)
+	if r.kind == kField {
+		a.updateSettingText(r.key, value)
+		return
+	}
+	index, numeric := v.(int)
+	if r.key == pFontPreset && numeric && index >= 0 && index < len(fontPresetPairs) {
+		a.applyFontPresetChoice(index)
+	} else {
+		patch := map[string]any{r.key: value}
+		if numeric && (r.key == pUIScale || r.key == pFontScale) {
+			patch[pFontPreset] = a.fontPresetForChange(r.key, index)
+		}
+		a.updateSettingPrefs(patch, "偏好", r.key)
+	}
 	if r.restart {
 		if a.set.restart == nil {
 			a.set.restart = map[string]bool{}
@@ -229,11 +241,8 @@ func (a *App) resetPref(r setRow) {
 		a.setPref(r, false)
 		return
 	}
-	a.prefs.Reset(r.key)
-	delete(a.set.restart, r.key)
 	delete(a.set.bufs, r.key)
-	a.onTypographyPref(r.key, r.def) // 预设行还原 = 应用「标准」预设;滑块还原后重新判断是否「自定义」
-	a.applyPrefs()
+	a.setPref(r, r.def)
 }
 
 // 外观偏好的键。
@@ -674,7 +683,6 @@ func (a *App) restartBar(c *ui.Context) {
 			kit.Btn(c, "稍后", kit.BtnOpt{Small: true, Variant: kit.BtnGhost}).OnClick(func() { a.set.restart = nil })
 			kit.Btn(c, "立即重启", kit.BtnOpt{Small: true, Variant: kit.BtnPri}).OnClick(func() {
 				a.restartForSettings("设置项")
-				a.set.restart = nil
 			})
 		})
 	})

@@ -4,6 +4,7 @@ import (
 	"math"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"gode/internal/prefs"
@@ -49,6 +50,45 @@ func TestSettingsNumericBounds(test *testing.T) {
 	app.applySettingsBackup("配置.mcsettings", clean)
 	if dropped != 4 || app.radius != 2 || app.density != 1 || store.Int(pTermFont, 0) != 24 || app.termScrollback() != 1000 {
 		test.Fatalf("应仅导入有效偏好，实际忽略 %d 项", dropped)
+	}
+}
+
+func TestSettingTextCoalescesAndFlushes(test *testing.T) {
+	path := filepath.Join(test.TempDir(), "settings.json")
+	app := New(Options{Prefs: prefs.Open(path), Screen: ScreenSettings})
+	now := time.Unix(100, 0)
+	app.SetClock(func() time.Time { return now })
+	tester := ui.NewTester(app.settingSaveTick, 320, 240)
+	row := setRow{key: pScmDiffMax, kind: kField, def: "512 KB"}
+	app.setPref(row, "1")
+	now = now.Add(settingTextDelay / 2)
+	app.setPref(row, "1 MB")
+	now = now.Add(settingTextDelay / 2)
+	tester.Frame()
+	if app.prefStr(row) != "1 MB" || prefs.Open(path).Has(row.key) {
+		test.Fatal("输入应立即可读，但不能按第一次输入的截止时间提前写盘")
+	}
+	now = now.Add(settingTextDelay / 2)
+	tester.Frame()
+	if prefs.Open(path).Str(row.key, "") != "1 MB" || app.settingSave.saved != app.settingSave.revision {
+		test.Fatal("应合并写入最后一次输入")
+	}
+	app.resetPref(row)
+	app.closeSettings()
+	tester.Frame()
+	if prefs.Open(path).Has(row.key) {
+		test.Fatal("离开设置页时应立即保存恢复默认的操作")
+	}
+	app.updateSettingText(row.key, "2 MB")
+	continued := false
+	app.afterSettingsSaved(func() { continued = prefs.Open(path).Str(row.key, "") == "2 MB" })
+	if !continued || !app.settingSave.due.IsZero() {
+		test.Fatal("重启前应先保存最后一次输入再继续")
+	}
+	app.updateSettingText(row.key, "3 MB")
+	app.SavePendingSettingPrefs()
+	if prefs.Open(path).Str(row.key, "") != "3 MB" {
+		test.Fatal("退出时应补写尚未到期的输入")
 	}
 }
 

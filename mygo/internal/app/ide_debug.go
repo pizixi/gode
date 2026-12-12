@@ -194,6 +194,12 @@ func (a *App) EditorDemo(spec string) {
 		case "editorconfig":
 			a.demoProjectRules(arg)
 			continue
+		case "settings-save":
+			if a.runDemo && arg == "error" {
+				a.openSettings("general")
+				a.settingSaveWarning("偏好")
+			}
+			continue
 		case "settings-backup":
 			if a.runDemo {
 				a.openSettings("general")

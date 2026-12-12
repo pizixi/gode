@@ -516,7 +516,7 @@ func ignoreArea(a *App, c *ui.Context) {
 	}
 	ui.Column(c).Padding(10, 12).Gap(6).Children(func() {
 		in := ui.TextArea(c.Key("ign"), buf).Height(80).Font(theme.CodeFont()).FontSize(theme.FsCap + .5)
-		in.OnChange(func() { a.prefs.Set(key, *buf) })
+		in.OnChange(func() { a.updateSettingText(key, *buf) })
 		ui.Text(c, "同时作用于文件树、搜索与文件监视").FontSize(theme.FsCap).TextColor(t.Tx3)
 	})
 }

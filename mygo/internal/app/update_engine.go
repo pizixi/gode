@@ -201,6 +201,10 @@ func (a *App) AutoUpdateTick() {
 }
 
 func (a *App) applyUpdateRestart() {
+	a.afterSettingsSaved(a.startUpdateRestart)
+}
+
+func (a *App) startUpdateRestart() {
 	if a.updSt.Phase != updReady {
 		a.toast = "还没有可安装的更新"
 		return

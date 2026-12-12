@@ -16,62 +16,35 @@ var fontPresetPairs = []struct{ ui, font int }{
 	{125, 115},                  // 大字
 }
 
-// syncFontPresetFromSliders 滑块偏离已知组合时记为「自定义」。
-func (a *App) syncFontPresetFromSliders() {
-	if a == nil || a.prefs == nil {
-		return
-	}
-	ui := a.prefs.Int(pUIScale, theme.DefaultUIScale)
+func (a *App) fontPresetForChange(key string, value int) any {
+	scale := a.prefs.Int(pUIScale, theme.DefaultUIScale)
 	font := a.prefs.Int(pFontScale, 100)
-	for i, p := range fontPresetPairs {
-		if ui == p.ui && font == p.font {
-			if a.prefs.Int(pFontPreset, 1) != i {
-				if i == 1 {
-					a.prefs.Reset(pFontPreset)
-				} else {
-					a.prefs.Set(pFontPreset, i)
-				}
+	if key == pUIScale {
+		scale = value
+	} else {
+		font = value
+	}
+	for index, pair := range fontPresetPairs {
+		if scale == pair.ui && font == pair.font {
+			if index == 1 {
+				return nil
 			}
-			return
+			return index
 		}
 	}
-	if a.prefs.Int(pFontPreset, fontCustom) != fontCustom {
-		a.prefs.Set(pFontPreset, fontCustom)
-	}
+	return fontCustom
 }
 
 // applyFontPresetChoice 应用字号预设(0–3)。
-func (a *App) applyFontPresetChoice(i int) {
-	if a == nil || a.prefs == nil || i < 0 || i >= len(fontPresetPairs) {
+func (a *App) applyFontPresetChoice(index int) {
+	if !a.persistPrefs() || index < 0 || index >= len(fontPresetPairs) {
 		return
 	}
-	p := fontPresetPairs[i]
-	if p.ui == theme.DefaultUIScale {
-		a.prefs.Reset(pUIScale)
-	} else {
-		a.prefs.Set(pUIScale, p.ui)
+	pair := fontPresetPairs[index]
+	patch := map[string]any{pUIScale: nil, pFontScale: nil, pFontPreset: nil}
+	if index != 1 {
+		patch[pUIScale], patch[pFontScale], patch[pFontPreset] = pair.ui, pair.font, index
 	}
-	if p.font == 100 {
-		a.prefs.Reset(pFontScale)
-	} else {
-		a.prefs.Set(pFontScale, p.font)
-	}
-	if i == 1 {
-		a.prefs.Reset(pFontPreset)
-	} else {
-		a.prefs.Set(pFontPreset, i)
-	}
-	theme.SetUIScale(p.ui)
-}
-
-// onTypographyPref 在 setPref 之后处理排版相关键的联动。
-func (a *App) onTypographyPref(key string, v any) {
-	switch key {
-	case pFontPreset:
-		if i, ok := v.(int); ok && i >= 0 && i < len(fontPresetPairs) {
-			a.applyFontPresetChoice(i)
-		}
-	case pUIScale, pFontScale:
-		a.syncFontPresetFromSliders()
-	}
+	a.updateSettingPrefs(patch, "偏好", pFontPreset)
+	theme.SetUIScale(pair.ui)
 }

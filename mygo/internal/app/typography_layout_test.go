@@ -37,6 +37,19 @@ func TestFontPresetApply(t *testing.T) {
 	}
 }
 
+func TestFontPresetManualChanges(test *testing.T) {
+	app := New(Options{})
+	row := setRow{key: pFontScale, kind: kStep, def: 100}
+	app.setPref(row, 105)
+	if app.prefs.Int(pFontPreset, 1) != fontCustom || app.settingSave.revision != 1 {
+		test.Fatal("从标准档修改字号应在一次更新中切换为自定义")
+	}
+	app.resetPref(row)
+	if app.prefs.Has(pFontPreset) || app.prefs.Has(pFontScale) || app.settingSave.revision != 2 {
+		test.Fatal("还原到标准组合应一起移除字号与预设覆盖")
+	}
+}
+
 // 预设行点「还原」要把界面大小与正文字号一起还原(此前只还原了预设键本身,界面仍停在放大状态)。
 func TestFontPresetResetRestoresScales(t *testing.T) {
 	a := New(Options{})

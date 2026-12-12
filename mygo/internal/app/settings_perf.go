@@ -333,9 +333,9 @@ func perfLogViewerBody(a *App, c *ui.Context) {
 	}
 	ui.Row(c).Padding(0, 12, 8, 12).Gap(8).Children(func() {
 		inQ := ui.TextInputBase(c.Key("perf-log-q"), q).Grow(1).Placeholder("搜索日志…")
-		inQ.OnChange(func() { a.prefs.Set(qKey, *q) })
+		inQ.OnChange(func() { a.updateSettingText(qKey, *q) })
 		inM := ui.TextInputBase(c.Key("perf-log-m"), m).Width(100).Placeholder("模块").Font(theme.CodeFont())
-		inM.OnChange(func() { a.prefs.Set(mKey, *m) })
+		inM.OnChange(func() { a.updateSettingText(mKey, *m) })
 	})
 	lv := diag.CurrentLevel()
 	lines, _ := diag.ReadLogLines(80, lv, strings.TrimSpace(*m), strings.TrimSpace(*q))

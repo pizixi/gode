@@ -9,7 +9,13 @@ import (
 )
 
 // restartForSettings 自启动同一可执行文件并退出(需重启条与运行模式切换用,会写入运行模式记忆)。
-func (a *App) restartForSettings(reason string) { a.restartApp(reason, true) }
+func (a *App) restartForSettings(reason string) {
+	a.afterSettingsSaved(func() {
+		if len(a.set.restart) > 0 {
+			a.restartApp(reason, true)
+		}
+	})
+}
 
 // restartApp 自启动同一可执行文件并退出;persistMode 为真时先把设置里的「真实 / 演示」写入 dev-mode。
 func (a *App) restartApp(reason string, persistMode bool) {

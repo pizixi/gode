@@ -162,6 +162,7 @@
   state.paletteIgnored = params.get('palette-ignored') === '1';
   state.restore = params.get('restore') !== '0';
   state.backupIssue = params.get('backup');
+  state.settingSaveError = params.get('settings-save') === 'error';
   const sessionEditor = () => {
     if (state.page === 'work' && ['loading', 'error'].includes(state.openText)) {
       const loading = state.openText === 'loading';
@@ -474,7 +475,9 @@
     if (state.page === 'shortcuts' && state.shortcutSaveError) {
       $('.ide-proto-content').insertAdjacentHTML('beforeend', `<div class="pop" role="status" style="position:absolute;right:12px;bottom:35px;padding:10px"><strong>快捷键未保存</strong><p class="t3">请检查设置目录权限后重试。</p><button class="btn" ${action('shortcut-retry')}>重试保存</button></div>`);
     }
-    if (state.page === 'general' && ['invalid', 'save-error'].includes(state.backupIssue)) {
+    if (inSettings() && state.settingSaveError) {
+      $('.ide-proto-content').insertAdjacentHTML('beforeend', `<div class="pop" role="status" style="position:absolute;right:12px;bottom:35px;padding:10px"><strong>偏好设置未保存</strong><p class="t3">请检查设置目录权限后重试。</p><button class="btn" ${action('settings-retry')}>重试保存</button></div>`);
+    } else if (state.page === 'general' && ['invalid', 'save-error'].includes(state.backupIssue)) {
       const invalid = state.backupIssue === 'invalid';
       $('.ide-proto-content').insertAdjacentHTML('beforeend', `<div class="pop" role="status" style="position:absolute;right:12px;bottom:35px;padding:10px"><strong>${invalid ? '无法导入设置' : '导入设置未保存'}</strong><p class="t3">${invalid ? '不是有效的设置备份（需要 JSON 对象）' : '请检查设置目录权限后重试。'}</p><button class="btn" ${action('backup-retry')}>${invalid ? '重新选择…' : '重试保存'}</button></div>`);
     }
@@ -648,6 +651,7 @@
       case 'untitled-exit-retry': state.untitledExit = 'exit-saving'; break;
       case 'toggle-restore': state.restore = !state.restore; break;
       case 'backup-retry': state.backupIssue = ''; break;
+      case 'settings-retry': state.settingSaveError = false; break;
       case 'shortcut-record': state.shortcutRecording = control.dataset.shortcut; state.shortcutConflict = false; break;
       case 'shortcut-cancel': state.shortcutRecording = ''; state.shortcutConflict = false; break;
       case 'shortcut-retry': state.shortcutSaveError = false; break;

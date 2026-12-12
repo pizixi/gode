@@ -1,13 +1,44 @@
 package app
 
 import (
+	"time"
+
+	"github.com/egoist/mygo/ui"
 	"gode/internal/kit"
 )
+
+const settingTextDelay = 350 * time.Millisecond
 
 type settingSaveState struct {
 	revision, saved uint64
 	saving          bool
 	subject         string
+	due             time.Time
+	afterSave       func()
+}
+
+func (a *App) updateSettingText(key string, value any) {
+	if !a.persistPrefs() || !a.prefs.Update(map[string]any{key: value}) {
+		return
+	}
+	state := &a.settingSave
+	state.revision++
+	state.subject = "偏好"
+	state.due = a.now().Add(settingTextDelay)
+	setLog.Debug("编辑设置文本", "key", key)
+}
+
+func (a *App) settingSaveTick(ctx *ui.Context) {
+	due := a.settingSave.due
+	if due.IsZero() {
+		return
+	}
+	if remaining := due.Sub(a.now()); remaining > 0 && a.screen == ScreenSettings {
+		ctx.After(remaining)
+		return
+	}
+	setLog.Info("合并保存文本设置")
+	a.saveSettingPrefs()
 }
 
 func (a *App) updateSettingPrefs(patch map[string]any, subject, action string) {
@@ -24,8 +55,18 @@ func (a *App) queueSettingSave(subject, action string) {
 	a.saveSettingPrefs()
 }
 
+func (a *App) afterSettingsSaved(next func()) {
+	if a.settingSave.saved == a.settingSave.revision {
+		next()
+		return
+	}
+	a.settingSave.afterSave = next
+	a.saveSettingPrefs()
+}
+
 func (a *App) saveSettingPrefs() {
 	state := &a.settingSave
+	state.due = time.Time{}
 	if !a.persistPrefs() || state.saving {
 		return
 	}
@@ -39,9 +80,17 @@ func (a *App) saveSettingPrefs() {
 				state.saved = revision
 			}
 			if revision != state.revision {
-				a.saveSettingPrefs()
-			} else if err != nil {
+				if state.due.IsZero() {
+					a.saveSettingPrefs()
+				}
+				return
+			}
+			next := state.afterSave
+			state.afterSave = nil
+			if err != nil {
 				a.settingSaveWarning(state.subject)
+			} else if next != nil {
+				next()
 			}
 		}
 	})
