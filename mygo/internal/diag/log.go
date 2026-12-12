@@ -9,9 +9,9 @@ package diag
 
 import (
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -182,56 +182,48 @@ func replaceLog(next *rotator) {
 	logFile = next
 }
 
-// timestamp 写成 `2006-01-02 15:04:05.000`(本地时区),不走 time.Format 的反射路径以减少分配。
-func timestamp(t time.Time) string {
-	return t.Format("2006-01-02 15:04:05.000")
+const timestampLayout = "2006-01-02 15:04:05.000"
+
+func appendFields(dst []byte, fields []any) []byte {
+	for len(fields) > 0 {
+		if len(dst) != 0 {
+			dst = append(dst, ' ')
+		}
+		key, ok := fields[0].(string)
+		if !ok {
+			key = fmt.Sprint(fields[0])
+		}
+		if len(fields) == 1 {
+			return appendQuoted(append(dst, "!BADKEY="...), key)
+		}
+		dst = append(dst, key...)
+		dst = append(dst, '=')
+		switch value := fields[1].(type) {
+		case string:
+			dst = appendQuoted(dst, value)
+		case time.Duration:
+			dst = append(dst, value.Round(10*time.Microsecond).String()...)
+		case int:
+			dst = strconv.AppendInt(dst, int64(value), 10)
+		case int64:
+			dst = strconv.AppendInt(dst, value, 10)
+		case uint64:
+			dst = strconv.AppendUint(dst, value, 10)
+		case bool:
+			dst = strconv.AppendBool(dst, value)
+		default:
+			dst = appendQuoted(dst, fmt.Sprint(value))
+		}
+		fields = fields[2:]
+	}
+	return dst
 }
 
-// kvString 把键值对写成 `k=v k2=v2`;含空格 / 引号 / 换行的值加引号;奇数个参数最后一个当作 `!BADKEY`。
-func kvString(kv []any) string {
-	if len(kv) == 0 {
-		return ""
+func appendQuoted(dst []byte, value string) []byte {
+	if value == "" || strings.ContainsAny(value, " \t\r\n\"=") {
+		return strconv.AppendQuote(dst, value)
 	}
-	var b strings.Builder
-	for i := 0; i < len(kv); i += 2 {
-		if b.Len() > 0 {
-			b.WriteByte(' ')
-		}
-		key := fmt.Sprint(kv[i])
-		if i+1 >= len(kv) {
-			b.WriteString("!BADKEY=" + quoteIfNeeded(key))
-			break
-		}
-		b.WriteString(key)
-		b.WriteByte('=')
-		b.WriteString(quoteIfNeeded(valueString(kv[i+1])))
-	}
-	return b.String()
-}
-
-func valueString(v any) string {
-	switch x := v.(type) {
-	case time.Duration:
-		return x.Round(10 * time.Microsecond).String()
-	case error:
-		if x == nil {
-			return "<nil>"
-		}
-		return x.Error()
-	case string:
-		return x
-	}
-	return fmt.Sprint(v)
-}
-
-func quoteIfNeeded(s string) string {
-	if s == "" {
-		return `""`
-	}
-	if strings.ContainsAny(s, " \t\n\"=") {
-		return fmt.Sprintf("%q", s)
-	}
-	return s
+	return append(dst, value...)
 }
 
 // write 是所有日志的出口。
@@ -239,18 +231,24 @@ func write(l Level, module, msg string, kv []any) {
 	if l < Level(level.Load()) {
 		return
 	}
-	line := timestamp(time.Now()) + " " + l.String() + " [" + module + "] " + msg
-	if s := kvString(kv); s != "" {
-		line += " " + s
-	}
-	tail.add(line)
+	line := make([]byte, 0, 48+len(module)+len(msg)+12*len(kv))
+	line = time.Now().AppendFormat(line, timestampLayout)
+	line = append(line, ' ')
+	line = append(line, l.String()...)
+	line = append(line, ' ', '[')
+	line = append(line, module...)
+	line = append(line, ']', ' ')
+	line = append(line, msg...)
+	line = appendFields(line, kv)
+	tail.add(string(line))
+	line = append(line, '\n')
 	sinkMu.RLock()
 	if logFile != nil {
-		_, _ = io.WriteString(logFile, line+"\n")
+		_, _ = logFile.Write(line)
 	}
 	sinkMu.RUnlock()
 	if mirror.Load() {
-		_, _ = io.WriteString(os.Stdout, line+"\n")
+		_, _ = os.Stdout.Write(line)
 	}
 }
 

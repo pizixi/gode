@@ -4,7 +4,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
-	"os"
 	"runtime"
 	"time"
 )
@@ -40,8 +39,6 @@ func WriteStartupEnv(version, mode string) {
 		"架构", runtime.GOARCH,
 		"CPU", runtime.NumCPU(),
 		"GOMAXPROCS", runtime.GOMAXPROCS(0),
-		"屏", os.Getenv("GODE_SCREEN"),
-		"GODE_DEMO", os.Getenv("GODE_DEMO"),
 	})
 }
 

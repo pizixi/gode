@@ -1,6 +1,7 @@
 package diag
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -99,6 +100,9 @@ const FrameSlow = 33 * time.Millisecond
 
 // ParseFrameLine 解析一行帧日志并记入统计;不是帧日志返回 false。
 func ParseFrameLine(line string) bool {
+	if !strings.Contains(line, "mygo: frame ") {
+		return false
+	}
 	m := frameRe.FindStringSubmatch(line)
 	if m == nil {
 		return false
@@ -108,20 +112,20 @@ func ParseFrameLine(line string) bool {
 		return time.Duration(f * float64(time.Millisecond))
 	}
 	total := ms(m[2])
+	build, layout, paint, present := ms(m[3]), ms(m[5]), ms(m[6]), ms(m[7])
 	RecordFrame(total)
 	record("ui.frame", total, FrameSlow)
-	record("ui.frame.build", ms(m[3]), FrameSlow)
-	record("ui.frame.layout", ms(m[5]), FrameSlow)
-	record("ui.frame.paint", ms(m[6]), FrameSlow)
-	record("ui.frame.present", ms(m[7]), FrameSlow)
+	record("ui.frame.build", build, FrameSlow)
+	record("ui.frame.layout", layout, FrameSlow)
+	record("ui.frame.paint", paint, FrameSlow)
+	record("ui.frame.present", present, FrameSlow)
 	NewCounter("ui.frame.slow8ms").Inc()
 	if total >= FrameSlow {
-		write(LevelWarn, "ui", "慢帧", []any{"帧", m[1], "总计", total, "构建", ms(m[3]), "轮数", m[4], "布局", ms(m[5]), "绘制", ms(m[6]), "呈现", ms(m[7])})
+		write(LevelWarn, "ui", "慢帧", []any{"帧", m[1], "总计", total, "构建", build, "轮数", m[4], "布局", layout, "绘制", paint, "呈现", present})
 	}
 	return true
 }
 
-// tailFrames 轮询 stderr.log 的新增内容,逐行解析帧日志;其余行原样记 WARN(那往往是运行时报错)。
 func tailFrames(path string) {
 	defer Recover("diag.tailFrames")
 	f, err := os.Open(path)
@@ -129,28 +133,12 @@ func tailFrames(path string) {
 		return
 	}
 	defer f.Close()
-	var pending []byte
+	var lines stderrLines
 	buf := make([]byte, 32<<10)
 	for {
 		n, err := f.Read(buf)
 		if n > 0 {
-			pending = append(pending, buf[:n]...)
-			for {
-				i := indexByte(pending, '\n')
-				if i < 0 {
-					break
-				}
-				line := string(pending[:i])
-				pending = pending[i+1:]
-				if line != "" && !ParseFrameLine(line) {
-					lv := LevelWarn
-					// macOS 输入法框架在键盘事件(含自动化输入)时打的无害提示,不当警告
-					if strings.Contains(line, "TSM AdjustCapsLockLEDForKeyTransitionHandling") {
-						lv = LevelDebug
-					}
-					write(lv, "stderr", line, nil)
-				}
-			}
+			lines.consume(buf[:n], logStderr)
 		}
 		if err == io.EOF || n == 0 {
 			time.Sleep(500 * time.Millisecond)
@@ -158,13 +146,46 @@ func tailFrames(path string) {
 	}
 }
 
-func indexByte(b []byte, c byte) int {
-	for i, x := range b {
-		if x == c {
-			return i
+const stderrLineLimit = 64 << 10
+
+type stderrLines struct {
+	pending  []byte
+	skipping bool
+}
+
+func (lines *stderrLines) consume(data []byte, emit func(string)) {
+	for len(data) > 0 {
+		part, rest, complete := bytes.Cut(data, []byte{'\n'})
+		data = rest
+		if lines.skipping {
+			lines.skipping = !complete
+			continue
 		}
+		if room := stderrLineLimit - len(lines.pending); len(part) > room {
+			lines.pending = append(lines.pending, part[:room]...)
+			emit(string(lines.pending) + "…（已截断）")
+			lines.skipping = !complete
+		} else if !complete {
+			lines.pending = append(lines.pending, part...)
+			return
+		} else if len(lines.pending) != 0 {
+			emit(string(append(lines.pending, part...)))
+		} else if len(part) != 0 {
+			emit(string(part))
+		}
+		lines.pending = lines.pending[:0]
 	}
-	return -1
+}
+
+func logStderr(line string) {
+	if ParseFrameLine(line) {
+		return
+	}
+	if strings.Contains(line, "TSM AdjustCapsLockLEDForKeyTransitionHandling") {
+		write(LevelDebug, "stderr", line, nil)
+		return
+	}
+	write(LevelWarn, "stderr", line, nil)
 }
 
 // stderrTailOf 读文件末尾最多 max 字节。

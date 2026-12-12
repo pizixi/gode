@@ -74,8 +74,51 @@ func TestLevelFilter(t *testing.T) {
 }
 
 func TestBadKey(t *testing.T) {
-	if got := kvString([]any{"a", 1, "orphan"}); got != "a=1 !BADKEY=orphan" {
+	if got := string(appendFields(nil, []any{"a", 1, "orphan"})); got != "a=1 !BADKEY=orphan" {
 		t.Fatal(got)
+	}
+}
+
+func TestLogFieldsAndTail(test *testing.T) {
+	setup(test)
+	L("demo").Info("完成", "路径", "a=b\r\n", "耗时", 1234*time.Microsecond, "空", "", "成功", true, "数量", int64(-2))
+	lines := Tail()
+	last := lines[len(lines)-1]
+	if !strings.HasSuffix(last, `完成 路径="a=b\r\n" 耗时=1.23ms 空="" 成功=true 数量=-2`) || readLog(test) != last+"\n" {
+		test.Fatalf("日志文件与内存尾部格式不符: %q", last)
+	}
+}
+
+func TestFrameLogAfterIdle(test *testing.T) {
+	setup(test)
+	previous := VerbosePerf()
+	defer SetVerbosePerf(previous)
+	SetLevel(LevelInfo)
+	defer SetLevel(LevelDebug)
+	SetVerbosePerf(false)
+	PerfFrame(time.Millisecond, time.Second)
+	SetVerbosePerf(true)
+	PerfFrame(time.Millisecond, time.Second)
+	if got := readLog(test); got != "" {
+		test.Fatalf("空闲间隔不应记录为慢帧: %q", got)
+	}
+	PerfFrame(FrameSlow, time.Second)
+	if !strings.Contains(readLog(test), "INFO  [perf] 帧") {
+		test.Fatal("详细性能日志缺少慢构建")
+	}
+}
+
+func TestStderrLineLimit(test *testing.T) {
+	var lines stderrLines
+	var got []string
+	emit := func(line string) { got = append(got, line) }
+	lines.consume([]byte("跨"), emit)
+	lines.consume([]byte("块\n\nabc"), emit)
+	lines.consume([]byte(strings.Repeat("x", stderrLineLimit)), emit)
+	lines.consume([]byte("忽略"), emit)
+	lines.consume([]byte("余下内容\n下一行\n"), emit)
+	if len(got) != 3 || got[0] != "跨块" || got[1] != "abc"+strings.Repeat("x", stderrLineLimit-3)+"…（已截断）" || got[2] != "下一行" {
+		test.Fatalf("标准错误分行或截断有误，共 %d 行", len(got))
 	}
 }
 

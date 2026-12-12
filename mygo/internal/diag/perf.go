@@ -16,7 +16,7 @@ var crumbs = newRing(64)
 // Crumb 记一条面包屑:只进内存环形缓冲,不写文件;崩溃 / 卡死记录里会带上最近 64 条,
 // 用来还原「出事前用户在做什么」。放在用户可感知的动作入口(切换会话、发送、打开文件……)。
 func Crumb(format string, args ...any) {
-	crumbs.add(timestamp(time.Now()) + " " + fmt.Sprintf(format, args...))
+	crumbs.add(time.Now().Format(timestampLayout) + " " + fmt.Sprintf(format, args...))
 }
 
 // Crumbs 返回最近的面包屑(最旧的在前)。

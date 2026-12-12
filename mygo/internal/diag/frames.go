@@ -39,8 +39,7 @@ func RecordUIFrame(build, gap time.Duration) {
 	now := time.Now()
 	recordFrameTick(frameTick{At: now, Build: build, Gap: gap})
 	lastFrameAt.Store(now.UnixNano())
-	slow := build >= FrameSlow || gap >= 34*time.Millisecond
-	PerfFrame(build, gap, slow)
+	PerfFrame(build, gap)
 }
 
 func recordFrameTick(t frameTick) {

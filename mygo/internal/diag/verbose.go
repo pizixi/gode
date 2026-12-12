@@ -15,20 +15,22 @@ func VerbosePerf() bool { return verbosePerf.Load() }
 
 // PerfLog 仅在 VerbosePerf 时写 Info 级日志(带 run id)。
 func PerfLog(module, msg string, kv ...any) {
-	if !verbosePerf.Load() {
+	if !verbosePerf.Load() || CurrentLevel() > LevelInfo {
 		return
 	}
 	write(LevelInfo, module, msg, append([]any{"run", RunID()}, kv...))
 }
 
-// PerfFrame 记录超阈值或 verbose 下的帧详情。
-func PerfFrame(build time.Duration, gap time.Duration, slow bool) {
-	if !verbosePerf.Load() && !slow {
+func PerfFrame(build, gap time.Duration) {
+	if !verbosePerf.Load() {
 		return
 	}
 	lv := LevelDebug
-	if slow {
+	if build >= FrameSlow {
 		lv = LevelInfo
+	}
+	if lv < CurrentLevel() {
+		return
 	}
 	write(lv, "perf", "帧", []any{"run", RunID(), "构建", build, "间隔", gap})
 }
