@@ -42,7 +42,7 @@ func (a *App) projectTree(c *ui.Context) {
 		a.scmTick() // 真实项目:树上的 Git 状态色靠它定时刷新
 	}
 	d := a.ide
-	d.treeIdx, d.treeHit = 0, -1
+	d.treeHit = -1
 	outer := ui.Column(c.Key("project-tree")).Grow(1).MinHeight(0).Bind(&d.treeArea)
 	outer.OnShortcut(ui.Cmd, ui.KeyF, a.toggleTreeFilter)
 	outer.OnShortcut(0, ui.KeyUp, func() { a.treeFilterStep(-1) })
@@ -148,10 +148,7 @@ func (a *App) treeViewport(c *ui.Context) ui.Element {
 	}
 	fileDir := d.activeTreeFileDir()
 	if d.fltActive() {
-		// 过滤结果是递归画出来的(没有虚拟列表),自己放进一个滚动容器
-		return sideVScroll(c, "files", &d.treeSt).Grow(1).MinHeight(0).Children(func() {
-			ui.Column(c).Children(func() { a.treeFiltered(c, "", 0, fileDir, strings.ToLower(strings.TrimSpace(d.flt))) })
-		})
+		return a.treeFiltered(c, fileDir)
 	}
 	a.resolveCreateTarget()
 	lines := a.treeLineCache()
@@ -320,11 +317,7 @@ func (a *App) treeRow(c *ui.Context, e workspace.Entry, depth, row int, fileDir,
 	rowEl := kit.RowEl(c.Key("tr-"+e.Path), on)
 	var r ui.Element
 	if foldedQuery != "" {
-		if e.Path == d.revealTo {
-			d.treeHit = d.treeIdx
-		}
-		d.treeIdx++
-		r = a.navDrop(rowEl)
+		r = a.listNavDrop(rowEl, row, len(d.fltResult.rows), &d.treeList, d.treeSt.Y, d.treeH)
 	} else {
 		r = a.treeNavDrop(rowEl, row)
 	}

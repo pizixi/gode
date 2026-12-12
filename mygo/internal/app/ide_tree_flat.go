@@ -18,7 +18,7 @@ type treeLine struct {
 }
 
 type treeLineKey struct {
-	project, filter      string
+	project              string
 	operation, dir, path string
 	rootShut, multiRoot  bool
 	locating             bool
@@ -41,7 +41,7 @@ func (d *ide) treeLineOpenMatches() bool {
 func (a *App) treeLineCache() []treeLine {
 	d := a.ide
 	key := treeLineKey{
-		project: d.fs.Name(), filter: d.fltKey,
+		project:   d.fs.Name(),
 		operation: a.fo.kind, dir: a.fo.dir, path: a.fo.path,
 		rootShut: d.rootShut, multiRoot: a.multiRoot(),
 		locating: a.fo.locate != nil,

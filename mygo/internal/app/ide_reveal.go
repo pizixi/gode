@@ -109,9 +109,7 @@ func (a *App) treeRevealScroll() {
 		a.frameSoon()
 		return
 	}
-	if d.treeHit >= 0 && len(d.treeLineBuf) > 0 {
-		d.treeList.ScrollIntoView(d.treeHit)
-	}
+	d.treeList.ScrollIntoView(d.treeHit)
 	rowH := a.tk.Scheme.RowH
 	top := float32(d.treeHit) * rowH // 根标题现在固定在滚动区外,行位置不再含标题行高
 	d.treeSt.Y = scrollRowIntoView(d.treeSt.Y, d.treeH, top, rowH)

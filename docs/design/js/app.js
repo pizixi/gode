@@ -845,6 +845,18 @@
       return toggleTreeFilter();
     }
     if (event.target.id === 'tree-filter-input' && event.key === 'Escape') { event.preventDefault(); return toggleTreeFilter(); }
+    if (event.target.id === 'tree-filter-input' && tree.query.trim() && !event.isComposing && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
+      event.preventDefault();
+      const files = [...document.querySelectorAll('#tree-results .tr[data-path]:not(.dir)')];
+      if (!files.length) return;
+      const current = files.findIndex(row => row.classList.contains('on'));
+      const next = event.key === 'ArrowDown' ? (current + 1) % files.length : (Math.max(current, 0) + files.length - 1) % files.length;
+      tree.selected = decodeURIComponent(files[next].dataset.path);
+      $('#tree-results .tr.on')?.classList.remove('on');
+      files[next].classList.add('on');
+      files[next].scrollIntoView({ block: 'nearest' });
+      return;
+    }
     if (event.target.id === 'tree-name' && event.key === 'Escape' && !event.isComposing) {
       const folder = tree.draft.folder;
       tree.draft = null;

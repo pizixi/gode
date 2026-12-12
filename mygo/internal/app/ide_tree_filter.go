@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"path"
 	"strings"
 	"time"
 
@@ -11,6 +10,7 @@ import (
 	"gode/internal/diag"
 	"gode/internal/kit"
 	"gode/internal/theme"
+	"gode/internal/workspace"
 )
 
 var treeLog = diag.L("ide-tree")
@@ -25,36 +25,29 @@ func (d *ide) fltActive() bool { return d.fltOpen && strings.TrimSpace(d.flt) !=
 // treeFilterStep 在过滤命中文件间上下移动(需先有过滤关键字)。
 func (a *App) treeFilterStep(dy int) {
 	d := a.ide
-	if !d.fltActive() {
+	if !d.fltActive() || d.rootShut || dy != 1 && dy != -1 {
 		return
 	}
-	files := a.treeFilterFiles()
-	d.fltCompute(files)
-	var hits []string
-	for _, p := range files {
-		if d.fltVis[p] {
-			hits = append(hits, p)
+	d.fltCompute(a.treeFilterFiles())
+	result := &d.fltResult
+	if result.count == 0 {
+		return
+	}
+	index, selected := result.index[d.sel]
+	if !selected || result.rows[index].Dir {
+		index = 0
+		if dy > 0 {
+			index = -1
 		}
 	}
-	if len(hits) == 0 {
-		return
-	}
-	ix := 0
-	for i, p := range hits {
-		if p == d.sel {
-			ix = i
+	for {
+		index = (index + dy + len(result.rows)) % len(result.rows)
+		if !result.rows[index].Dir {
 			break
 		}
 	}
-	ix += dy
-	if ix < 0 {
-		ix = len(hits) - 1
-	}
-	if ix >= len(hits) {
-		ix = 0
-	}
-	d.sel = hits[ix]
-	d.revealTo = hits[ix]
+	d.sel = result.rows[index].Path
+	d.revealTo = d.sel
 	a.filesFocus = true
 	treeLog.Info("过滤命中间移动", "path", d.sel)
 }
@@ -66,6 +59,7 @@ func (a *App) toggleTreeFilter() {
 		d.fltInput.Focus()
 	} else {
 		d.flt = ""
+		d.fltResult = treeFilterResult{}
 		d.treeMore.Focus()
 	}
 	treeLog.Info("文件树过滤", "展开", d.fltOpen)
@@ -73,41 +67,46 @@ func (a *App) toggleTreeFilter() {
 
 func (d *ide) clearTreeFilter() {
 	d.flt = ""
+	d.fltResult = treeFilterResult{}
 	d.fltInput.Focus()
+}
+
+type treeFilterResult struct {
+	query string
+	epoch uint64
+	rows  []workspace.Entry
+	index map[string]int
+	count int
 }
 
 // fltCompute 算出该显示哪些路径,按「关键字 + 文件清单」缓存。
 func (d *ide) fltCompute(files []string) {
-	q := strings.ToLower(strings.TrimSpace(d.flt))
-	key := q + "|" + itoa(len(files)) + "|" + d.fs.Name()
-	if d.fltKey == key && d.fltVis != nil {
+	query := strings.ToLower(strings.TrimSpace(d.flt))
+	if d.fltResult.query == query && d.fltResult.epoch == d.filesEpoch && d.fltResult.index != nil {
 		return
 	}
-	vis := map[string]bool{}
-	n := 0
-	for _, p := range files {
-		hit := false
-		if strings.Contains(q, "/") { // 带斜杠:按整条路径匹配
-			hit = strings.Contains(strings.ToLower(p), q)
-		} else {
-			// 文件名命中,或任一级目录名命中(整个文件夹都留着)
-			for _, seg := range strings.Split(p, "/") {
-				if strings.Contains(strings.ToLower(seg), q) {
-					hit = true
-					break
-				}
-			}
-		}
-		if !hit {
+	result := treeFilterResult{query: query, epoch: d.filesEpoch, index: make(map[string]int)}
+	for _, file := range files {
+		if !strings.Contains(strings.ToLower(file), query) {
 			continue
 		}
-		n++
-		vis[p] = true
-		for dir := path.Dir(p); dir != "." && dir != "/" && dir != ""; dir = path.Dir(dir) {
-			vis[dir] = true
+		start := 0
+		for offset := range len(file) {
+			if file[offset] != '/' {
+				continue
+			}
+			dir := file[:offset]
+			if _, exists := result.index[dir]; !exists {
+				result.index[dir] = len(result.rows)
+				result.rows = append(result.rows, workspace.Entry{Name: file[start:offset], Path: dir, Dir: true})
+			}
+			start = offset + 1
 		}
+		result.index[file] = len(result.rows)
+		result.rows = append(result.rows, workspace.Entry{Name: file[start:], Path: file})
+		result.count++
 	}
-	d.fltKey, d.fltVis, d.fltN = key, vis, n
+	d.fltResult = result
 }
 
 type treeFilterScan struct {
@@ -141,7 +140,7 @@ func (a *App) treeFilterFiles() []string {
 				if desk.filterScan != scan {
 					return
 				}
-				desk.filterScan, desk.fltVis = nil, nil
+				desk.filterScan, desk.fltResult = nil, treeFilterResult{}
 				desk.filterLast = files
 				if !scan.stale {
 					desk.filesCache = files
@@ -169,38 +168,43 @@ func (a *App) treeFilterBar(c *ui.Context) {
 				Background(ui.Transparent).BorderWidth(0).Padding(0).FocusRing(false).AutoFocus().Placeholder("过滤文件名…")
 			in.OnShortcut(0, ui.KeyEscape, a.toggleTreeFilter)
 			if d.fltActive() {
+				in.OnShortcut(0, ui.KeyUp, func() { a.treeFilterStep(-1) })
+				in.OnShortcut(0, ui.KeyDown, func() { a.treeFilterStep(1) })
 				d.fltCompute(a.treeFilterFiles())
-				ui.Text(c, itoa(d.fltN)+" 项").FontSize(theme.FsCap).TextColor(t.Tx3).Shrink(0)
+				ui.Text(c, itoa(d.fltResult.count)+" 项").FontSize(theme.FsCap).TextColor(t.Tx3).Shrink(0)
 				kit.Ib(c, "x", kit.IbOpt{Small: true, Tip: "清空"}).OnClick(d.clearTreeFilter)
+			} else {
+				d.fltResult = treeFilterResult{}
 			}
 		})
 	})
 }
 
-// treeFiltered 与 treeDir 同形,但只画命中的路径、目录强制展开。
-func (a *App) treeFiltered(c *ui.Context, dir string, depth int, fileDir, foldedQuery string) {
+func (a *App) treeFiltered(c *ui.Context, fileDir string) ui.Element {
 	d := a.ide
-	if dir == "" {
-		d.fltCompute(a.treeFilterFiles())
-	}
-	if dir == "" && d.fltN == 0 {
-		if d.filterScan != nil && d.filterLast == nil {
-			ui.Text(c, "正在查找文件…").TextColor(a.tk.Tx3).FontSize(theme.FsCap)
-			return
-		}
-		ui.Column(c).Key("tree-flt-empty").PaddingX(14).PaddingY(10).Gap(6).Children(func() {
-			ui.Text(c, "没有名称含「"+strings.TrimSpace(d.flt)+"」的文件").TextColor(a.tk.Tx3).FontSize(theme.FsCap)
-			kit.Btn(c, "清空过滤", kit.BtnOpt{Small: true}).OnClick(d.clearTreeFilter)
+	d.fltCompute(a.treeFilterFiles())
+	result := d.fltResult
+	if result.count == 0 {
+		d.treeList.Key = nil
+		return sideVScroll(c, "files", &d.treeSt).Grow(1).MinHeight(0).Children(func() {
+			if d.filterScan != nil && d.filterLast == nil {
+				ui.Text(c, "正在查找文件…").TextColor(a.tk.Tx3).FontSize(theme.FsCap)
+				return
+			}
+			ui.Column(c).Key("tree-flt-empty").PaddingX(14).PaddingY(10).Gap(6).Children(func() {
+				ui.Text(c, "没有名称含「"+strings.TrimSpace(d.flt)+"」的文件").TextColor(a.tk.Tx3).FontSize(theme.FsCap)
+				kit.Btn(c, "清空过滤", kit.BtnOpt{Small: true}).OnClick(d.clearTreeFilter)
+			})
 		})
-		return
 	}
-	for _, e := range d.listing(dir) {
-		if !d.fltVis[e.Path] {
-			continue
-		}
-		a.treeRow(c, e, depth, 0, fileDir, foldedQuery)
-		if e.Dir {
-			a.treeFiltered(c, e.Path, depth+1, fileDir, foldedQuery)
-		}
+	if index, ok := result.index[d.revealTo]; ok {
+		d.treeHit = index
 	}
+	rows := result.rows
+	d.treeList.Key = func(index int) any { return rows[index].Path }
+	list := ui.List(c, &d.treeList, len(result.rows), func(index int) {
+		entry := result.rows[index]
+		a.treeRow(c, entry, strings.Count(entry.Path, "/"), index, fileDir, result.query)
+	}).Grow(1).MinHeight(0).TrackScroll(&d.treeSt)
+	return kit.ApplyNativeScroll(sideScrollEdge(c, list), "files", &d.treeSt, false, true)
 }

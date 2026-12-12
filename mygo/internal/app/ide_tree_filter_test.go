@@ -23,30 +23,85 @@ func newFilterApp() *App {
 func TestTreeFilterCompute(t *testing.T) {
 	a := newFilterApp()
 	d := a.ide
+	visible := func(name string) bool {
+		index, ok := d.fltResult.index[name]
+		return ok && d.fltResult.rows[index].Path == name
+	}
 	d.fltOpen, d.flt = true, "users"
 	d.fltCompute(a.treeFilterFiles())
-	if d.fltN != 1 || !d.fltVis["src/handlers/users.rs"] || !d.fltVis["src/handlers"] || !d.fltVis["src"] {
-		t.Fatalf("应只命中 users.rs 并带出祖先目录: n=%d vis=%v", d.fltN, d.fltVis)
+	if d.fltResult.count != 1 || !visible("src/handlers/users.rs") || !visible("src/handlers") || !visible("src") {
+		t.Fatalf("应只命中 users.rs 并带出祖先目录: %+v", d.fltResult)
 	}
-	if d.fltVis["README.md"] || d.fltVis["src/router.rs"] {
-		t.Fatalf("不命中的文件不该显示: %v", d.fltVis)
+	if visible("README.md") || visible("src/router.rs") {
+		t.Fatalf("不命中的文件不该显示: %v", d.fltResult.rows)
 	}
 	// 文件夹名命中 = 整个文件夹都留着
 	d.flt = "handlers"
 	d.fltCompute(a.treeFilterFiles())
-	if d.fltN != 2 || !d.fltVis["src/handlers/mod.rs"] {
-		t.Fatalf("目录名命中应留下其下全部文件: %v", d.fltVis)
+	if d.fltResult.count != 2 || !visible("src/handlers/mod.rs") {
+		t.Fatalf("目录名命中应留下其下全部文件: %v", d.fltResult.rows)
 	}
 	// 不区分大小写;带斜杠按整条路径
 	d.flt = "READ"
 	d.fltCompute(a.treeFilterFiles())
-	if d.fltN != 1 {
-		t.Fatalf("应不区分大小写: %d", d.fltN)
+	if d.fltResult.count != 1 {
+		t.Fatalf("应不区分大小写: %d", d.fltResult.count)
 	}
 	d.flt = "src/r"
 	d.fltCompute(a.treeFilterFiles())
-	if d.fltN != 1 || !d.fltVis["src/router.rs"] {
-		t.Fatalf("带斜杠按路径匹配: %v", d.fltVis)
+	if d.fltResult.count != 1 || !visible("src/router.rs") {
+		t.Fatalf("带斜杠按路径匹配: %v", d.fltResult.rows)
+	}
+}
+
+func TestTreeFilterNavigationAndRefresh(test *testing.T) {
+	app := newFilterApp()
+	desk := app.ide
+	desk.fltOpen, desk.flt, desk.sel = true, ".rs", "README.md"
+	step := func(direction int, want string) {
+		test.Helper()
+		app.treeFilterStep(direction)
+		if desk.sel != want || desk.revealTo != want {
+			test.Fatalf("期望选中并定位 %q，实际为 %q、%q", want, desk.sel, desk.revealTo)
+		}
+	}
+	step(1, "src/handlers/mod.rs")
+	first := &desk.fltResult.rows[0]
+	step(-1, "src/router.rs")
+	step(1, "src/handlers/mod.rs")
+	step(1, "src/handlers/users.rs")
+	desk.sel = "src"
+	step(-1, "src/router.rs")
+	if first != &desk.fltResult.rows[0] {
+		test.Fatal("移动选中项不应重新构建结果")
+	}
+	desk.dropFileCatalog()
+	desk.filesCache = []string{"src/new.rs", "src/other.rs", "src/last.rs"}
+	step(1, "src/new.rs")
+	desk.clearTreeFilter()
+	if desk.fltResult.rows != nil || desk.fltResult.index != nil {
+		test.Fatal("清空过滤后不应保留索引")
+	}
+}
+
+func TestTreeFilterVirtualSelection(test *testing.T) {
+	app := newFilterApp()
+	for index := range 500 {
+		app.ide.filesCache = append(app.ide.filesCache, "src/条目"+itoa(index)+".rs")
+	}
+	tester := ui.NewTester(app.filesView, 320, 360)
+	app.toggleTreeFilter()
+	app.ide.flt = "条目"
+	tester.Frame()
+	tester.Frame()
+	if _, last := app.ide.treeList.Visible(); last >= 500 || !tester.HasText("条目0.rs") {
+		test.Fatal("过滤长列表应从首项开始，且仅构建可见区域")
+	}
+	tester.Key(0, ui.KeyUp)
+	tester.Frame()
+	tester.Frame()
+	if app.ide.sel != "src/条目499.rs" || !tester.HasText("条目499.rs") {
+		test.Fatal("过滤框中按向上应跳到末项并滚入视口")
 	}
 }
 

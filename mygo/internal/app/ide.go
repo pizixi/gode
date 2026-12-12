@@ -265,17 +265,14 @@ type ide struct {
 	fltInput    ui.Handle
 	treeArea    ui.Handle
 	treeMore    ui.Handle
-	flt         string          // 过滤关键字
-	fltKey      string          // 过滤结果缓存的键(关键字 + 文件清单版本)
-	fltVis      map[string]bool // 过滤后应显示的路径(命中文件 + 祖先目录)
-	fltN        int             // 命中的文件数
-	treeSt      ui.ScrollState  // 文件树的滚动状态
-	treeList    ui.ListState    // 文件树虚拟列表(只构建视口内行)
-	treeLineBuf []treeLine      // 拍平的树行(见 ide_tree_flat.go)
-	treeLineKey treeLineKey     // 拍平时的项目、过滤与文件操作状态
+	flt         string // 过滤关键字
+	fltResult   treeFilterResult
+	treeSt      ui.ScrollState // 文件树的滚动状态
+	treeList    ui.ListState   // 文件树虚拟列表(只构建视口内行)
+	treeLineBuf []treeLine     // 拍平的树行(见 ide_tree_flat.go)
+	treeLineKey treeLineKey    // 拍平时的项目与文件操作状态
 	treeOpRow   int
 	treeOpenSet map[string]bool // 拍平时展开的目录
-	treeIdx     int             // 本帧已画的树行数(算目标行的内容位置)
 	treeHit     int             // 目标行的行序号(-1 = 本帧没画到)
 	treeH       float32         // 文件树视口高度(上一帧估算)
 	tlMore      map[string]int  // 时间线:按文件多加载的条数上限
@@ -375,7 +372,7 @@ func (d *ide) dropFileCatalog() {
 	}
 	d.filesEpoch++
 	d.pickerCatalog = searchCatalog{}
-	d.filesCache, d.fltVis = nil, nil
+	d.filesCache, d.fltResult = nil, treeFilterResult{}
 }
 
 func (d *ide) useFS(fs workspace.FS, git map[string]string, head func(string) (string, bool)) {
@@ -400,7 +397,7 @@ func (d *ide) useFS(fs workspace.FS, git map[string]string, head func(string) (s
 	d.replaceWrites = nil
 	d.open, d.sections, d.rootShut = map[string]bool{}, map[string]bool{}, false
 	d.treeLineKey, d.treeOpenSet = treeLineKey{}, nil
-	d.fltOpen, d.flt, d.fltKey, d.fltVis, d.fltN = false, "", "", nil, 0
+	d.fltOpen, d.flt, d.fltResult = false, "", treeFilterResult{}
 	d.revealed, d.revealTo = "", ""
 	d.treeSt, d.treeList, d.tabSt = ui.ScrollState{}, ui.ListState{}, ui.ScrollState{}
 	d.tabSeen, d.tabW, d.midDown = "", nil, ""
