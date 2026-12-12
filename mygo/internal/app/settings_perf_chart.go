@@ -19,36 +19,25 @@ const perfChartH = 120 // 曲线区高度(DIP)
 // 参数 title 是指标名("RSS" / "Go 堆" / "CPU"),vals 是各采样点的值,labels 是对应的时间标签,col 是曲线色。
 func perfLineChart(a *App, c *ui.Context, title string, vals []float64, labels []string, col ui.Color) {
 	t := a.tk
-	if a.set.perfHover == nil {
-		a.set.perfHover = map[string]int{}
-	}
 	n := len(vals)
 	a.box(c).Padding(10, 12).Gap(6).Children(func() {
 		ui.Text(c, title).FontWeight(500)
 		cur := -1 // 本帧鼠标所在的采样点;-1 = 没有悬停
 		plot := ui.Box(c).Grow(1).Height(perfChartH).Clip()
 		plotW := plot.Bounds().W // 上一帧的宽度,用来决定悬浮卡放左边还是右边
+		if plot.Hovered() && plotW > 0 && n > 0 {
+			if offset, _, over := plot.PointerPosition(); over {
+				cur = min(n-1, max(0, int(offset/plotW*float32(n))))
+			}
+		}
 		plot.Children(func() {
 			ui.Box(c).Grow(1).Draw(func(p *ui.Painter, r ui.Rect) {
 				drawPerfSeries(p, r, vals, col, cur, t.Raised)
-			})
-			// 一排等宽的透明感应条,一条对应一个采样点;不挂原生 Tooltip,悬浮信息统一由下面的悬浮卡显示。
-			ui.Row(c).Absolute().Left(0).Right(0).Top(0).Bottom(0).AlignItems(ui.Stretch).Children(func() { // 必须拉满高度,否则感应条高为 0、永远悬停不到
-				for i := 0; i < n; i++ {
-					strip := ui.Box(c.Key(fmt.Sprintf("perf-%s-%d", title, i))).Grow(1).Basis(0)
-					if strip.Hovered() {
-						cur = i
-					}
-				}
 			})
 			if cur >= 0 && cur < len(labels) {
 				a.perfHoverCard(c, title, labels[cur], vals[cur], col, float32(cur)/float32(max(n-1, 1)), plotW)
 			}
 		})
-		if prev, ok := a.set.perfHover[title]; !ok || prev != cur {
-			a.set.perfHover[title] = cur
-			a.frameSoon() // 悬停点变了:下一帧让十字线与悬浮卡跟上
-		}
 		if n > 0 && n <= len(labels) {
 			ui.Text(c, "最新 "+labels[n-1]+" · "+fmtVal(title, vals[n-1])).FontSize(theme.FsCap).TextColor(t.Tx3).FontFeatures("tnum")
 		}

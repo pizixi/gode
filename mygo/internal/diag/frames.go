@@ -1,9 +1,8 @@
 package diag
 
 import (
-	"math"
+	"slices"
 	"sync"
-	"sync/atomic"
 	"time"
 )
 
@@ -24,11 +23,8 @@ type frameTick struct {
 }
 
 var (
-	frameMu     sync.Mutex
-	frameBuf    = make([]frameTick, frameRingN)
-	frameHead   int
-	frameTotal  int64
-	lastFrameAt atomic.Int64 // unix nano
+	frameMu  sync.Mutex
+	frameBuf = newHistory[frameTick](frameRingN)
 )
 
 // RecordFrame 兼容 stderr 解析:记入总帧耗时(含 present)。
@@ -36,17 +32,13 @@ func RecordFrame(d time.Duration) { recordFrameTick(frameTick{At: time.Now(), Bu
 
 // RecordUIFrame 在每次 View 构建结束调用:build=构建耗时,gap=距上次 View 的间隔。
 func RecordUIFrame(build, gap time.Duration) {
-	now := time.Now()
-	recordFrameTick(frameTick{At: now, Build: build, Gap: gap})
-	lastFrameAt.Store(now.UnixNano())
+	recordFrameTick(frameTick{At: time.Now(), Build: build, Gap: gap})
 	PerfFrame(build, gap)
 }
 
 func recordFrameTick(t frameTick) {
 	frameMu.Lock()
-	frameBuf[frameHead] = t
-	frameHead = (frameHead + 1) % frameRingN
-	frameTotal++
+	frameBuf.add(t)
 	frameMu.Unlock()
 }
 
@@ -65,111 +57,56 @@ type FrameMetrics struct {
 
 // FrameMetricsSnapshot 返回最近窗口内的帧指标。
 func FrameMetricsSnapshot() FrameMetrics {
+	builds := make([]time.Duration, 0, frameRingN)
+	var elapsed time.Duration
+	var gaps int
 	now := time.Now()
-	ticks := recentTicks(now)
-	var out FrameMetrics
-	if len(ticks) == 0 {
-		out.Idle = true
-		return out
-	}
-	last := ticks[len(ticks)-1].At
-	if now.Sub(last) > frameIdleGap {
-		out.Idle = true
-		return out
-	}
-	out.Samples = len(ticks)
-	var builds, gaps []float64
-	var j167, j33, j100 int
-	for _, t := range ticks {
-		builds = append(builds, float64(t.Build))
-		if t.Gap > 0 {
-			gaps = append(gaps, float64(t.Gap))
-		}
-		if t.Build > ms167 {
-			j167++
-		}
-		if t.Build > ms33 {
-			j33++
-		}
-		if t.Build > ms100 {
-			j100++
-		}
-	}
-	if n := len(ticks); n > 0 {
-		out.Jank167Pct = 100 * float64(j167) / float64(n)
-		out.Jank33Pct = 100 * float64(j33) / float64(n)
-		out.Jank100Pct = 100 * float64(j100) / float64(n)
-	}
-	if sum := sumDur(gaps); sum > 0 && len(gaps) > 0 {
-		out.FPS = float64(len(gaps)) / (sum / float64(time.Second))
-	}
-	out.P50 = durPercentile(builds, 0.50)
-	out.P95 = durPercentile(builds, 0.95)
-	out.P99 = durPercentile(builds, 0.99)
-	return out
-}
-
-func recentTicks(now time.Time) []frameTick {
-	frameMu.Lock()
-	defer frameMu.Unlock()
 	cut := now.Add(-frameWindow)
-	n := int(frameTotal)
-	if n > frameRingN {
-		n = frameRingN
-	}
-	var rev []frameTick
-	for i := 0; i < n; i++ {
-		idx := (frameHead - 1 - i + frameRingN) % frameRingN
-		t := frameBuf[idx]
-		if t.At.IsZero() || t.At.Before(cut) {
-			break
-		}
-		rev = append(rev, t)
-	}
-	for i, j := 0, len(rev)-1; i < j; i, j = i+1, j-1 {
-		rev[i], rev[j] = rev[j], rev[i]
-	}
-	return rev
-}
-
-func sumDur(fs []float64) float64 {
-	var s float64
-	for _, f := range fs {
-		s += f
-	}
-	return s
-}
-
-func durPercentile(ds []float64, q float64) time.Duration {
-	if len(ds) == 0 {
-		return 0
-	}
-	cp := append([]float64(nil), ds...)
-	for i := 0; i < len(cp); i++ {
-		for j := i + 1; j < len(cp); j++ {
-			if cp[j] < cp[i] {
-				cp[i], cp[j] = cp[j], cp[i]
+	frameMu.Lock()
+	if now.Sub(frameBuf.recent(0).At) <= frameIdleGap {
+		for age := 0; age < len(frameBuf.points); age++ {
+			tick := frameBuf.recent(age)
+			if tick.At.Before(cut) {
+				break
+			}
+			builds = append(builds, tick.Build)
+			if tick.Gap > 0 {
+				elapsed += tick.Gap
+				gaps++
 			}
 		}
 	}
-	idx := int(math.Ceil(q*float64(len(cp)))) - 1
-	if idx < 0 {
-		idx = 0
+	frameMu.Unlock()
+	count := len(builds)
+	if count == 0 {
+		return FrameMetrics{Idle: true}
 	}
-	if idx >= len(cp) {
-		idx = len(cp) - 1
+	slices.Sort(builds)
+	percentile := func(percent int) time.Duration {
+		return builds[(count*percent-1)/100]
 	}
-	return time.Duration(cp[idx])
+	jank := func(threshold time.Duration) float64 {
+		first, _ := slices.BinarySearch(builds, threshold+time.Nanosecond)
+		return 100 * float64(count-first) / float64(count)
+	}
+	result := FrameMetrics{
+		Samples:    count,
+		P50:        percentile(50),
+		P95:        percentile(95),
+		P99:        percentile(99),
+		Jank167Pct: jank(ms167),
+		Jank33Pct:  jank(ms33),
+		Jank100Pct: jank(ms100),
+	}
+	if elapsed > 0 {
+		result.FPS = float64(gaps) / elapsed.Seconds()
+	}
+	return result
 }
 
 // ResetFrameMetrics 清空帧环形缓冲(测试与「重置统计」)。
 func ResetFrameMetrics() {
 	frameMu.Lock()
-	frameHead = 0
-	frameTotal = 0
-	for i := range frameBuf {
-		frameBuf[i] = frameTick{}
-	}
+	frameBuf.reset()
 	frameMu.Unlock()
-	lastFrameAt.Store(0)
 }

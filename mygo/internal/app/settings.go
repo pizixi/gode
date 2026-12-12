@@ -107,7 +107,6 @@ type settingsState struct {
 	cr           []crashBrief // 崩溃记录缓存(后台刷新)
 	crAt         time.Time
 	crBusy       bool
-	perfHover    map[string]int
 	perfSlowOpen map[string]bool
 	perfProcOpen bool
 	perfProcBusy bool

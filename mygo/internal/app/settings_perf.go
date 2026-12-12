@@ -166,23 +166,40 @@ func perfOverviewBody(a *App, c *ui.Context) {
 	})
 }
 
+type perfChartCache struct {
+	window  time.Duration
+	updated time.Time
+	demoSet demo.PerfDemoSet
+	series  diag.ChartData
+}
+
 func perfTrendBody(a *App, c *ui.Context) {
 	t := a.tk
-	ui.Row(c).Padding(8, 12, 6, 12).Gap(8).AlignItems(ui.Center).Children(func() {
+	header := ui.Row(c).Padding(8, 12, 6, 12).Gap(8).AlignItems(ui.Center)
+	cache := ui.Local(header, "perf-trend", func() perfChartCache { return perfChartCache{} })
+	header.Children(func() {
 		ui.Text(c, "范围").FontSize(theme.FsCap).TextColor(t.Tx3)
 		rng := a.prefs.Int(pPerfChartRng, 0)
 		if i := kit.Seg(c, []kit.SegItem{{Text: "最近 5 分钟"}, {Text: "最近 1 小时"}}, rng, kit.SegOpt{Key: "perf-rng"}); i >= 0 {
 			a.prefs.Set(pPerfChartRng, i)
-			a.set.perfHover = map[string]int{}
 		}
 		ui.Text(c, "悬停显示数值与十字线").FontSize(theme.FsCap).TextColor(t.Tx3).Grow(1).TextAlign(ui.End)
 	})
-	win := a.perfChartWindow()
-	series := diag.ChartSeries(win)
-	if a.demoWs() && len(series.RSS) < 8 {
-		cpu, mem, labels := demo.PerfTrendDemo(a.perfDemoSet(), 48)
-		series = diag.ChartData{Labels: labels, CPU: cpu, RSS: mem, Heap: mem}
+	window := a.perfChartWindow()
+	updated := diag.ChartUpdatedAt(window)
+	demoSet := demo.PerfDemoSet(-1)
+	if a.demoWs() {
+		demoSet = a.perfDemoSet()
 	}
+	if cache.window != window || cache.updated != updated || cache.demoSet != demoSet {
+		series := diag.ChartSeries(window)
+		if demoSet >= 0 && len(series.RSS) < 8 {
+			cpu, mem, labels := demo.PerfTrendDemo(demoSet, 48)
+			series = diag.ChartData{Labels: labels, CPU: cpu, RSS: mem, Heap: mem}
+		}
+		*cache = perfChartCache{window: window, updated: updated, demoSet: demoSet, series: series}
+	}
+	series := cache.series
 	if len(series.RSS) < 2 {
 		ui.Column(c).Padding(24, 12).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "数据不足").TextColor(t.Tx3)

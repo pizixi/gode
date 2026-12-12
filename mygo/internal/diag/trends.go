@@ -44,6 +44,12 @@ func (buffer *history[Point]) snapshot() []Point {
 	return append(result, buffer.points[:buffer.oldest]...)
 }
 
+func (buffer *history[Point]) reset() {
+	clear(buffer.points)
+	buffer.points = buffer.points[:0]
+	buffer.oldest = 0
+}
+
 // TrendPoint 每 5 秒一次的资源趋势点(内存 / CPU / 协程)。
 type TrendPoint struct {
 	At         time.Time
@@ -134,23 +140,43 @@ type ChartData struct {
 
 // ChartSeries 按范围返回 CPU / RSS / 堆(5 分钟用 1s 采样,更长用 5s 趋势)。
 func ChartSeries(window time.Duration) ChartData {
-	var d ChartData
-	if window <= 5*time.Minute+time.Second {
-		for _, s := range Samples() {
-			d.Labels = append(d.Labels, s.At.Format("15:04:05"))
-			d.CPU = append(d.CPU, s.CPU)
-			d.RSS = append(d.RSS, float64(s.RSS))
-			d.Heap = append(d.Heap, float64(s.HeapAlloc))
+	allocate := func(count int) ChartData {
+		return ChartData{
+			Labels: make([]string, count),
+			CPU:    make([]float64, count),
+			RSS:    make([]float64, count),
+			Heap:   make([]float64, count),
 		}
-		return d
 	}
-	for _, p := range Trends(window) {
-		d.Labels = append(d.Labels, p.At.Format("15:04"))
-		d.CPU = append(d.CPU, p.CPU)
-		d.RSS = append(d.RSS, float64(p.RSS))
-		d.Heap = append(d.Heap, float64(p.HeapAlloc))
+	if window <= 5*time.Minute+time.Second {
+		points := Samples()
+		data := allocate(len(points))
+		for index, point := range points {
+			data.Labels[index] = point.At.Format("15:04:05")
+			data.CPU[index] = point.CPU
+			data.RSS[index] = float64(point.RSS)
+			data.Heap[index] = float64(point.HeapAlloc)
+		}
+		return data
 	}
-	return d
+	points := Trends(window)
+	data := allocate(len(points))
+	for index, point := range points {
+		data.Labels[index] = point.At.Format("15:04")
+		data.CPU[index] = point.CPU
+		data.RSS[index] = float64(point.RSS)
+		data.Heap[index] = float64(point.HeapAlloc)
+	}
+	return data
+}
+
+func ChartUpdatedAt(window time.Duration) time.Time {
+	if window <= 5*time.Minute+time.Second {
+		return LatestSample().At
+	}
+	trendMu.Lock()
+	defer trendMu.Unlock()
+	return trendPts.recent(0).At
 }
 
 // PerformanceSnapshotJSON 供诊断包附带的性能快照。
@@ -182,8 +208,7 @@ func PerformanceSnapshotJSON() []byte {
 // ResetTrends 清空趋势(测试与重置)。
 func ResetTrends() {
 	trendMu.Lock()
-	trendPts.points = trendPts.points[:0]
-	trendPts.oldest = 0
+	trendPts.reset()
 	trendMu.Unlock()
 }
 
