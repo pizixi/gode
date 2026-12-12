@@ -557,22 +557,21 @@ func compileScope(query Query) (workspace.EntryFilter, error) {
 		return nil, err
 	}
 	return func(entry workspace.Entry) bool {
-		if anyMatch(exclude, entry.Path) {
-			return false
-		}
-		if entry.Dir {
-			return len(exclude) == 0 || !anyMatch(exclude, entry.Path+"/")
-		}
-		return len(include) == 0 || anyMatch(include, entry.Path)
+		return !anyMatch(exclude, entry) && (entry.Dir || len(include) == 0 || anyMatch(include, entry))
 	}, nil
 }
 
-func parseGlobs(text, label string) ([]*regexp.Regexp, error) {
+type scopeGlob struct {
+	pattern   *regexp.Regexp
+	directory bool
+}
+
+func parseGlobs(text, label string) ([]scopeGlob, error) {
 	if strings.TrimSpace(text) == "" {
 		return nil, nil
 	}
 	invalid := errors.New("「" + label + "」模式无效，请检查花括号和逗号。")
-	var out []*regexp.Regexp
+	var out []scopeGlob
 	depth, start, branch := 0, 0, 0
 	for offset, char := range text + "," {
 		switch char {
@@ -597,11 +596,20 @@ func parseGlobs(text, label string) ([]*regexp.Regexp, error) {
 			if pattern == "" {
 				continue
 			}
+			pattern, directory := strings.CutSuffix(pattern, "/")
+			if !directory {
+				if parent, subtree := strings.CutSuffix(pattern, "/**"); subtree && parent != "" && !strings.HasSuffix(parent, "**") {
+					pattern, directory = parent, true
+				}
+			}
+			if directory && !strings.Contains(pattern, "/") {
+				pattern = "/" + pattern
+			}
 			compiled, err := regexp.Compile(globToRegexp(pattern))
 			if err != nil {
 				return nil, invalid
 			}
-			out = append(out, compiled)
+			out = append(out, scopeGlob{pattern: compiled, directory: directory})
 		}
 	}
 	if depth != 0 || len(out) == 0 {
@@ -610,9 +618,17 @@ func parseGlobs(text, label string) ([]*regexp.Regexp, error) {
 	return out, nil
 }
 
-func anyMatch(res []*regexp.Regexp, p string) bool {
-	for _, re := range res {
-		if re.MatchString(p) {
+func anyMatch(patterns []scopeGlob, entry workspace.Entry) bool {
+	for _, glob := range patterns {
+		path := entry.Path
+		if glob.directory && !entry.Dir {
+			separator := strings.LastIndexByte(path, '/')
+			if separator < 0 {
+				continue
+			}
+			path = path[:separator]
+		}
+		if glob.pattern.MatchString(path) {
 			return true
 		}
 	}

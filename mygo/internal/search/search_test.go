@@ -150,6 +150,74 @@ func TestSearchScopePrecedesPathBudget(test *testing.T) {
 	}
 }
 
+func TestDirectoryScopeConsistency(test *testing.T) {
+	ctx := test.Context()
+	files := workspace.NewMem("项目", map[string]string{
+		"main.go":              "命中",
+		"other/src/file.go":    "命中",
+		"src/lib/deep/file.go": "命中",
+		"src/lib/inner.go":     "命中",
+		"src/main.go":          "命中",
+		"src2/file.go":         "命中",
+	})
+	paths, _ := workspace.SearchFiles(ctx, files, 10, false)
+	for pattern, matched := range map[string][]string{
+		"src/":                {"src/main.go", "src/lib/inner.go", "src/lib/deep/file.go"},
+		"src/**":              {"src/main.go", "src/lib/inner.go", "src/lib/deep/file.go"},
+		"src/**/":             {"src/lib/inner.go", "src/lib/deep/file.go"},
+		"src/**/**":           {"src/main.go", "src/lib/inner.go", "src/lib/deep/file.go"},
+		"**/src/":             {"other/src/file.go", "src/main.go", "src/lib/inner.go", "src/lib/deep/file.go"},
+		"src/{lib,main.go}/":  {"src/lib/inner.go", "src/lib/deep/file.go"},
+		"src/**/{deep,file}/": {"src/lib/deep/file.go"},
+	} {
+		for _, exclude := range []bool{false, true} {
+			query := Query{Text: "命中", Include: pattern}
+			if exclude {
+				query.Include, query.Exclude = "", pattern
+			}
+			var want []string
+			for _, path := range paths {
+				if slices.Contains(matched, path) != exclude {
+					want = append(want, path)
+				}
+			}
+			check := func(result Result, err error) {
+				test.Helper()
+				var got []string
+				for _, file := range result.Files {
+					got = append(got, file.Path)
+				}
+				if err != nil || result.Truncated || !slices.Equal(got, want) {
+					test.Fatalf("模式 %q，排除 %t：预期 %v，实际 %v，截断 %t，错误 %v", pattern, exclude, want, got, result.Truncated, err)
+				}
+			}
+			check(Run(ctx, files, query))
+			check(RunWithCatalog(ctx, files, query, func(keep workspace.EntryFilter) ([]string, bool) {
+				return workspace.FilteredSearchFiles(ctx, files, len(want), false, keep)
+			}))
+			query.Paths = paths
+			check(Run(ctx, files, query))
+		}
+	}
+}
+
+func TestDirectoryScopeReplacement(test *testing.T) {
+	files := workspace.NewMem("项目", map[string]string{"src/main.go": "原文", "src/lib/file.go": "原文", "other/src/lib/file.go": "原文"})
+	query := Query{Text: "原文", Include: "src/", Exclude: "src/**/"}
+	result, err := Run(test.Context(), files, query)
+	if err != nil || len(result.Files) != 1 || result.Files[0].Path != "src/main.go" {
+		test.Fatalf("应仅命中根下 src 的直属文件：%+v，错误 %v", result, err)
+	}
+	if count, err := Replace(files, query, "替换", result.Files[0].Matches); err != nil || count != 1 {
+		test.Fatalf("应只替换一处，实际 %d，错误 %v", count, err)
+	}
+	for _, path := range []string{"src/lib/file.go", "other/src/lib/file.go"} {
+		if text, err := files.Read(path); err != nil || text != "原文" {
+			test.Fatalf("范围外文件 %s 不应改变：%q，错误 %v", path, text, err)
+		}
+	}
+}
+
 func TestGlobstarMatchesWholeDirectories(t *testing.T) {
 	files := map[string]string{
 		"src/router.go":              "hit",
