@@ -99,7 +99,7 @@ func (a *App) queryCompletion(session *completionSession) {
 	}
 	server, client := session.server, session.client
 	uri := lsp.PathToURI(a.absPath(tab.path))
-	if server == nil || !server.syncBuffer(tab, uri, false) {
+	if server == nil || !server.syncBufferNow(tab, uri) {
 		a.completeLocal(session)
 		return
 	}

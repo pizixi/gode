@@ -3,6 +3,7 @@ package app
 import (
 	"path"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -96,7 +97,9 @@ func (a *App) codeView(c *ui.Context, tb *ideTab) {
 		}
 		return false
 	}
-	a.decorate(tb)
+	if wait := a.decorate(tb); wait > 0 {
+		c.After(wait)
+	}
 	a.syncDiffBase(tb)
 
 	col := ui.Column(c).Grow(1).MinHeight(0)
@@ -233,7 +236,7 @@ func (marks *wordHighlights) collect(text editor.Snapshot) {
 }
 
 // decorate 应用同词高亮、范围背景和演示诊断。
-func (a *App) decorate(tb *ideTab) {
+func (a *App) decorate(tb *ideTab) time.Duration {
 	t := a.tk
 	st := tb.st
 	marks := tb.currentWordHighlights()
@@ -275,10 +278,12 @@ func (a *App) decorate(tb *ideTab) {
 	}
 	st.TextBackgrounds = tbs
 	a.applyEditorPrefs(tb)
+	var wait time.Duration
 	if a.proj != "" {
-		a.lspTick(tb)
+		wait = a.lspTick(tb)
 	}
 	a.blameInlay(tb)
+	return wait
 }
 
 // ───────── 粘性滚动 ─────────

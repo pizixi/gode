@@ -55,13 +55,18 @@ type lspSess struct {
 	uiAt     time.Time // 安装卡入场动画起点
 	wsPrevID string    // 工作区拉取增量 id
 
-	qmu sync.Mutex
-	q   chan func() // 串行发送通道:保证 didOpen / didChange / 请求按序
+	qmu     sync.Mutex
+	q       chan func() // 串行发送通道:保证 didOpen / didChange / 请求按序
+	stopped bool
 }
 
 // do 把一件事排进该会话的串行队列。
 func (s *lspSess) do(f func()) bool {
 	s.qmu.Lock()
+	defer s.qmu.Unlock()
+	if s.stopped {
+		return false
+	}
 	if s.q == nil {
 		s.q = make(chan func(), 512)
 		go func(q chan func()) {
@@ -71,14 +76,21 @@ func (s *lspSess) do(f func()) bool {
 			}
 		}(s.q)
 	}
-	q := s.q
-	s.qmu.Unlock()
 	select {
-	case q <- f:
+	case s.q <- f:
 		return true
 	default: // 队列满了(服务器卡死):丢弃,免得拖住界面
 		return false
 	}
+}
+
+func (session *lspSess) stopQueue() {
+	session.qmu.Lock()
+	defer session.qmu.Unlock()
+	if !session.stopped && session.q != nil {
+		close(session.q)
+	}
+	session.stopped = true
 }
 
 // barrier 等队列里此前排的事都做完。
@@ -155,6 +167,7 @@ func (a *App) lspReset() {
 	a.closeCompletion()
 	a.stopWorkspaceScans()
 	for _, s := range a.lspH.sess {
+		s.stopQueue()
 		lspStop(s.c, s.cmd)
 	}
 	a.lspH = lspHub{workspaceGen: a.lspH.workspaceGen + 1}
@@ -281,6 +294,7 @@ func (a *App) lspRetry(s *lspSess) {
 		}
 	}
 	delete(a.lspH.noted, s.spec.ID)
+	s.stopQueue()
 	lspStop(s.c, s.cmd)
 	a.redraw()
 }
@@ -288,29 +302,22 @@ func (a *App) lspRetry(s *lspSess) {
 // ───────── 文本同步 ─────────
 
 // lspTick 每帧对当前文件标签调用:首次 didOpen,编辑停顿 250 ms 后 didChange,并把诊断铺到编辑器上。
-func (a *App) lspTick(tb *ideTab) {
+func (a *App) lspTick(tb *ideTab) time.Duration {
 	a.drainUI()
 	if tb.buf == nil || tb.diff || tb.virt != "" {
-		return
+		return 0
 	}
 	s := a.lspFor(tb.path)
 	tb.languageSession = s
-	if s == nil {
-		return
+	if s == nil || s.state != lspReady {
+		return 0
 	}
-	if s.state == lspStarting {
-		a.frameSoon()
-		return
-	}
-	if s.state != lspReady {
-		return
-	}
-	uri := lsp.PathToURI(a.absPath(tb.path))
-	if !s.syncBuffer(tb, uri, true) {
-		a.frameSoon()
-	}
+	wait := s.syncBuffer(tb, func() string { return lsp.PathToURI(a.absPath(tb.path)) }, time.Now())
 	a.lspApplyDiags(tb)
-	a.lspInlayTick(tb)
+	if wait == 0 {
+		a.lspInlayTick(tb, s)
+	}
+	return wait
 }
 
 func (s *lspSess) tracks(path string) bool {
@@ -319,25 +326,32 @@ func (s *lspSess) tracks(path string) bool {
 	return s.docs[path] != nil
 }
 
-func (s *lspSess) syncBuffer(tab *ideTab, uri string, debounce bool) bool {
+func (session *lspSess) syncBufferNow(tab *ideTab, uri string) bool {
+	return session.syncBuffer(tab, func() string { return uri }, time.Time{}) == 0
+}
+
+func (s *lspSess) syncBuffer(tab *ideTab, uri func() string, now time.Time) time.Duration {
 	s.docsMu.Lock()
 	defer s.docsMu.Unlock()
 	snapshot := tab.buf.Snapshot()
 	doc := s.docs[tab.path]
 	if doc != nil && doc.buffer.Value() == tab.buf {
 		if doc.bufVer == snapshot.Version() {
-			return true
+			return 0
 		}
-		if debounce {
+		if !now.IsZero() {
 			if doc.changedAt.IsZero() {
-				doc.changedAt = time.Now()
+				doc.changedAt = now
 			}
-			if time.Since(doc.changedAt) < 250*time.Millisecond {
-				return false
+			if remaining := 250*time.Millisecond - now.Sub(doc.changedAt); remaining > 0 {
+				return remaining
 			}
 		}
 	}
-	return s.queueDocumentLocked(tab.path, uri, lspDoc{bufVer: snapshot.Version(), buffer: weak.Make(tab.buf)}, snapshot.String, nil)
+	if !s.queueDocumentLocked(tab.path, uri(), lspDoc{bufVer: snapshot.Version(), buffer: weak.Make(tab.buf)}, snapshot.String, nil) {
+		return 100 * time.Millisecond
+	}
+	return 0
 }
 
 func (s *lspSess) syncDiagnosticText(path, uri, text string, done chan struct{}) bool {
@@ -382,7 +396,7 @@ func (a *App) lspSaved(rel string) {
 		return
 	}
 	uri := lsp.PathToURI(a.absPath(rel))
-	if tab := a.ide.tab(rel); tab != nil && tab.buf != nil && !s.syncBuffer(tab, uri, false) {
+	if tab := a.ide.tab(rel); tab != nil && tab.buf != nil && !s.syncBufferNow(tab, uri) {
 		return
 	}
 	if s.tracks(rel) {
@@ -473,7 +487,6 @@ func lspPos(tb *ideTab, off int) lsp.Position {
 
 // lspCounts 全项目的错误 / 警告数(已打开 + 工作区,同文件不重复计数)。
 func (a *App) lspCounts() (errs, warns int) {
-	seen := map[string]bool{}
 	count := func(ds []lsp.Diagnostic) {
 		for _, d := range ds {
 			switch d.Severity {
@@ -484,12 +497,11 @@ func (a *App) lspCounts() (errs, warns int) {
 			}
 		}
 	}
-	for path, ds := range a.lspH.diags {
-		seen[path] = true
+	for _, ds := range a.lspH.diags {
 		count(ds)
 	}
 	for path, ds := range a.lspH.wsDiags {
-		if seen[path] {
+		if _, open := a.lspH.diags[path]; open {
 			continue
 		}
 		count(ds)

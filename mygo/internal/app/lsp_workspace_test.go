@@ -29,9 +29,7 @@ func workspaceTestSession(test *testing.T) (*App, string, *lspSess, *bytes.Buffe
 	test.Cleanup(func() {
 		writer.Close()
 		<-client.Done()
-		if session.q != nil {
-			close(session.q)
-		}
+		session.stopQueue()
 	})
 	return app, key, session, output
 }

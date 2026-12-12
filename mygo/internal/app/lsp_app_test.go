@@ -34,6 +34,56 @@ func (b *testTB) frames(n int) {
 	}
 }
 
+func TestLanguageQueueRetirement(test *testing.T) {
+	var session lspSess
+	done := make(chan struct{})
+	if !session.do(func() { close(done) }) {
+		test.Fatal("活动队列应接收任务")
+	}
+	session.stopQueue()
+	session.stopQueue()
+	if session.do(func() {}) {
+		test.Fatal("关闭后不应接收新任务")
+	}
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		test.Fatal("未执行关闭前已接收的任务")
+	}
+	select {
+	case _, open := <-session.q:
+		if open {
+			test.Fatal("队列关闭后仍有任务")
+		}
+	default:
+		test.Fatal("旧队列没有关闭")
+	}
+}
+
+func TestLanguageSyncDeadline(test *testing.T) {
+	app, _, session, output := workspaceTestSession(test)
+	tab := &ideTab{path: "main.go", buf: editor.NewBuffer("package main")}
+	uri := func() string { return lsp.PathToURI(app.absPath(tab.path)) }
+	now := time.Now()
+	if session.syncBuffer(tab, uri, now) != 0 {
+		test.Fatal("首次打开应立即同步")
+	}
+	tab.buf.Set("package first")
+	if session.syncBuffer(tab, uri, now) != 250*time.Millisecond || session.syncBuffer(tab, uri, now.Add(200*time.Millisecond)) != 50*time.Millisecond {
+		test.Fatal("重复构建只应等候剩余时间")
+	}
+	if session.syncBuffer(tab, uri, now.Add(250*time.Millisecond)) != 0 {
+		test.Fatal("到期后应同步")
+	}
+	tab.buf.Set("package second")
+	if session.syncBuffer(tab, uri, now.Add(time.Second)) == 0 || !session.syncBufferNow(tab, uri()) || !session.barrier() {
+		test.Fatal("补全和保存应可提前同步")
+	}
+	if strings.Count(output.String(), "textDocument/didChange") != 2 || !strings.Contains(output.String(), "package second") {
+		test.Fatal("没有按期发送两次修改")
+	}
+}
+
 // 真实 gopls 走完整条链:启动 → didOpen → 诊断进问题面板与波浪线 → 转到定义 / 引用 / 补全 / 悬停。
 func TestLSPRealGopls(t *testing.T) {
 	if _, ok := lsp.ForFile("a.go").Find(); !ok {
