@@ -449,6 +449,9 @@ func (a *App) saveShortcuts() {
 	if !a.persistPrefs() {
 		return
 	}
+	if a.settingSave.afterSave != nil {
+		a.settingSave.revision++
+	}
 	store, revision := a.prefs, a.set.kbRev
 	a.bg("保存快捷键", func() func() {
 		err := store.Save()

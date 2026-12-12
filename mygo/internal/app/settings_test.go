@@ -2,6 +2,7 @@ package app
 
 import (
 	"math"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -92,18 +93,47 @@ func TestSettingTextCoalescesAndFlushes(test *testing.T) {
 	}
 }
 
+func TestSettingRestartWaitsForOtherSaves(test *testing.T) {
+	for _, subject := range []string{"窗口外观", "快捷键"} {
+		test.Run(subject, func(test *testing.T) {
+			dir := filepath.Join(test.TempDir(), "配置")
+			path := filepath.Join(dir, "settings.json")
+			app := New(Options{Prefs: prefs.Open(path)})
+			if err := os.WriteFile(dir, nil, 0o600); err != nil {
+				test.Fatal(err)
+			}
+			switch subject {
+			case "窗口外观":
+				app.changeWindowAppearance(map[string]any{kWindowOpacity: 85})
+			case "快捷键":
+				app.prefs.Update(map[string]any{prefKeyShortcut("test"): "Ctrl+K"})
+				app.set.kbRev++
+				app.saveShortcuts()
+			}
+			restarted := false
+			app.afterSettingsSaved(func() { restarted = true })
+			if restarted || app.settingSave.afterSave != nil {
+				test.Fatal("保存失败时不应重启，也不应在稍后自动重启")
+			}
+			if err := os.Rename(dir, dir+".bak"); err != nil {
+				test.Fatal(err)
+			}
+			app.afterSettingsSaved(func() { restarted = true })
+			stored := prefs.Open(path)
+			if !restarted || subject == "窗口外观" && stored.Int(kWindowOpacity, 0) != 85 || subject == "快捷键" && stored.Str(prefKeyShortcut("test"), "") != "Ctrl+K" {
+				test.Fatal("重新发起重启时应先写回待保存的设置")
+			}
+		})
+	}
+}
+
 // 密度与圆角实时改变令牌。
 func TestSettingsDensityRadius(t *testing.T) {
 	a, tt, _ := settingsApp(t, "appearance")
 	base := a.tk.Scheme.RowH
-	// 「密度与形状」在应用图标 / 菜单栏图标两组之后(设计稿顺序),要先把设置正文滚下去
-	scrollSettingsTo := func(y float32) {
-		a.set.mainSt.Y = y
-		tt.Frame()
-		tt.Frame()
-	}
-	scrollSettingsTo(math.MaxFloat32)
-	scrollSettingsTo(a.set.mainSt.Y - 400) // 滚到底后上移一屏,让「密度与形状」落进可视区
+	a.set.mainSt.Y = math.MaxFloat32
+	tt.Frame()
+	tt.Frame()
 	if err := tt.Click("紧凑"); err != nil {
 		t.Fatal(err)
 	}

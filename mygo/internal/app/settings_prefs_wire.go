@@ -56,12 +56,13 @@ func (a *App) queueSettingSave(subject, action string) {
 }
 
 func (a *App) afterSettingsSaved(next func()) {
-	if a.settingSave.saved == a.settingSave.revision {
+	extraPending := a.set.kbSaved < a.set.kbRev || a.look.saving || a.look.savePending || a.look.saveError
+	if !a.persistPrefs() || a.settingSave.saved == a.settingSave.revision && !extraPending {
 		next()
 		return
 	}
 	a.settingSave.afterSave = next
-	a.saveSettingPrefs()
+	a.queueSettingSave("偏好", "重启前写回")
 }
 
 func (a *App) saveSettingPrefs() {

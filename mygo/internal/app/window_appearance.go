@@ -235,6 +235,9 @@ func wallpaperError(err error) string {
 
 func (a *App) changeWindowAppearance(patch map[string]any) {
 	if a.persistPrefs() && a.prefs.Update(patch) {
+		if a.settingSave.afterSave != nil {
+			a.settingSave.revision++
+		}
 		a.syncWallpaper(false)
 		a.saveWindowAppearance()
 	}
