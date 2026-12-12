@@ -47,6 +47,7 @@ type Diagnostic struct {
 
 type PublishDiagnostics struct {
 	URI         string       `json:"uri"`
+	Version     *int         `json:"version,omitempty"`
 	Diagnostics []Diagnostic `json:"diagnostics"`
 }
 

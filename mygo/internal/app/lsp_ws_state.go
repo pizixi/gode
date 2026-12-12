@@ -1,8 +1,7 @@
 package app
 
 import (
-	"path/filepath"
-	"strings"
+	"context"
 
 	"gode/internal/lsp"
 )
@@ -13,10 +12,23 @@ type lspWsScan struct {
 	Checked  int
 	Total    int
 	pending  []string
+	cancel   context.CancelFunc
+	synced   map[string]bool
 	Source   string // 服务器 pull / 逐文件拉取 / 逐个打开扫描
 	Err      string
 	Server   string
 	Canceled bool
+}
+
+func (state *lspWsScan) stop() {
+	if state.cancel != nil {
+		state.cancel()
+		state.cancel = nil
+	}
+	state.pending, state.synced = nil, nil
+	if state.Scanning {
+		state.Canceled, state.Scanning = true, false
+	}
 }
 
 func (a *App) lspWsScanSt(key string) *lspWsScan {
@@ -61,9 +73,12 @@ func (a *App) lspRelFromURI(uri string) string {
 	if abs == "" || a.proj == "" {
 		return ""
 	}
-	rel, err := filepath.Rel(a.proj, abs)
-	if err != nil || strings.HasPrefix(rel, "..") {
+	if a.multiRoot() {
+		if rel, found := a.wsRelMulti(abs); found {
+			return rel
+		}
 		return ""
 	}
+	rel, _ := relUnder(a.proj, abs)
 	return rel
 }

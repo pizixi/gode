@@ -1,6 +1,7 @@
 package lsp
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"time"
@@ -122,54 +123,57 @@ func (c *Client) takePartials(token int64) []json.RawMessage {
 
 func (c *Client) appendPartial(token int64, chunk json.RawMessage) {
 	c.partMu.Lock()
-	if c.pullParts != nil {
-		c.pullParts[token] = append(c.pullParts[token], chunk)
+	if chunks, active := c.pullParts[token]; active {
+		c.pullParts[token] = append(chunks, chunk)
 	}
 	c.partMu.Unlock()
 }
 
-// WorkspaceDiagnostic 调用 workspace/diagnostic;支持 partialResultToken 与 previousResultId。
-func (c *Client) WorkspaceDiagnostic(caps DiagnosticCaps, previousResultID string, timeout time.Duration) (WorkspacePullResult, error) {
-	token := c.next.Add(1)
-	c.registerPartial(token)
-	params := map[string]any{
-		"identifier":         caps.Identifier,
-		"partialResultToken": token,
-	}
+func (client *Client) diagnosticRequest(ctx context.Context, method string, params map[string]any, previousResultID string, timeout time.Duration) (json.RawMessage, []json.RawMessage, error) {
+	token := client.next.Add(1)
+	client.registerPartial(token)
+	params["partialResultToken"] = token
 	if previousResultID != "" {
 		params["previousResultId"] = previousResultID
 	}
 	var raw json.RawMessage
-	err := c.Call("workspace/diagnostic", params, &raw, timeout)
-	chunks := c.takePartials(token)
-	for _, ch := range chunks {
-		raw = mergeWorkspacePull(raw, ch)
-	}
+	err := client.callContext(ctx, method, params, &raw, timeout)
+	return raw, client.takePartials(token), err
+}
+
+// WorkspaceDiagnostic 调用 workspace/diagnostic;支持 partialResultToken 与 previousResultId。
+func (c *Client) WorkspaceDiagnostic(caps DiagnosticCaps, previousResultID string, timeout time.Duration) (WorkspacePullResult, error) {
+	return c.WorkspaceDiagnosticContext(context.Background(), caps, previousResultID, timeout)
+}
+
+func (client *Client) WorkspaceDiagnosticContext(ctx context.Context, caps DiagnosticCaps, previousResultID string, timeout time.Duration) (WorkspacePullResult, error) {
+	params := map[string]any{"identifier": caps.Identifier}
+	raw, chunks, err := client.diagnosticRequest(ctx, "workspace/diagnostic", params, previousResultID, timeout)
 	if err != nil {
 		return WorkspacePullResult{}, err
+	}
+	for _, chunk := range chunks {
+		if err := ctx.Err(); err != nil {
+			return WorkspacePullResult{}, err
+		}
+		raw = mergeWorkspacePull(raw, chunk)
 	}
 	return parseWorkspacePull(raw), nil
 }
 
 // DocumentDiagnostic 对单个 URI 调用 textDocument/diagnostic。
 func (c *Client) DocumentDiagnostic(uri, previousResultID string, timeout time.Duration) (DocumentPullResult, error) {
-	token := c.next.Add(1)
-	c.registerPartial(token)
-	params := map[string]any{
-		"textDocument":       map[string]any{"uri": uri},
-		"partialResultToken": token,
-	}
-	if previousResultID != "" {
-		params["previousResultId"] = previousResultID
-	}
-	var raw json.RawMessage
-	err := c.Call("textDocument/diagnostic", params, &raw, timeout)
-	chunks := c.takePartials(token)
-	for _, ch := range chunks {
-		raw = ch // 文档级一般是整块替换
-	}
+	return c.DocumentDiagnosticContext(context.Background(), uri, previousResultID, timeout)
+}
+
+func (client *Client) DocumentDiagnosticContext(ctx context.Context, uri, previousResultID string, timeout time.Duration) (DocumentPullResult, error) {
+	params := map[string]any{"textDocument": map[string]any{"uri": uri}}
+	raw, chunks, err := client.diagnosticRequest(ctx, "textDocument/diagnostic", params, previousResultID, timeout)
 	if err != nil {
 		return DocumentPullResult{}, err
+	}
+	if len(chunks) > 0 {
+		raw = chunks[len(chunks)-1]
 	}
 	var res struct {
 		Kind             string       `json:"kind"`

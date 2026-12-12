@@ -2,10 +2,13 @@ package app
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 
+	"github.com/egoist/mygo/ui/editor"
 	"gode/internal/diag"
 	"gode/internal/lsp"
 	"gode/internal/workspace"
@@ -20,9 +23,7 @@ func (a *App) lspWorkspaceScan() {
 	if a.proj == "" || !a.lspOn() || !a.prefs.Bool("lsp.workspaceDiag", true) {
 		return
 	}
-	if a.lspH.wsPreparing != nil {
-		a.lspH.wsPreparing()
-	}
+	a.stopWorkspaceScans()
 	ctx, cancel := context.WithCancel(context.Background())
 	a.lspH.workspaceGen++
 	a.lspH.wsPreparing, a.lspH.wsScan, a.lspH.wsCutoff = cancel, nil, 0
@@ -124,253 +125,183 @@ func (a *App) resumeWorkspaceScan(key string, session *lspSess) {
 	if state == nil || state.pending == nil || session.state == lspStarting {
 		return
 	}
-	if session.state != lspReady || !a.lspOn() || !a.prefs.Bool("lsp.workspaceDiag", true) {
+	if session.state != lspReady || session.c == nil || !a.lspOn() || !a.prefs.Bool("lsp.workspaceDiag", true) {
 		delete(a.lspH.wsScan, key)
 		return
 	}
-	files, gen := state.pending, a.lspH.workspaceGen
+	files, client, fs, gen := state.pending, session.c, a.ide.fs, a.lspH.workspaceGen
+	mode, previous := a.lspWsMode(session), session.wsPrevID
+	ctx, cancel := context.WithCancel(context.Background())
+	state.cancel = cancel
 	state.pending = nil
-	state.Source = a.lspWsSourceLabel(a.lspWsMode(session))
-	a.bg("lsp.ws."+session.spec.ID, func() func() {
-		return a.lspWsRun(session, key, gen, files)
-	})
-}
-
-func (a *App) lspWsRun(s *lspSess, key string, gen int, files []string) func() {
-	mode := a.lspWsMode(s)
-	end := diag.SpanSlow("lsp", "工作区诊断", 8*time.Second, "server", s.spec.Name, "mode", mode)
-	var (
-		checked  int
-		errMsg   string
-		canceled bool
-	)
-	switch mode {
-	case "pull":
-		checked, errMsg = a.lspWsServerPull(s, key, gen)
-	case "docpull":
-		checked, errMsg, canceled = a.lspWsDocPull(s, key, gen, files)
-	default:
-		checked, errMsg, canceled = a.lspWsDidOpen(s, key, gen, files)
-	}
-	end()
-	source := a.lspWsSourceLabel(mode)
-	return func() {
-		if gen != a.lspH.workspaceGen {
-			return
-		}
-		if mode == "didopen" {
-			for _, rel := range files {
-				if ds := a.lspH.diags[rel]; len(ds) > 0 {
-					a.lspWsSetFile(key, rel, ds)
-				} else {
-					a.lspWsClearFile(rel)
+	state.Source = a.lspWsSourceLabel(mode)
+	var opened map[string]*editor.Buffer
+	if mode == "didopen" {
+		opened = make(map[string]*editor.Buffer)
+		for _, tabs := range [][]*ideTab{a.ide.tabs, a.ide.tabs2} {
+			for _, tab := range tabs {
+				if isFileTab(tab) && !tab.diff {
+					opened[tab.path] = tab.buf
 				}
 			}
 		}
-		st := a.lspWsScanSt(key)
-		st.Scanning = false
-		st.Checked = checked
-		st.Source = source
-		if errMsg != "" {
-			st.Err = errMsg
-		}
-		st.Canceled = canceled
-		if checked > 0 && errMsg == "" {
-			wsLog.Info("工作区诊断完成", "server", s.spec.Name, "mode", mode, "files", checked, "source", source)
-		}
-		a.lspH.gen++
-		a.redraw()
+		state.synced = make(map[string]bool)
 	}
+	current := func() bool {
+		return gen == a.lspH.workspaceGen && a.lspH.wsScan[key] == state && a.lspH.sess[key] == session && session.c == client && session.state == lspReady && !state.Canceled
+	}
+	progress := func(path string, diagnostics []lsp.Diagnostic, checked int) {
+		a.onUI(func() {
+			if !current() {
+				return
+			}
+			state.Checked = max(state.Checked, checked)
+			if mode == "didopen" {
+				state.synced[path] = true
+				diagnostics = a.lspH.diags[path]
+			}
+			a.updateWorkspaceDiagnostics(path, diagnostics)
+			a.lspH.gen++
+		})
+	}
+	a.bg("lsp.ws."+session.spec.ID, func() func() {
+		defer cancel()
+		defer diag.SpanSlow("lsp", "工作区诊断", 8*time.Second, "server", session.spec.Name, "mode", mode)()
+		var checked int
+		var pull lsp.WorkspacePullResult
+		var err error
+		if mode == "pull" {
+			pull, err = queuedDiagnostic(ctx, session, wsDiagTimeout, func(request context.Context) (lsp.WorkspacePullResult, error) {
+				return client.WorkspaceDiagnosticContext(request, client.Diag, previous, wsDiagTimeout)
+			})
+			checked = max(pull.FilesChecked, len(pull.ByURI))
+		} else {
+			checked, err = scanWorkspaceFiles(ctx, session, client, fs, files, opened, progress)
+		}
+		return func() {
+			if !current() {
+				return
+			}
+			state.cancel, state.Scanning, state.Checked = nil, false, checked
+			if err != nil {
+				state.Err = err.Error()
+				wsLog.Warn("工作区诊断失败", "server", session.spec.Name, "mode", mode, "err", err)
+			} else {
+				if mode == "pull" {
+					session.wsPrevID = pull.ResultID
+					for uri, diagnostics := range pull.ByURI {
+						if relative := a.lspRelFromURI(uri); relative != "" {
+							a.updateWorkspaceDiagnostics(relative, diagnostics)
+						}
+					}
+				}
+				wsLog.Info("工作区诊断完成", "server", session.spec.Name, "mode", mode, "files", checked)
+			}
+			a.lspH.gen++
+			a.redraw()
+		}
+	})
 }
 
-func (a *App) lspWsCanceled(gen int, s *lspSess) bool {
-	if gen != a.lspH.workspaceGen {
-		if s.c != nil {
-			s.c.CancelRequest(s.c.LastRequestID())
-		}
-		return true
-	}
-	return false
-}
-
-func (a *App) lspWsServerPull(s *lspSess, key string, gen int) (int, string) {
-	if s.c == nil {
-		return 0, "语言服务器未就绪"
-	}
-	prev := s.wsPrevID
-	var res lsp.WorkspacePullResult
+func queuedDiagnostic[Result any](ctx context.Context, session *lspSess, timeout time.Duration, call func(context.Context) (Result, error)) (Result, error) {
+	request, cancel := context.WithTimeout(ctx, timeout+2*time.Second)
+	defer cancel()
+	var result, empty Result
 	var err error
 	done := make(chan struct{})
-	s.do(func() {
+	if !session.do(func() {
 		defer close(done)
-		res, err = s.c.WorkspaceDiagnostic(s.c.Diag, prev, wsDiagTimeout)
-	})
+		result, err = call(request)
+	}) {
+		return empty, errors.New("诊断请求队列已满，请重新检查")
+	}
 	select {
 	case <-done:
-	case <-time.After(wsDiagTimeout + 2*time.Second):
-		err = errTimeout("workspace/diagnostic")
-		s.c.CancelRequest(s.c.LastRequestID())
+		return result, err
+	case <-request.Done():
+		if ctx.Err() != nil {
+			return empty, ctx.Err()
+		}
+		return empty, errors.New("等待语言服务器超时，请重新检查")
 	}
-	if a.lspWsCanceled(gen, s) {
-		return res.FilesChecked, ""
-	}
-	if err != nil {
-		wsLog.Warn("工作区 pull 失败", "server", s.spec.Name, "err", err.Error())
-		return res.FilesChecked, err.Error()
-	}
-	s.wsPrevID = res.ResultID
-	a.lspWsMergePull(s, key, res.ByURI)
-	return max(res.FilesChecked, len(res.ByURI)), ""
 }
 
-func (a *App) lspWsDocPull(s *lspSess, key string, gen int, files []string) (int, string, bool) {
-	if s.c == nil {
-		return 0, "语言服务器未就绪", false
-	}
-	n := 0
-	for i, rel := range files {
-		if a.lspWsCanceled(gen, s) {
-			return n, "", true
+func scanWorkspaceFiles(ctx context.Context, session *lspSess, client *lsp.Client, fs workspace.FS, files []string, opened map[string]*editor.Buffer, progress func(string, []lsp.Diagnostic, int)) (int, error) {
+	checked := 0
+	for _, relative := range files {
+		if err := ctx.Err(); err != nil {
+			return checked, err
 		}
-		a.onUI(func() {
-			st := a.lspWsScanSt(key)
-			st.Checked = i
-		})
-		uri := lsp.PathToURI(filepath.Join(a.proj, rel))
-		var docRes lsp.DocumentPullResult
-		var err error
-		done := make(chan struct{})
-		s.do(func() {
-			defer close(done)
-			docRes, err = s.c.DocumentDiagnostic(uri, "", 15*time.Second)
-		})
-		select {
-		case <-done:
-		case <-time.After(17 * time.Second):
-			err = errTimeout("textDocument/diagnostic")
-			s.c.CancelRequest(s.c.LastRequestID())
-		}
-		if a.lspWsCanceled(gen, s) {
-			return n, "", true
-		}
-		if err != nil {
-			wsLog.Warn("逐文件拉取失败", "path", rel, "err", err.Error())
-			return n, "超时 30 s", false
-		}
-		if len(docRes.Items) > 0 {
-			a.lspWsSetFile(key, rel, docRes.Items)
+		uri := lsp.PathToURI(fs.Abs(relative))
+		var diagnostics []lsp.Diagnostic
+		if client.Diag.DocumentPull {
+			const timeout = 15 * time.Second
+			result, err := queuedDiagnostic(ctx, session, timeout, func(request context.Context) (lsp.DocumentPullResult, error) {
+				return client.DocumentDiagnosticContext(request, uri, "", timeout)
+			})
+			if err != nil {
+				return checked, err
+			}
+			diagnostics = result.Items
 		} else {
-			a.lspWsClearFile(rel)
-		}
-		n++
-	}
-	a.onUI(func() {
-		st := a.lspWsScanSt(key)
-		st.Checked = n
-	})
-	return n, "", false
-}
-
-func (a *App) lspWsDidOpen(s *lspSess, key string, gen int, files []string) (int, string, bool) {
-	n := 0
-	for i, rel := range files {
-		if a.lspWsCanceled(gen, s) {
-			if s.c != nil {
-				s.c.CancelRequest(s.c.LastRequestID())
-			}
-			return n, "", true
-		}
-		a.onUI(func() {
-			st := a.lspWsScanSt(key)
-			st.Checked = i
-		})
-		text, ok := a.ide.fileText(rel)
-		if !ok {
-			continue
-		}
-		uri := lsp.PathToURI(filepath.Join(a.proj, rel))
-		done := make(chan struct{})
-		if !s.syncDiagnosticText(rel, uri, text, done) {
-			return n, "文档同步队列未就绪，请重新检查", false
-		}
-		select {
-		case <-done:
-		case <-time.After(10 * time.Second):
-			s.c.CancelRequest(s.c.LastRequestID())
-		}
-		n++
-	}
-	return n, "", false
-}
-
-func (a *App) lspWsMergePull(s *lspSess, key string, byURI map[string][]lsp.Diagnostic) {
-	a.onUI(func() {
-		if a.lspH.wsDiags == nil {
-			a.lspH.wsDiags = map[string][]lsp.Diagnostic{}
-		}
-		for uri, ds := range byURI {
-			rel := a.lspRelFromURI(uri)
-			if rel == "" {
-				continue
-			}
-			if len(ds) == 0 {
-				delete(a.lspH.wsDiags, rel)
+			var text string
+			if buffer, found := opened[relative]; found {
+				if buffer == nil {
+					continue
+				}
+				text = buffer.String()
 			} else {
-				a.lspH.wsDiags[rel] = ds
+				var err error
+				text, err = workspace.ReadLimitContext(ctx, fs, relative, 400<<10)
+				if err != nil || strings.IndexByte(text, 0) >= 0 {
+					continue
+				}
+			}
+			if err := ctx.Err(); err != nil {
+				return checked, err
+			}
+			done := make(chan struct{})
+			if !session.syncDiagnosticText(relative, uri, text, done) {
+				return checked, errors.New("文档同步队列未就绪，请重新检查")
+			}
+			select {
+			case <-done:
+			case <-ctx.Done():
+				return checked, ctx.Err()
+			case <-time.After(10 * time.Second):
+				return checked, errors.New("文档同步超时，请重新检查")
 			}
 		}
-		a.redraw()
-	})
-	_ = s
-	_ = key
+		checked++
+		progress(relative, diagnostics, checked)
+	}
+	return checked, nil
 }
 
-func (a *App) lspWsSetFile(key, rel string, ds []lsp.Diagnostic) {
-	a.onUI(func() {
-		if a.lspH.wsDiags == nil {
-			a.lspH.wsDiags = map[string][]lsp.Diagnostic{}
-		}
-		a.lspH.wsDiags[rel] = ds
-		a.lspH.gen++
-		a.redraw()
-	})
-	_ = key
+func (a *App) updateWorkspaceDiagnostics(path string, diagnostics []lsp.Diagnostic) {
+	if len(diagnostics) == 0 {
+		delete(a.lspH.wsDiags, path)
+		return
+	}
+	if a.lspH.wsDiags == nil {
+		a.lspH.wsDiags = make(map[string][]lsp.Diagnostic)
+	}
+	a.lspH.wsDiags[path] = diagnostics
 }
 
-func (a *App) lspWsClearFile(rel string) {
-	a.onUI(func() {
-		delete(a.lspH.wsDiags, rel)
-		a.redraw()
-	})
-}
-
-func errTimeout(method string) error {
-	return &diagTimeout{method: method}
-}
-
-type diagTimeout struct{ method string }
-
-func (e *diagTimeout) Error() string { return e.method + " 超时(30s)" }
-
-// cancelWorkspaceDiag 取消当前代次并通知各服务器。
-func (a *App) cancelWorkspaceDiag() {
-	a.lspH.workspaceGen++
+func (a *App) stopWorkspaceScans() {
 	if a.lspH.wsPreparing != nil {
 		a.lspH.wsPreparing()
 		a.lspH.wsPreparing = nil
 	}
-	for _, s := range a.lspH.sess {
-		if s.c != nil {
-			s.c.CancelRequest(s.c.LastRequestID())
-		}
+	for _, state := range a.lspH.wsScan {
+		state.stop()
 	}
-	for _, st := range a.lspH.wsScan {
-		if st.Scanning {
-			st.Canceled = true
-			st.Scanning = false
-			st.pending = nil
-		}
-	}
+}
+
+func (a *App) cancelWorkspaceDiag() {
+	a.lspH.workspaceGen++
+	a.stopWorkspaceScans()
 	wsLog.Info("用户取消工作区诊断")
 	a.redraw()
 }

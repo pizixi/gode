@@ -1,11 +1,124 @@
 package app
 
 import (
+	"bytes"
+	"context"
+	"io"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/ui/editor"
 	"gode/internal/lsp"
+	"gode/internal/workspace"
 )
+
+func workspaceTestSession(test *testing.T) (*App, string, *lspSess, *bytes.Buffer) {
+	test.Helper()
+	app := New(Options{})
+	app.proj = test.TempDir()
+	app.ide.useFS(workspace.NewOS(app.proj), nil, nil)
+	input, writer := io.Pipe()
+	output := &bytes.Buffer{}
+	client := lsp.NewClient(input, output, lsp.Handlers{})
+	session := &lspSess{root: app.proj, spec: lsp.ForFile("main.go"), state: lspReady, c: client, docs: make(map[string]*lspDoc)}
+	key := app.proj + "|" + session.spec.ID
+	app.lspH.sess = map[string]*lspSess{key: session}
+	test.Cleanup(func() {
+		writer.Close()
+		<-client.Done()
+		if session.q != nil {
+			close(session.q)
+		}
+	})
+	return app, key, session, output
+}
+
+func TestWorkspaceCancelPreparationLeavesEditorAlone(test *testing.T) {
+	app, _, _, output := workspaceTestSession(test)
+	ctx, cancel := context.WithCancel(test.Context())
+	defer cancel()
+	app.lspH.wsPreparing = cancel
+	app.cancelWorkspaceDiag()
+	if ctx.Err() == nil || app.anyWsScanning() || output.Len() != 0 {
+		test.Fatal("准备期间没有诊断请求，取消扫描不应向语言服务发送任何取消消息")
+	}
+}
+
+func TestWorkspaceResumeLateDiagnostics(test *testing.T) {
+	app, key, session, output := workspaceTestSession(test)
+	if err := os.Mkdir(filepath.Join(app.proj, "src"), 0o755); err != nil {
+		test.Fatal(err)
+	}
+	const file = "src/main.go"
+	if err := os.WriteFile(app.ide.fs.Abs(file), []byte("package demo"), 0o600); err != nil {
+		test.Fatal(err)
+	}
+	app.ide.tabs = []*ideTab{{id: "diff:" + file, path: file, diff: true}}
+	app.ide.tabs2 = []*ideTab{
+		{id: "draft.go", path: "draft.go", buf: editor.NewBuffer("package unsaved")},
+		{id: "diff:draft.go", path: "draft.go", diff: true},
+	}
+	app.ide.filesCache = []string{file, "draft.go"}
+	session.state = lspStarting
+	app.lspWorkspaceScan()
+	if !app.anyWsScanning() || output.Len() > 0 {
+		test.Fatal("服务启动前应等待，不应直接发送文档")
+	}
+	session.state = lspReady
+	app.resumeWorkspaceScan(key, session)
+	app.drainUI()
+	if app.anyWsScanning() || !strings.Contains(output.String(), "package unsaved") || !strings.Contains(output.String(), "package demo") {
+		test.Fatal("就绪后应同时发送未保存的分栏内容与磁盘文件")
+	}
+	if len(app.ide.textCache) != 0 {
+		test.Error("工作区诊断不应读写界面线程的正文缓存")
+	}
+	message := lsp.PublishDiagnostics{URI: lsp.PathToURI(app.ide.fs.Abs(file)), Diagnostics: []lsp.Diagnostic{{Severity: 1, Message: "示例"}}}
+	app.lspDiags(session, message)
+	if len(app.lspH.wsDiags[file]) != 1 {
+		test.Fatal("文件发送完毕后才推送的诊断也应出现在本轮结果中")
+	}
+	app.lspWorkspaceScan()
+	app.drainUI()
+	current, previous := 2, 1
+	message.Version = &current
+	app.lspDiags(session, message)
+	app.lspDiags(session, lsp.PublishDiagnostics{URI: message.URI, Version: &previous})
+	if len(app.lspH.wsDiags[file]) != 1 || len(app.lspH.diags[file]) != 1 {
+		test.Fatal("上一版本迟到的空诊断不能清除新一轮的结果")
+	}
+	app.lspDiags(session, lsp.PublishDiagnostics{URI: message.URI})
+	if len(app.lspH.wsDiags) != 0 {
+		test.Fatal("空诊断应清除对应文件的旧结果")
+	}
+	app.ide.filesCache = []string{}
+	app.lspWorkspaceScan()
+	app.lspDiags(session, message)
+	if len(app.lspH.wsDiags) != 0 {
+		test.Fatal("前一轮的文件不能污染新的检查范围")
+	}
+}
+
+func TestWorkspaceRescanDropsQueuedProgress(test *testing.T) {
+	app, key, _, _ := workspaceTestSession(test)
+	const file = "main.go"
+	app.ide.tabs = []*ideTab{{id: file, path: file, buf: editor.NewBuffer("package main")}}
+	app.ide.filesCache = []string{file}
+	app.lspH.diags = map[string][]lsp.Diagnostic{file: {{Severity: 1, Message: "上一轮"}}}
+	app.lspWorkspaceScan()
+	if app.lspH.wsScan[key] == nil {
+		test.Fatal("首次扫描应产生待回传的进度")
+	}
+	app.ide.filesCache = []string{}
+	app.lspWorkspaceScan()
+	app.drainUI()
+	if app.lspH.wsScan[key] != nil || len(app.lspH.wsDiags) != 0 {
+		test.Fatal("重新检查后不应回填上一轮进度或结果")
+	}
+}
 
 func TestWorkspaceLimitCompatibility(test *testing.T) {
 	app := New(Options{})

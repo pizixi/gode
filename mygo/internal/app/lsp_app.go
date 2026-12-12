@@ -154,9 +154,7 @@ func lspStop(c *lsp.Client, cmd *exec.Cmd) {
 // lspReset 项目切换 / 退出时结束所有服务器。
 func (a *App) lspReset() {
 	a.closeCompletion()
-	if a.lspH.wsPreparing != nil {
-		a.lspH.wsPreparing()
-	}
+	a.stopWorkspaceScans()
 	for _, s := range a.lspH.sess {
 		lspStop(s.c, s.cmd)
 	}
@@ -277,6 +275,9 @@ func (a *App) lspRetry(s *lspSess) {
 	for k, v := range a.lspH.sess {
 		if v == s {
 			delete(a.lspH.sess, k)
+			if state := a.lspH.wsScan[k]; state != nil {
+				state.stop()
+			}
 			delete(a.lspH.wsScan, k)
 		}
 	}
@@ -394,13 +395,22 @@ func (a *App) lspSaved(rel string) {
 // ───────── 诊断 ─────────
 
 func (a *App) lspDiags(s *lspSess, p lsp.PublishDiagnostics) {
-	abs := lsp.URIToPath(p.URI)
-	if abs == "" {
+	key := s.root + "|" + s.spec.ID
+	if a.lspH.sess[key] != s {
 		return
 	}
-	rel, err := filepath.Rel(a.proj, abs)
-	if err != nil || strings.HasPrefix(rel, "..") {
+	rel := a.lspRelFromURI(p.URI)
+	if rel == "" {
 		return
+	}
+	if p.Version != nil {
+		s.docsMu.Lock()
+		doc := s.docs[rel]
+		stale := doc != nil && *p.Version < doc.ver
+		s.docsMu.Unlock()
+		if stale {
+			return
+		}
 	}
 	if a.lspH.diags == nil {
 		a.lspH.diags = map[string][]lsp.Diagnostic{}
@@ -409,6 +419,9 @@ func (a *App) lspDiags(s *lspSess, p lsp.PublishDiagnostics) {
 		delete(a.lspH.diags, rel)
 	} else {
 		a.lspH.diags[rel] = p.Diagnostics
+	}
+	if state := a.lspH.wsScan[key]; state != nil && state.synced[rel] {
+		a.updateWorkspaceDiagnostics(rel, p.Diagnostics)
 	}
 	a.lspH.gen++
 	a.redraw()

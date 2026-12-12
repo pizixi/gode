@@ -69,6 +69,14 @@ Windows x64、Go 1.27.4、Xeon E3-1240 V2。`go test -run '^$' -bench '^Benchmar
 
 前三项不计文件打开和语言服务。迷你地图关闭作用域并选中一个字节，隔离同词扫描；过滤用预先枚举的内存清单。重绘由 MyGo `ui.Tester` 在无窗口环境预热后执行，不能推算整机帧率或真实输入延迟。仅虚拟化后，交替过滤曾增加到 586,520 B/op，随后按命中数预分配，复测得到表中结果。
 
+## Windows 集中验证（2026-12-12）
+
+- Windows x64、Go 1.27.4。工具链 `gofmt -l .` 无输出，`go build ./...`、`go vet ./...` 通过。`node --check` 逐个检查设计稿 `app.js`、`ide.js`、`status.js` 通过。
+- 首次按系统默认 Git 配置运行时，`internal/vcs` 另有三项失败，涉及提交身份和换行。复跑仅在测试进程里设置 Git 测试身份、`core.autocrlf=false` 和独立的 `GODE_HOME`，不修改用户配置。相同条件下，对照 `437420f` 与本轮的 `go test -count=1 ./...`：均为 15 个包通过、7 个包无用例、3 个包失败；失败的顶层用例由 35 项变为 32 项。余下 32 项在基线均有同名失败，不能据此断言每项根因相同。
+- 余下失败分布：`internal/app` 24 项（包括临时目录占用、平台相关界面断言、终端和工作台交互），`internal/lsp` 3 项（路径 URI、Node 版本排序、归档路径校验），`internal/term` 5 项（依赖 `/bin/sh`）。本轮修正了外观设置回归用例过时的滚动位置，工作区诊断的两项忽略规则测试也不再启动真实语言服务器。
+- 设置 `CGO_ENABLED=1`，用 `go test -race -ldflags=-linkmode=external -count=1` 对 `internal/app`、`internal/lsp`、`internal/search`、`internal/prefs` 和 `internal/workspace` 的相关用例做聚焦检查：81 个顶层用例通过，无跳过。覆盖设置保存与重启失败、过滤导航、目录搜索和替换、长行与同词高亮、扫描上限、取消请求和迟到回传。语言服务取消测试使用本地模拟连接。未对全仓执行竞态检查。
+- 全量测试未通过，未启动开发版、未使用 computer use 点击或截图。真实窗口交互未测试。
+
 ## Windows 集中验证（`2ba5cec`）
 
 - Windows x64、Go 1.27.4：工具链的 `gofmt -l .` 无输出，`go vet ./...`、`go build ./...` 通过。以隔离的 `GODE_HOME` 及测试专用 Git 配置（身份和 `core.autocrlf=false`）运行 `go test -count=1 ./...`：15 个包通过，7 个包无用例，3 个包失败；没有跳过应用包。

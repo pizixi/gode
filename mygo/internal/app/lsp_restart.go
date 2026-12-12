@@ -11,6 +11,9 @@ func (a *App) lspOnCrash(key string, s *lspSess) {
 	if hub.sess[key] != s {
 		return
 	}
+	if state := hub.wsScan[key]; state != nil {
+		state.stop()
+	}
 	if s.restarts >= 3 {
 		s.state, s.err = lspFailed, "连续崩溃,已停止自动重启"
 		a.outAppend(outLSP, s.spec.Name+" 已停止:查看日志")
