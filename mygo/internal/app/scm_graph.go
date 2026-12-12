@@ -176,7 +176,7 @@ func (a *App) graphView(c *ui.Context) {
 		}
 		a.graphBigRow(c, i, s.log[i], gr, gw, true)
 	}).Grow(1).MinHeight(0).TrackScroll(&s.graphSt)
-	kit.ApplyNativeScroll(list, "graph-scroll", &s.graphSt, false, true)
+	kit.ApplyNativeScroll(c, list, &s.graphSt, false, true)
 	a.graphDetail(c)
 }
 

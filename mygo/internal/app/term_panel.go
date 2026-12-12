@@ -467,7 +467,7 @@ func (a *App) termViewport(c *ui.Context, tp *termPanel, draw func()) {
 	bounds := view.Bounds()
 	tp.viewH, tp.viewTop = bounds.H, bounds.Y-tp.bodyR.Y
 	a.scrollTermSelection(c, tp)
-	kit.ApplyNativeScroll(view.TrackScroll(&tp.st), key, &tp.st, false, true).Children(func() {
+	kit.ApplyNativeScroll(c, view.TrackScroll(&tp.st), &tp.st, false, true).Children(func() {
 		ui.Column(c).Padding(padYTerm, padXTerm).Children(draw)
 	})
 }

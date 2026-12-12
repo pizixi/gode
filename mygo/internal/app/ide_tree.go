@@ -182,7 +182,7 @@ func (a *App) treeViewport(c *ui.Context) ui.Element {
 			a.treeLineAt(c, lines[i], i, fileDir)
 		}
 	}).Grow(1).MinHeight(0).TrackScroll(&d.treeSt)
-	return kit.ApplyNativeScroll(sideScrollEdge(c, list), "files", &d.treeSt, false, true)
+	return kit.ApplyNativeScroll(c, sideScrollEdge(c, list), &d.treeSt, false, true)
 }
 
 func (a *App) fileTreeSections(c *ui.Context, outerH float32) {

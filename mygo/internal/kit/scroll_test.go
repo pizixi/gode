@@ -49,35 +49,27 @@ func TestShiftWheelViaScrollBoth(t *testing.T) {
 }
 
 func TestScrollBarHidesAfterIdle(t *testing.T) {
-	Use(theme.Resolve(theme.Palettes[0], theme.Schemes[0], ""))
-	SetScrollbarMode(ScrollbarAutoHide)
 	base := time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)
-	defer SetScrollClock(nil)
-	SetScrollClock(func() time.Time { return base })
+	var slot scrollSlot
 	st := &ui.ScrollState{}
-	if scrollShown("idle-test", st, false) {
+	if shown, delay := slot.visibility(base, st, false); shown || delay != 0 {
 		t.Fatal("刚出现、没有滚动过,不应显示滚动条")
 	}
 	st.Y = 40 // 偏移变化 = 有滚动(键盘 / 拖动 / 程序也算)
-	if !scrollShown("idle-test", st, false) {
-		t.Fatal("滚动后应显示滚动条")
+	if shown, delay := slot.visibility(base, st, false); !shown || delay != 3*time.Second {
+		t.Fatal("滚动后应显示滚动条并安排三秒后刷新")
 	}
-	SetScrollClock(func() time.Time { return base.Add(2900 * time.Millisecond) })
-	if !scrollShown("idle-test", st, false) {
-		t.Fatal("静止 2.9 秒内应仍显示")
+	if shown, delay := slot.visibility(base.Add(2900*time.Millisecond), st, false); !shown || delay != 100*time.Millisecond {
+		t.Fatal("静止 2.9 秒后只需等待剩余时间")
 	}
-	if !ScrollFrameActive(base.Add(2900 * time.Millisecond)) {
-		t.Fatal("等待隐藏期间应请求续帧")
-	}
-	SetScrollClock(func() time.Time { return base.Add(3100 * time.Millisecond) })
-	if scrollShown("idle-test", st, false) {
+	if shown, delay := slot.visibility(base.Add(3*time.Second), st, false); shown || delay != 0 {
 		t.Fatal("静止满 3 秒应隐藏")
 	}
-	// 指针停在滚动条轨道上:不论多久都保持显示;指针离开后恢复计时
-	setScrollEdge("idle-test", true)
-	SetScrollClock(func() time.Time { return base.Add(30 * time.Second) })
-	if !scrollShown("idle-test", st, true) {
-		t.Fatal("指针停在滚动条上应一直显示")
+	if shown, delay := slot.visibility(base.Add(30*time.Second), st, true); !shown || delay != 0 {
+		t.Fatal("停在轨道上应一直显示且无需计时")
+	}
+	if shown, delay := slot.visibility(base.Add(time.Minute), st, false); !shown || delay != scrollIdle {
+		t.Fatal("离开轨道后应重新计时")
 	}
 }
 
@@ -85,8 +77,13 @@ func TestScrollBarModeAppliesFlags(t *testing.T) {
 	Use(theme.Resolve(theme.Palettes[0], theme.Schemes[0], ""))
 	defer SetScrollbarMode(ScrollbarAutoHide)
 	var st ui.ScrollState
+	var slot *scrollSlot
+	builds := 0
 	build := func(c *ui.Context) {
-		VScroll(c).Key("flag-test").TrackScroll(&st).Width(200).Height(100).Children(func() {
+		builds++
+		view := VScroll(c).Key("flag-test").TrackScroll(&st).Width(200).Height(100).buildScroll()
+		slot = scrollSlotFor(view)
+		view.Children(func() {
 			ui.Box(c).Width(100).Height(600).Shrink(0)
 		})
 	}
@@ -95,21 +92,25 @@ func TestScrollBarModeAppliesFlags(t *testing.T) {
 	tt.Frame()
 	tt.Scroll(100, 50, 0, 40)
 	tt.Frame()
-	if !scrollShown("flag-test", &st, false) {
+	if !slot.hideAt.After(tt.Now()) {
 		t.Fatal("滚动后应进入显示期")
 	}
 	tt.Move(198, 50) // 右边缘 = 滚动条轨道
-	scrollMu.Lock()
-	edge := scrollSlots["flag-test"].edge
-	scrollMu.Unlock()
-	if !edge {
+	if !slot.edge {
 		t.Fatal("指针移到右边缘应记为在滚动条上")
 	}
 	tt.Move(50, 50)
-	scrollMu.Lock()
-	edge = scrollSlots["flag-test"].edge
-	scrollMu.Unlock()
-	if edge {
+	if slot.edge {
 		t.Fatal("指针离开边缘应清除")
+	}
+	tt.Advance(time.Second)
+	before := builds
+	tt.Advance(time.Second)
+	if builds != before {
+		t.Fatal("等待滚动条隐藏期间不应持续重建")
+	}
+	tt.Advance(time.Second)
+	if builds == before || slot.hideAt.After(tt.Now()) {
+		t.Fatal("到期后应唤醒并隐藏滚动条")
 	}
 }

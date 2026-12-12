@@ -96,7 +96,7 @@ func sideVScroll(c *ui.Context, key string, state *ui.ScrollState) ui.Element {
 	if state != nil {
 		scroll.TrackScroll(state)
 	}
-	return kit.ApplyNativeScroll(scroll, key, state, false, true)
+	return kit.ApplyNativeScroll(c, scroll, state, false, true)
 }
 
 func navTitle(id string) string {

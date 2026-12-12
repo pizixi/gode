@@ -294,9 +294,6 @@ func (a *App) View(c *ui.Context) {
 	}
 	a.autosave()
 	a.extmodTick()
-	if kit.ScrollFrameActive(a.now()) {
-		a.frameSoon()
-	}
 	focusBefore := a.focusEditor
 	a.root(c)
 	if session := a.completion; session != nil && (!a.currentCompletion(session) || a.win != nil && focusBefore != session.tab && !session.tab.st.Focused()) {

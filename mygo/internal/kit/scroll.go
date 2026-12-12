@@ -161,7 +161,7 @@ func (b *ScrollBuilder) buildScroll() ui.Element {
 		el = el.OnShortcut(sc.mods, sc.key, sc.fn)
 	}
 	h, v := b.axes()
-	return applyScrollPolicy(el, b.id, b.st, h, v)
+	return applyScrollPolicy(b.c, el, b.id != "", b.st, h, v)
 }
 
 // Children 构建滚动内容。
@@ -170,6 +170,6 @@ func (b *ScrollBuilder) Children(fn func()) {
 }
 
 // ApplyNativeScroll 给已有的 ui.Scroll / ScrollHorizontal / ScrollBoth 挂上滚动条策略与活动追踪(需保留 Bounds 等 API 时用)。
-func ApplyNativeScroll(el ui.Element, id string, st *ui.ScrollState, horiz, vert bool) ui.Element {
-	return applyScrollPolicy(el, id, st, horiz, vert)
+func ApplyNativeScroll(ctx *ui.Context, el ui.Element, st *ui.ScrollState, horiz, vert bool) ui.Element {
+	return applyScrollPolicy(ctx, el, true, st, horiz, vert)
 }

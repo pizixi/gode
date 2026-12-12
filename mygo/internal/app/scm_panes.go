@@ -120,5 +120,5 @@ func (a *App) scmGraphList(c *ui.Context, viewH float32) {
 		ui.Column(c).Key("scm-cr-" + cm.Hash).Children(func() { a.scmCommitRow(c, i, cm, s.rows[i], gw, drop) })
 		a.navDropAt = saveAt
 	}).Grow(1).MinHeight(0).TrackScroll(&s.sideSt)
-	kit.ApplyNativeScroll(sideScrollEdge(c, list), "scm-graph", &s.sideSt, false, true)
+	kit.ApplyNativeScroll(c, sideScrollEdge(c, list), &s.sideSt, false, true)
 }
