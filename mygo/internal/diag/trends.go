@@ -5,12 +5,44 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"runtime"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 )
+
+type history[Point any] struct {
+	points []Point
+	oldest int
+}
+
+func newHistory[Point any](limit int) history[Point] {
+	return history[Point]{points: make([]Point, 0, limit)}
+}
+
+func (buffer *history[Point]) add(point Point) {
+	if len(buffer.points) < cap(buffer.points) {
+		buffer.points = append(buffer.points, point)
+		return
+	}
+	buffer.points[buffer.oldest] = point
+	buffer.oldest = (buffer.oldest + 1) % len(buffer.points)
+}
+
+func (buffer *history[Point]) recent(age int) Point {
+	count := len(buffer.points)
+	if count == 0 {
+		var empty Point
+		return empty
+	}
+	index := max(count-1-age, 0)
+	return buffer.points[(buffer.oldest+index)%count]
+}
+
+func (buffer *history[Point]) snapshot() []Point {
+	result := make([]Point, 0, len(buffer.points))
+	result = append(result, buffer.points[buffer.oldest:]...)
+	return append(result, buffer.points[:buffer.oldest]...)
+}
 
 // TrendPoint 每 5 秒一次的资源趋势点(内存 / CPU / 协程)。
 type TrendPoint struct {
@@ -26,10 +58,7 @@ const trendKeep1h = 720 // 1 小时 @ 5s
 
 var (
 	trendMu      sync.Mutex
-	trendPts     []TrendPoint
-	trendStarted atomic.Bool
-	runCPU       float64
-	runCPUMu     sync.Mutex
+	trendPts     = newHistory[TrendPoint](trendKeep1h)
 	firstFrameAt time.Time
 	firstFrameMu sync.Mutex
 	bootStarted  time.Time
@@ -61,75 +90,38 @@ func BootMetrics() (coldStart time.Duration, ok bool) {
 	return ff.Sub(bootStarted), true
 }
 
-// StartTrendSampler 启动 5 秒趋势采样(重复调用无效)。
-func StartTrendSampler() {
-	if !trendStarted.CompareAndSwap(false, true) {
-		return
-	}
-	go func() {
-		defer Recover("diag.trendSampler")
-		for {
-			time.Sleep(5 * time.Second)
-			pt := takeTrendPoint()
-			trendMu.Lock()
-			trendPts = append(trendPts, pt)
-			if len(trendPts) > trendKeep1h {
-				trendPts = trendPts[len(trendPts)-trendKeep1h:]
-			}
-			trendMu.Unlock()
-		}
-	}()
-}
-
-func takeTrendPoint() TrendPoint {
-	var ms runtime.MemStats
-	runtime.ReadMemStats(&ms)
-	cpu := sampleProcessCPU()
-	runCPUMu.Lock()
-	runCPU = cpu
-	runCPUMu.Unlock()
+func recordTrend(sample Sample) {
 	var avgBuild time.Duration
-	for _, s := range Stats() {
-		if s.Name == "app.构建界面" && s.Count > 0 {
-			avgBuild = s.Mean()
-			break
-		}
+	statsMu.Lock()
+	if build := stats["app.构建界面"]; build != nil {
+		avgBuild = build.Mean()
 	}
-	return TrendPoint{
-		At:         time.Now(),
-		CPU:        cpu,
-		RSS:        sampleProcessRSS(),
-		HeapAlloc:  ms.HeapAlloc,
-		Goroutines: runtime.NumGoroutine(),
+	statsMu.Unlock()
+	trendMu.Lock()
+	trendPts.add(TrendPoint{
+		At:         sample.At,
+		CPU:        sample.CPU,
+		RSS:        sample.RSS,
+		HeapAlloc:  sample.HeapAlloc,
+		Goroutines: sample.Goroutines,
 		FrameBuild: avgBuild,
-	}
+	})
+	trendMu.Unlock()
 }
 
 // Trends 返回趋势点副本(最旧在前)。window 为 0 表示全部(最多 1 小时)。
 func Trends(window time.Duration) []TrendPoint {
 	trendMu.Lock()
-	defer trendMu.Unlock()
-	if len(trendPts) == 0 {
-		return nil
-	}
+	points := trendPts.snapshot()
+	trendMu.Unlock()
 	if window <= 0 {
-		return append([]TrendPoint(nil), trendPts...)
+		return points
 	}
 	cut := time.Now().Add(-window)
-	out := make([]TrendPoint, 0, len(trendPts))
-	for _, p := range trendPts {
-		if !p.At.Before(cut) {
-			out = append(out, p)
-		}
+	for len(points) > 0 && points[0].At.Before(cut) {
+		points = points[1:]
 	}
-	return out
-}
-
-// CurrentCPU 返回最近一次趋势采样的 CPU%。
-func CurrentCPU() float64 {
-	runCPUMu.Lock()
-	defer runCPUMu.Unlock()
-	return runCPU
+	return points
 }
 
 // ChartData 是趋势图序列。
@@ -169,13 +161,16 @@ func PerformanceSnapshotJSON() []byte {
 	if len(top) > 20 {
 		top = top[:20]
 	}
+	trendMu.Lock()
+	count := len(trendPts.points)
+	trendMu.Unlock()
 	snap := map[string]any{
 		"frames":      fm,
 		"coldStartMs": cold.Milliseconds(),
-		"trendCount":  len(Trends(0)),
+		"trendCount":  count,
 		"statsTop":    top,
 		"counters":    Counters(),
-		"cpuNow":      CurrentCPU(),
+		"cpuNow":      LatestSample().CPU,
 	}
 	b, err := json.MarshalIndent(snap, "", "  ")
 	if err != nil {
@@ -187,11 +182,9 @@ func PerformanceSnapshotJSON() []byte {
 // ResetTrends 清空趋势(测试与重置)。
 func ResetTrends() {
 	trendMu.Lock()
-	trendPts = nil
+	trendPts.points = trendPts.points[:0]
+	trendPts.oldest = 0
 	trendMu.Unlock()
-	runCPUMu.Lock()
-	runCPU = 0
-	runCPUMu.Unlock()
 }
 
 // FormatCPU 格式化为一位小数的百分比。
@@ -201,9 +194,6 @@ func FormatCPU(p float64) string {
 	}
 	return fmt.Sprintf("%.1f%%", p)
 }
-
-// ReadProcRSS 当前进程 RSS(字节)。
-func ReadProcRSS() uint64 { return sampleProcessRSS() }
 
 // LogViewLine 是日志查看器的一行。
 type LogViewLine struct {

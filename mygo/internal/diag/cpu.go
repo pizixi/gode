@@ -3,8 +3,10 @@
 package diag
 
 import (
+	"context"
 	"os"
 	"os/exec"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -18,29 +20,21 @@ var (
 	lastRusageAt  time.Time
 )
 
-// sampleProcessCPU 返回本进程 CPU 占用(100=单核满载);先 ps,失败则用 rusage 增量。
-func sampleProcessCPU() float64 {
-	if v := psFloat("pcpu"); v >= 0 {
-		return v
-	}
-	return rusageCPUPercent()
-}
-
-func psFloat(field string) float64 {
-	out, err := exec.Command("ps", "-o", field+"=", "-p", strconv.Itoa(os.Getpid())).Output()
-	if err != nil {
-		return -1
-	}
-	f, err := strconv.ParseFloat(strings.TrimSpace(string(out)), 64)
-	if err != nil {
-		return -1
-	}
-	return f
-}
-
-// sampleProcessRSS 当前常驻内存(字节);macOS ps rss 单位为 KB。
 func sampleProcessRSS() uint64 {
-	out, err := exec.Command("ps", "-o", "rss=", "-p", strconv.Itoa(os.Getpid())).Output()
+	if runtime.GOOS == "linux" {
+		if data, err := os.ReadFile("/proc/self/statm"); err == nil {
+			fields := strings.Fields(string(data))
+			if len(fields) > 1 {
+				if pages, err := strconv.ParseUint(fields[1], 10, 64); err == nil {
+					return pages * uint64(os.Getpagesize())
+				}
+			}
+		}
+	}
+	defer SpanSlow("diag", "查询进程内存", 250*time.Millisecond)()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "ps", "-o", "rss=", "-p", strconv.Itoa(os.Getpid())).Output()
 	if err == nil {
 		if kb, err := strconv.ParseUint(strings.TrimSpace(string(out)), 10, 64); err == nil && kb > 0 {
 			return kb * 1024
@@ -48,6 +42,9 @@ func sampleProcessRSS() uint64 {
 	}
 	var ru syscall.Rusage
 	_ = syscall.Getrusage(syscall.RUSAGE_SELF, &ru)
+	if runtime.GOOS == "linux" {
+		return uint64(ru.Maxrss) * 1024
+	}
 	return uint64(ru.Maxrss)
 }
 
@@ -55,9 +52,11 @@ func timevalDur(t syscall.Timeval) time.Duration {
 	return time.Duration(t.Sec)*time.Second + time.Duration(t.Usec)*time.Microsecond
 }
 
-func rusageCPUPercent() float64 {
+func sampleProcessCPU() float64 {
 	var ru syscall.Rusage
-	_ = syscall.Getrusage(syscall.RUSAGE_SELF, &ru)
+	if err := syscall.Getrusage(syscall.RUSAGE_SELF, &ru); err != nil {
+		return 0
+	}
 	cpu := timevalDur(ru.Utime) + timevalDur(ru.Stime)
 	now := time.Now()
 	cpuMu.Lock()
@@ -69,7 +68,7 @@ func rusageCPUPercent() float64 {
 	dt := now.Sub(lastRusageAt)
 	dCPU := cpu - lastRusageCPU
 	lastRusageCPU, lastRusageAt = cpu, now
-	if dt <= 0 {
+	if dt <= 0 || dCPU < 0 {
 		return 0
 	}
 	return float64(dCPU) / float64(dt) * 100

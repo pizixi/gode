@@ -110,6 +110,8 @@ type settingsState struct {
 	perfHover    map[string]int
 	perfSlowOpen map[string]bool
 	perfProcOpen bool
+	perfProcBusy bool
+	perfProcAt   time.Time
 }
 
 func (a *App) setTabByID(id string) *setTabDef {

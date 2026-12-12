@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"runtime/debug"
+	"runtime/metrics"
 	"strconv"
 	"strings"
 	"sync"
@@ -57,8 +59,6 @@ func Init(o Options) {
 	}
 	go heartbeatLoop()
 	StartSampler()
-	StartTrendSampler()
-	StartProctreeSampler()
 }
 
 // heartbeatLoop 每 5 秒刷新运行标记的心跳时间(刚走过 CleanExit 时暂停,见 heartbeatTick)。
@@ -226,7 +226,7 @@ const sampleKeep = 300 // 保留 5 分钟(每秒一次)
 
 var (
 	sampleMu sync.Mutex
-	samples  []Sample
+	samples  = newHistory[Sample](sampleKeep)
 	started  atomic.Bool
 )
 
@@ -238,65 +238,81 @@ func StartSampler() {
 	}
 	go func() {
 		defer Recover("diag.sampler")
-		var lastWarnG, lastWarnH time.Time
-		for {
-			time.Sleep(time.Second)
-			s := takeSample()
+		ticker := time.NewTicker(time.Second)
+		defer ticker.Stop()
+		var lastWarnG, lastWarnH, recheck time.Time
+		var before, peak uint64
+		var gc debug.GCStats
+		for tick := 0; ; tick++ {
+			s := takeSample(&gc)
 			sampleMu.Lock()
-			samples = append(samples, s)
-			if len(samples) > sampleKeep {
-				samples = samples[len(samples)-sampleKeep:]
-			}
-			old := samples[0]
-			if len(samples) > 30 {
-				old = samples[len(samples)-30]
-			}
+			samples.add(s)
+			old := samples.recent(29)
 			sampleMu.Unlock()
+			if tick%5 == 0 {
+				recordTrend(s)
+			}
 			if s.Goroutines > 500 && time.Since(lastWarnG) > time.Minute {
 				lastWarnG = time.Now()
 				write(LevelWarn, "monitor", "goroutine 数量偏多,可能泄漏", []any{"数量", s.Goroutines})
 			}
-			if s.HeapAlloc > old.HeapAlloc+128<<20 && time.Since(lastWarnH) > time.Minute {
-				lastWarnH = time.Now()
+			if !recheck.IsZero() && !s.At.Before(recheck) {
+				recheck = time.Time{}
+				if s.HeapAlloc > before+96<<20 {
+					write(LevelWarn, "monitor", "堆内存涨上去后 15 秒仍未回落,疑似泄漏", []any{"峰值", fmtBytes(peak), "现在", fmtBytes(s.HeapAlloc), "之前", fmtBytes(before), "GC次数", s.NumGC})
+				} else {
+					write(LevelInfo, "monitor", "堆内存已回落(瞬时峰值,非泄漏)", []any{"峰值", fmtBytes(peak), "现在", fmtBytes(s.HeapAlloc), "之前", fmtBytes(before), "GC次数", s.NumGC})
+				}
+			}
+			if s.HeapAlloc > old.HeapAlloc+128<<20 && s.At.Sub(lastWarnH) > time.Minute {
+				lastWarnH = s.At
 				// HeapAlloc 含「已不可达、还没被 GC 收走」的垃圾:切换长会话时的瞬时峰值多半如此。
 				// 先记 Info,过 15 秒再看:回落了就是瞬时峰值(Info),仍高居不下才是疑似泄漏(Warn)。
 				write(LevelInfo, "monitor", "堆内存半分钟内增长超过 128 MB,观察是否回落", []any{"现在", fmtBytes(s.HeapAlloc), "之前", fmtBytes(old.HeapAlloc), "GC次数", s.NumGC})
-				before, peak := old.HeapAlloc, s.HeapAlloc
-				go func() {
-					defer Recover("diag.heapwatch")
-					time.Sleep(15 * time.Second)
-					now := takeSample()
-					if now.HeapAlloc > before+96<<20 {
-						write(LevelWarn, "monitor", "堆内存涨上去后 15 秒仍未回落,疑似泄漏", []any{"峰值", fmtBytes(peak), "现在", fmtBytes(now.HeapAlloc), "之前", fmtBytes(before), "GC次数", now.NumGC})
-						return
-					}
-					write(LevelInfo, "monitor", "堆内存已回落(瞬时峰值,非泄漏)", []any{"峰值", fmtBytes(peak), "现在", fmtBytes(now.HeapAlloc), "之前", fmtBytes(before), "GC次数", now.NumGC})
-				}()
+				before, peak = old.HeapAlloc, s.HeapAlloc
+				recheck = s.At.Add(15 * time.Second)
 			}
+			<-ticker.C
 		}
 	}()
 }
 
-func takeSample() Sample {
-	var ms runtime.MemStats
-	runtime.ReadMemStats(&ms)
+func takeSample(gc *debug.GCStats) Sample {
+	heap := []metrics.Sample{
+		{Name: "/memory/classes/heap/objects:bytes"},
+		{Name: "/memory/classes/heap/unused:bytes"},
+		{Name: "/memory/classes/heap/free:bytes"},
+		{Name: "/memory/classes/heap/released:bytes"},
+	}
+	metrics.Read(heap)
+	debug.ReadGCStats(gc)
+	var heapSys uint64
+	for _, part := range heap {
+		heapSys += part.Value.Uint64()
+	}
 	return Sample{
 		At:         time.Now(),
-		HeapAlloc:  ms.HeapAlloc,
-		HeapSys:    ms.HeapSys,
+		HeapAlloc:  heap[0].Value.Uint64(),
+		HeapSys:    heapSys,
 		Goroutines: runtime.NumGoroutine(),
-		NumGC:      ms.NumGC,
-		GCPause:    time.Duration(ms.PauseTotalNs),
+		NumGC:      uint32(gc.NumGC),
+		GCPause:    gc.PauseTotal,
 		RSS:        sampleProcessRSS(),
 		CPU:        sampleProcessCPU(),
 	}
+}
+
+func LatestSample() Sample {
+	sampleMu.Lock()
+	defer sampleMu.Unlock()
+	return samples.recent(0)
 }
 
 // Samples 返回最近的采样(最旧的在前),诊断页画曲线用。
 func Samples() []Sample {
 	sampleMu.Lock()
 	defer sampleMu.Unlock()
-	return append([]Sample(nil), samples...)
+	return samples.snapshot()
 }
 
 func fmtBytes(n uint64) string {

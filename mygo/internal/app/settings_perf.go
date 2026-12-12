@@ -94,8 +94,22 @@ func perfOverviewBody(a *App, c *ui.Context) {
 		})
 	}
 	fm := diag.FrameMetricsSnapshot()
-	cpu := diag.CurrentCPU()
-	rss := diag.ReadProcRSS()
+	sample := diag.LatestSample()
+	cpu, rss := sample.CPU, sample.RSS
+	if a.win != nil {
+		c.After(time.Second)
+		if !a.demoWs() && !a.set.perfProcBusy && time.Since(a.set.perfProcAt) >= 8*time.Second {
+			a.set.perfProcBusy = true
+			a.bg("perf.procs", func() func() {
+				diag.RefreshChildProcs()
+				return func() {
+					a.set.perfProcBusy = false
+					a.set.perfProcAt = time.Now()
+				}
+			})
+		}
+	}
+	procs := diag.ChildProcs()
 	cold, coldOk := diag.BootMetrics()
 	if a.demoWs() && a.perfDemoSet() != 2 {
 		d := demo.PerfOverviewFor(a.perfDemoSet())
@@ -135,11 +149,10 @@ func perfOverviewBody(a *App, c *ui.Context) {
 		}
 		card("卡顿 >16.7ms", jank, fmt.Sprintf(">33ms %.1f%% · >100ms %.1f%%", fm.Jank33Pct, fm.Jank100Pct))
 		card("CPU", diag.FormatCPU(cpu), "100% = 单核满载")
-		card("内存 RSS", diag.FormatBytes(rss), "堆 "+diag.FormatBytes(readHeap()))
-		procs := diag.ChildProcs()
+		card("内存 RSS", diag.FormatBytes(rss), "堆 "+diag.FormatBytes(sample.HeapAlloc))
 		card("子进程", itoa(len(procs)), "语言服务、终端等")
 	})
-	perfProcsBody(a, c)
+	perfProcsBody(a, c, procs)
 	rowBox(a, c, true, 36).Children(func() {
 		titled(a, c, "启动到首帧", "冷启动耗时", false)
 		val := "采集中…"
@@ -151,14 +164,6 @@ func perfOverviewBody(a *App, c *ui.Context) {
 		}
 		ui.Text(c, val).FontWeight(600).FontFeatures("tnum")
 	})
-}
-
-func readHeap() uint64 {
-	ss := diag.Samples()
-	if len(ss) == 0 {
-		return 0
-	}
-	return ss[len(ss)-1].HeapAlloc
 }
 
 func perfTrendBody(a *App, c *ui.Context) {
@@ -190,9 +195,8 @@ func perfTrendBody(a *App, c *ui.Context) {
 	perfLineChart(a, c, "CPU", series.CPU, series.Labels, t.Ac)
 }
 
-func perfProcsBody(a *App, c *ui.Context) {
+func perfProcsBody(a *App, c *ui.Context, procs []diag.ChildProc) {
 	t := a.tk
-	procs := diag.ChildProcs()
 	if a.demoWs() {
 		procs = []diag.ChildProc{{Name: "语言服务", PID: 4242, CPU: 3.2, RSS: 120 << 20, Cmd: "rust-analyzer (演示)"}}
 	}

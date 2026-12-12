@@ -2,14 +2,16 @@ package diag
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
+
+	"gode/internal/hostproc"
 )
 
 // ChildProc 是本进程的子进程快照行。
@@ -22,26 +24,9 @@ type ChildProc struct {
 }
 
 var (
-	procMu      sync.Mutex
-	procList    []ChildProc
-	procStarted atomic.Bool
+	procMu   sync.Mutex
+	procList []ChildProc
 )
-
-const procRefresh = 8 * time.Second
-
-// StartProctreeSampler 周期性刷新子进程表。
-func StartProctreeSampler() {
-	if !procStarted.CompareAndSwap(false, true) {
-		return
-	}
-	go func() {
-		defer Recover("diag.proctree")
-		for {
-			refreshChildProcs(os.Getpid())
-			time.Sleep(procRefresh)
-		}
-	}()
-}
 
 // ChildProcs 返回最近一次采样的子进程(最新在前)。
 func ChildProcs() []ChildProc {
@@ -50,8 +35,17 @@ func ChildProcs() []ChildProc {
 	return append([]ChildProc(nil), procList...)
 }
 
-func refreshChildProcs(root int) {
-	raw, err := exec.Command("ps", "-ax", "-o", "pid=,ppid=,pcpu=,rss=,command=").Output()
+func RefreshChildProcs() {
+	defer SpanSlow("diag", "查询子进程", 500*time.Millisecond)()
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "ps", "-ax", "-o", "pid=,ppid=,pcpu=,rss=,command=")
+	hostproc.HideConsole(cmd)
+	startedAt := time.Now()
+	logger := L("diag")
+	logger.Debug("开始查询子进程")
+	raw, err := cmd.Output()
+	logger.Debug("子进程查询结束", "退出码", cmd.ProcessState.ExitCode(), "耗时", time.Since(startedAt), "错误", err)
 	if err != nil {
 		return
 	}
@@ -88,7 +82,7 @@ func refreshChildProcs(root int) {
 			walk(c)
 		}
 	}
-	walk(root)
+	walk(os.Getpid())
 	var out []ChildProc
 	for _, pid := range desc {
 		r, ok := byPID[pid]
