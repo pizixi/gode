@@ -233,6 +233,7 @@ func TestMarkdownDetailsOnlyChangesPreview(test *testing.T) {
 	app, tester := demoIDE(test)
 	app.ide.openFile("docs/embed.md", true)
 	tab := app.ide.cur()
+	app.setMdMode(tab, false)
 	const source = "<details><summary>构建步骤</summary>\n\n展开后的正文\n\n</details>\n\n固定正文\n"
 	tab.buf.Set(source)
 	version := tab.buf.Version()

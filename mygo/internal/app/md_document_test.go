@@ -68,6 +68,7 @@ func TestMarkdownCodeCardOpensItsSource(test *testing.T) {
 	app, tester := demoIDE(test)
 	app.ide.openFile("docs/guide.md", true)
 	tab := app.ide.cur()
+	app.setMdMode(tab, false)
 	source := tab.buf.String()
 	tester.Frame()
 	if tab.md == nil || !tester.HasText("Rust") || !tester.HasText("复制") || tab.dirty() {

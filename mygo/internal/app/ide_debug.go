@@ -643,9 +643,11 @@ func (a *App) EditorDemo(spec string) {
 			continue
 		case "mdedit": // mdedit:在所见即所得里把整篇换成给定 Markdown(用 \n 表示换行),演示「改过」状态
 			if tb != nil && tb.buf != nil && isMarkdownFile(tb.path) {
+				a.setMdMode(tb, false)
 				md := a.mdEnsure(tb)
 				if md.doc != nil {
-					md.doc.SetText(richtext.ParseMarkdown(strings.ReplaceAll(arg, `\n`, "\n")))
+					source := strings.ReplaceAll(arg, `\n`, "\n")
+					md.doc.SetText(richtext.ParseMarkdown(mdSoftBreaks(mdStructure(source)).project(source, 0, true)))
 					a.mdWrite(tb, md)
 				}
 			}

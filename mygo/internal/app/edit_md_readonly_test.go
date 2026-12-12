@@ -5,11 +5,12 @@ import "testing"
 // 手动只读预览开关与自动只读判定。
 func TestMarkdownManualReadOnly(t *testing.T) {
 	a, tt := demoIDE(t)
+	a.prefs.Set(pMdView, 0)
 	a.ide.openFile("docs/guide.md", true)
 	tt.Frame()
 	tb := a.ide.cur()
 	if tb.md == nil || tb.md.unsafe != "" || a.mdPreviewReadOnly(tb) {
-		t.Fatal("guide 默认可编辑预览")
+		t.Fatal("普通文档进入预览后可以编辑")
 	}
 	a.toggleMdReadOnly(tb)
 	if !tb.md.readOnly || !a.mdPreviewReadOnly(tb) {

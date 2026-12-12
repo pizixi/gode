@@ -367,6 +367,7 @@ func prepareMdReadPreview(doc *parser.Document, plain bool, segments []*mdSeg) *
 			}
 		}
 	}
+	preview.preserveLines(doc)
 	return preview
 }
 
@@ -386,7 +387,7 @@ func (a *App) mdDoc(c *ui.Context, tab *ideTab, md *mdState) {
 			_, body := mdSplitFront(strings.TrimPrefix(tab.buf.String(), "\ufeff"))
 			plain := md.largeTable
 			switch {
-			case !plain && !strings.Contains(body, "<"):
+			case !plain && !strings.ContainsAny(body, "<\n"):
 				md.reader = &mdReadPreview{body: body}
 			case len(body) > 64<<10 && a.win != nil:
 				job := new(byte)

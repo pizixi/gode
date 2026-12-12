@@ -153,7 +153,6 @@ func mdSplitBodyBlocks(body string) mdBodySplit {
 		return sp
 	}
 	lines := strings.Split(body, "\n")
-	trailingNL := strings.HasSuffix(body, "\n")
 	i := 0
 	for i < len(lines) && lines[i] == "" {
 		sp.lead += "\n"
@@ -179,18 +178,19 @@ func mdSplitBodyBlocks(body string) mdBodySplit {
 		i = ni
 		sp.parts = append(sp.parts, part)
 	}
-	if trailingNL && len(sp.parts) > 0 && sp.parts[len(sp.parts)-1].after == "" {
-		sp.parts[len(sp.parts)-1].after = "\n"
-	}
 	return sp
 }
 
-func mdConsumeSep(lines []string, i int) (after string, next int) {
-	for i < len(lines) && lines[i] == "" {
-		after += "\n"
-		i++
+func mdConsumeSep(lines []string, start int) (after string, next int) {
+	next = start
+	for next < len(lines) && lines[next] == "" {
+		next++
 	}
-	return after, i
+	count := next - start
+	if next < len(lines) {
+		count++
+	}
+	return strings.Repeat("\n", count), next
 }
 
 func mdFenceOpen(line string) bool {

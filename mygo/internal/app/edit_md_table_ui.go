@@ -62,7 +62,7 @@ func (a *App) mdWriteSegs(tb *ideTab, md *mdState, s *mdSeg) {
 				s.dirty = true
 			}
 		case s.doc != nil:
-			merged := strings.TrimRight(mdPreserveBody(s.raw, s.split, s.doc.Text().Markdown()), "\n")
+			merged := strings.TrimRight(mdPreserveBody(s.raw, s.split, mdEditedSource(s.doc.Text())), "\n")
 			if merged != s.raw {
 				s.raw, s.split, s.dirty = merged, mdSplitBodyBlocks(merged), true
 			}

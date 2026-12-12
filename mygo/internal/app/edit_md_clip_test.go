@@ -13,6 +13,7 @@ func TestMdPreviewDoesNotPaintOutsideEditor(t *testing.T) {
 	tt.Advance(time.Second)
 	d := a.ide
 	d.openFile("docs/guide.md", true)
+	a.setMdMode(d.cur(), false)
 	tt.Frame()
 	tb := d.cur()
 	var sb strings.Builder

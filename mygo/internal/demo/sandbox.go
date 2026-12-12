@@ -110,6 +110,7 @@ fn matches_trailing_slash() {
 		"data/empty.csv":            "",
 		"docs/large-table.md":       "# 大表格\n\n| 接口 | 说明 |\n| --- | --- |\n| GET | " + strings.Repeat("很长的字段。", 300) + "末尾标记 |\n",
 		"docs/markdown-guide.md":    markdownGuide,
+		"docs/交接记录.md":              "# 交接记录\n\n负责人：文档组\n状态：**待复核**\n下一步：检查示例。\n\n> 保留段内换行。\n> 空行仍然分段。\n\n- 核对配置\n  在本地确认结果。\n- 提交变更\n",
 		"docs/markdown-notes.md":    "# 引用与脚注\n\n见[项目手册][guide]和脚注[^1]。\n\n[guide]: markdown-guide.md\n[^1]: 引用在整篇文档中解析。\n",
 		"docs/markdown-large.md":    "# 长代码示例\n\n~~~text\n" + strings.Repeat("保留缩进：\t这条记录包含完整的内容。\n", 210) + "最后一行\n~~~\n",
 		"docs/markdown-empty.md":    "",

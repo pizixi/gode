@@ -37,8 +37,8 @@ func (a *App) mdModeSeg(c *ui.Context, tb *ideTab) {
 	if a.mdSource(tb) {
 		on = 1
 	}
-	if i := kit.Seg(c, []kit.SegItem{{Text: "预览", Tip: "渲染后的文档,可直接编辑"}, {Text: "源码", Tip: "显示 Markdown 原文"}}, on, kit.SegOpt{Key: "md-view"}); i >= 0 && i != on {
-		a.setMdMode(tb, i == 1)
+	if choice := kit.Seg(c, []kit.SegItem{{Text: "预览", Tip: "预览 Markdown，保留段内换行"}, {Text: "源码", Tip: "显示 Markdown 原文"}}, on, kit.SegOpt{Key: "md-view"}); choice >= 0 && choice != on {
+		a.setMdMode(tb, choice == 1)
 	}
 }
 

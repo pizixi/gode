@@ -1,5 +1,6 @@
 (() => {
   const treeType = ['文件图标与中英混排', '参考 Bearded Icons 的扁平彩色风格，复用内置 Material Icon Theme。文件名优先，其次按最长复合扩展名；文件夹按名称和开合状态区分。树中使用 16 px 图标与 6 px 间距，标签使用 14 px。中性色跟随主题，关闭「彩色文件图标」后回到线条图标。文件名用系统比例字体，英文 13.5 px、全大写主名 13 px、中日韩文字 12.5 px，共用基线。过滤只变色并加下划线，选中不改字宽；保留省略、悬停全名与 Git 标记。预览：#page=work&amp;tree-type=1，可加 &amp;tree-filter=api 或 &amp;file-icons=mono。演示：GODE_DEMO_STRESS=1，GODE_ED=open:samples/names/apiClient.ts,expand:samples;samples/names。', '已实现 · 未实机测试'];
+  const markdownMode = ['Markdown 默认源码与段内换行', '未设置偏好时，.md、.markdown 和 .mdc 打开为源码。面包屑右侧「预览／源码」只切换当前标签，设置 → 编辑器可更改默认视图。普通正文、引用、列表续行按源码换行；空行分段，已有硬换行不重复，代码块和表格保留原格式。仅切换视图不改写缓冲区。预览：#page=work&amp;markdown=source 或 lines，#page=editor-settings&amp;md-default=preview。演示：GODE_ED=open:docs/交接记录.md，追加 md:preview 或 md:src。', '已实现 · 未实机测试'];
   const treeSync = ['文件树自动更新', '终端或其他程序新建、移动、重命名、删除文件后，左右共用的文件树自动更新。成批变更合并处理，保留展开、选中、过滤和正在输入的名称；手动刷新仍可用。系统监听不可用时，在显示文件树时低频核对。预览：#page=work&amp;tree-sync=created、renamed、deleted 或 scanning；演示版：GODE_ED=tree-sync:created、renamed 或 deleted。', '已实现 · 未实机测试'];
   const treeFilterNav = ['过滤结果导航', '过滤时按文件树顺序显示命中文件与祖先目录，只构建视口附近的行。↑↓ 跳过目录、循环选中文件并滚入视口，不自动打开。没有选中命中文件时，↓ 从首项开始，↑ 从末项开始。清空、关闭过滤或开始新建与重命名时释放过滤索引。预览：#page=work&amp;tree-filter=rs，演示版：GODE_ED=treefilter:rs。', '已实现 · Windows x64 过滤回归与微基准通过，未实机测试'];
   const sideScroll = ['左侧栏滚动条', '文件、搜索与源代码管理的滚动轨道贴侧栏右缘；可交互行在滚动区内仍可悬停高亮，高亮和按钮不伸入轨道，标题与拖拽行为不变。预览：#page=work&amp;side-scroll=1。', '已实现 · 未实机测试'];
@@ -12,10 +13,11 @@
     ['文件树与快速打开', '普通磁盘文本先出现标签，后台读取并解码，最多同时读取两份；可切换标签或取消打开。重选同一文件不重复加载，关闭、替换预览或切换项目后丢弃过期结果。快速打开指定的行列在读完后定位。读取失败可重试，编码错误和超大文件保留原有专用入口。预览：#page=work&amp;file-open=loading 或 error；演示版：GODE_ED=file-open:对应状态。', '已实现 · Windows x64 自动回归通过，未实机测试'],
     ['多根演示工作区', '「全栈工作区」在各平台均显示沙盒中的项目根目录，文件树新建与查找使用对应根目录。演示虚拟路径不依赖磁盘上是否存在同名项目。预览：#page=work&amp;tree-context=workspace。', '已实现 · Windows x64 自动回归通过，未实机测试'],
     ['工作区文件读取', '打开文件和搜索仍使用各自的大小上限；文件在读取中增长而超过上限时，拒绝整份内容，不显示截断文本。磁盘读取按已知长度预留空间，减少临时拷贝，不改变编码、行尾或大文件只读入口。', '已实现 · Windows x64 读取基准及边界用例通过，未实机测试'],
-    ['Markdown 与 HTML 混排', '按语法识别标题、对齐容器、链接图片、图片组与嵌套 details；离开容器恢复原对齐。围栏和 pre/code 共用代码卡。picture 随应用主题选图，适配分栏宽度；远程图片显示替代文字并保留原链接，不自动联网。折叠不改变引用定义或源码。预览：#page=work&amp;markdown=mixed、mixed-open、mixed-loading 或 mixed-missing。演示：GODE_ED=open:docs/ops/交接手册.md，可追加 md:details-open、md:details-closed 或 md:image-loading；open:docs/ops/changes.markdown 含缺图和重试。', '已实现 · 未实机测试'],
-    ['Markdown 文档排版', '六级标题、段落、嵌套列表、任务、引用与行内样式使用统一字号层级。围栏与缩进代码显示语言与复制按钮，保留缩进与空行，长行横向滚动；大代码块分段阅读，仍可复制整块。代码卡的编辑按钮定位到源码。分隔线、提示块、本地图片、公式和 Mermaid 使用文档渲染，章节链接、引用定义与脚注按整篇解析。公式展示 TeX，不做专业数学排版。预览：#page=work&amp;markdown=guide、large、empty、loading 或 error。演示版：GODE_ED=open:docs/markdown-guide.md；另有 docs/markdown-notes.md、docs/markdown-large.md、docs/markdown-empty.md，追加 md:loading 或 md:error 可查看加载与重试状态。', '已实现 · 未实机测试'],
+    ['Markdown 与 HTML 混排', '按语法识别标题、对齐容器、链接图片、图片组与嵌套 details；离开容器恢复原对齐。围栏和 pre/code 共用代码卡。picture 随应用主题选图，适配分栏宽度；远程图片显示替代文字并保留原链接，不自动联网。折叠不改变引用定义或源码。预览：#page=work&amp;markdown=mixed、mixed-open、mixed-loading 或 mixed-missing。演示：GODE_ED=open:docs/ops/交接手册.md,md:preview，可追加 md:details-open、md:details-closed 或 md:image-loading；open:docs/ops/changes.markdown,md:preview 含缺图和重试。', '已实现 · 未实机测试'],
+    ['Markdown 文档排版', '六级标题、段落、嵌套列表、任务、引用与行内样式使用统一字号层级。围栏与缩进代码显示语言与复制按钮，保留缩进与空行，长行横向滚动；大代码块分段阅读，仍可复制整块。代码卡的编辑按钮定位到源码。分隔线、提示块、本地图片、公式和 Mermaid 使用文档渲染，章节链接、引用定义与脚注按整篇解析。公式展示 TeX，不做专业数学排版。预览：#page=work&amp;markdown=guide、large、empty、loading 或 error。演示版：GODE_ED=open:docs/markdown-guide.md,md:preview；另有 docs/markdown-notes.md、docs/markdown-large.md、docs/markdown-empty.md，追加 md:loading 或 md:error 可查看加载与重试状态。', '已实现 · 未实机测试'],
+    markdownMode,
     treeType,
-    ['文档宽度与表格', '正文、代码和表格使用当前编辑分栏的宽度，两侧留白随分栏从 12 至 32 px 调节，不再限制在 900 px。不设「表格／全文」切换；CSV、TSV、XLSX 和 Markdown 表格直接显示网格。长单元格仍可悬停及右键阅读复制；结构过大的 Markdown 表格保留有界降级。预览：#page=work&amp;table-preview=md 或 long，加 &amp;table-cell=1 可看弹窗。演示版：GODE_ED=open:data/long-fields.csv,table-mode:cell。', '已实现 · 未实机测试'],
+    ['文档宽度与表格', '正文、代码和表格使用当前编辑分栏的宽度，两侧留白随分栏从 12 至 32 px 调节，不再限制在 900 px。不设「表格／全文」切换；CSV、TSV、XLSX 和 Markdown 预览中的表格直接显示网格。长单元格仍可悬停及右键阅读复制；结构过大的 Markdown 表格保留有界降级。预览：#page=work&amp;table-preview=md 或 long，加 &amp;table-cell=1 可看弹窗。演示版：GODE_ED=open:data/long-fields.csv,table-mode:cell。', '已实现 · 未实机测试'],
     treeSync,
     treeFilterNav,
     ['文件标签名称与路径', '文件标签只显示文件名和扩展名，同名文件也不追加目录。悬停名称或仅有图标的固定标签时，提示完整路径：真实项目显示绝对路径，多根工作区按所属根解析，演示项目显示沙盒虚拟路径。提示框跟随当前主题的浮层底色、正文色和描边，流光浅色与夜色使用磨砂，降低透明度时使用实色，高对比度时加强描边。长路径在窗口内换行，不受标签条裁剪。Ctrl/⌘+单击跳转到项目外依赖时保留只读标记；预览、分栏、差异说明和无磁盘路径的未命名标签沿用原有行为。预览：#page=work&amp;tab-path=external&amp;theme=glow-night，可切换主题或加 &amp;platform=win、&amp;platform=opaque；悬停两个 router.rs 可分别查看来源。辅助入口：cmd/shot -ed open:src/router.rs -hover-tab /demo/router-demo/src/router.rs。', '已实现 · 未实机测试'],
@@ -80,6 +82,7 @@
     ['查找焦点和组字', '查找输入框组字时回车和 Esc 交给输入法；查找结束后返回原编辑分栏或终端。终端无选区时 Ctrl+C 发给前台进程。', '已实现 · 未实机测试'],
   ];
   const editorSettings = [
+    markdownMode,
     ['缩进与项目规则', '设置与状态栏共用自动检测、2 / 4 / 8 空格和 Tab。自动时按文件正文判断，无依据时跟随语言；切换偏好不重排已有内容。项目规则按属性优先，旧数字偏好保留原义。状态栏不把未知宽度写成 4。内置 JSON 格式化遵循显式缩进或已有缩进，自动且无样本时保留原格式化默认值。保存偏好失败可重试。预览：#page=editor-settings&amp;indent=auto、2、4、8、tab 或 error；演示版：GODE_ED=indent:对应状态。', '已实现 · 未实机测试'],
     ['按文件类型保存时格式化', '同屏勾选多个语言或扩展名。「全不选」后可只勾选 Go 和 JSON，新类型不会自动加入；「全选」恢复默认包含新类型。总开关默认关闭，关闭不丢选择。兼容旧的类型偏好；不改变手动格式化、去尾空白及 EditorConfig。保存失败可重试。预览：#page=editor-settings&amp;format-save=selected、none、on、python-off 或 error；演示版：GODE_ED=format-save:对应状态。', '已实现 · 未实机测试'],
     ['自动保存', '默认延时保存。选用「失焦」后，切换文件或分栏时保存离开的文件。检测到外部版本冲突或文件已删除时暂停自动保存。可用 #page=editor-settings&amp;autosave=focus 查看设置。', '已实现 · 未实机测试'],

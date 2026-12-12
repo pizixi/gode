@@ -82,17 +82,15 @@ func (a *App) tabStripMenu(m *ui.Menu) {
 		a.closeTabsWhere(func(*ideTab) bool { return false })
 	}
 	m.Separator()
-	mdSrc := a.prefs.Int(pMdView, 0) == 1
-	if menuItem(m, "默认以预览打开 Markdown").Checked(!mdSrc).Chosen() {
-		if mdSrc {
-			a.prefs.Reset(pMdView)
+	if source := a.mdDefaultSource(); menuItem(m, "默认以预览打开 Markdown").Checked(!source).Disabled(!a.persistPrefs()).Chosen() {
+		var value any
+		if source {
+			value = 0
+			a.toast = "Markdown 默认以预览打开"
 		} else {
-			a.prefs.Set(pMdView, 1)
+			a.toast = "Markdown 默认以源码打开"
 		}
-		a.toast = map[bool]string{true: "Markdown 默认以预览打开", false: "Markdown 默认以源码打开"}[mdSrc]
-		for _, tb := range d.tabs { // 默认变了:各标签放弃自己的手动选择,统一跟随
-			tb.mdMode = 0
-		}
+		a.updateSettingPrefs(map[string]any{pMdView: value}, "偏好", pMdView)
 	}
 	if menuItem(m, "自动换行").Trailing("⌥Z").Checked(a.prefs.Bool(pEdWrap, false)).Chosen() {
 		a.toggleWrap()

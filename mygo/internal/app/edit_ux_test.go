@@ -80,18 +80,20 @@ func TestMarkdownHelpers(t *testing.T) {
 	}
 }
 
-// 所见即所得:默认打开、文档与缓冲区双向同步、表格只读预览、偏好与标签选择。
 func TestMarkdownWysiwyg(t *testing.T) {
 	a, tt := demoIDE(t)
 	d := a.ide
 	d.openFile("docs/routing.md", true)
 	tt.Frame()
 	tb := d.cur()
-	if tb == nil || tb.md == nil || tb.md.doc == nil || tb.md.unsafe != "" {
-		t.Fatalf("Markdown 应默认以所见即所得打开:%+v", tb.md)
+	if tb == nil || !a.mdSource(tb) || tb.md != nil {
+		t.Fatal("Markdown 应默认打开源码，不提前构建预览")
 	}
-	if a.mdSource(tb) {
-		t.Fatal("默认不是源码视图")
+	version := tb.buf.Version()
+	a.toggleMdView()
+	tt.Frame()
+	if a.mdSource(tb) || tb.md == nil || tb.md.doc == nil || tb.md.unsafe != "" || tb.buf.Version() != version {
+		t.Fatal("切到预览应建立可编辑文档，不改写源码")
 	}
 	// 文档里改了 → 序列化回缓冲区,文件变脏
 	md := tb.md
@@ -110,7 +112,7 @@ func TestMarkdownWysiwyg(t *testing.T) {
 	if got := md.doc.Text().Markdown(); got != "# 源码里改的" {
 		t.Fatalf("缓冲区变化后文档应重新读入:%q", got)
 	}
-	// 标签上手动选源码优先于偏好;偏好选源码则默认源码
+	a.prefs.Set(pMdView, 0)
 	a.setMdMode(tb, true)
 	if !a.mdSource(tb) {
 		t.Fatal("手动切到源码")
@@ -120,11 +122,18 @@ func TestMarkdownWysiwyg(t *testing.T) {
 		t.Fatal("切换后应回到所见即所得")
 	}
 	tb.mdMode = 0
+	if a.mdSource(tb) {
+		t.Fatal("明确选择预览时应按偏好打开")
+	}
 	a.prefs.Set(pMdView, 1)
 	if !a.mdSource(tb) {
 		t.Fatal("偏好为源码时默认源码")
 	}
 	a.prefs.Reset(pMdView)
+	if !a.mdSource(tb) {
+		t.Fatal("重置偏好应回到源码")
+	}
+	a.prefs.Set(pMdView, 0)
 
 	// 含顶层表格:按段预览(正文 + 可编辑网格),不建整篇文档,打开也不改写文件
 	d.openFile("docs/api.md", true)

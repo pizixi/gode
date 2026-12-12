@@ -354,7 +354,7 @@ var settingsTabs = []setTabDef{
 			rSeg("editor.scopeStyle", "范围样式", "默认仅显示竖条", 0, "仅竖条", "竖条 + 淡底色"),
 		}},
 		{title: "Markdown 与格式化", rows: []setRow{
-			rSeg("editor.mdView", "Markdown 默认视图", "打开 .md / .mdc 时先显示哪一种;标签上随时可切换", 0, "预览", "源码"),
+			rSeg(pMdView, "Markdown 默认视图", "打开 .md、.markdown 和 .mdc 时使用的视图。可在当前标签单独切换。", mdDefaultView, "预览", "源码"),
 			rTog("editor.trimOnSave", "保存时去掉行尾空白", "并保证文件末尾只有一个换行", false),
 			rTog(pFmtSave, "保存时格式化", "保存时使用内置格式化。关闭总开关会保留各类型的选择。", false),
 			rCustom("文件类型", "可多选。全选或全不选也决定新类型的默认值；之后可单独调整。", (*App).formatBatchControls),

@@ -167,6 +167,9 @@
   state.openText = params.get('file-open');
   state.tablePreview = params.get('table-preview');
   state.markdown = params.get('markdown');
+  state.mdDefault = params.get('md-default') === 'preview' ? 0 : 1;
+  state.mdSource = state.markdown === 'source';
+  if (state.mdSource) state.markdown = 'lines';
   state.mdPart = 0;
   state.tableCell = params.has('table-cell') ? [1, 1] : null;
   state.tablePart = 0;
@@ -190,8 +193,7 @@
       const loading = state.openText === 'loading';
       return `<div class="ws-in">${WS.tabStrip({ empty: true, createdFile: 'src/router.rs' })}<div class="ide-proto-empty" role="status"><p>${loading ? '正在打开文件…' : '无法打开:找不到文件'}</p><div class="f g2">${loading ? U.btn('取消打开', 'sm ghost', '', action('file-open-cancel')) : U.btn('重试', 'sm', '', action('file-open-retry')) + U.btn('在资源管理器中显示', 'sm ghost', '', action('file-open-cancel')) + U.btn('用默认应用打开', 'sm ghost', '', action('file-open-cancel'))}</div></div></div>`;
     }
-    if (state.page === 'work' && state.markdown?.startsWith('mixed')) return IDE.mixedMarkdown(state.markdown, THEMES.find(theme => theme.id === state.theme)?.dark);
-    if (state.page === 'work' && state.markdown) return IDE.markdownGuide(state.markdown, state.mdPart, state.mdSourceExample);
+    if (state.page === 'work' && state.markdown && !untitled) return IDE.markdownView(state, tree.opened, THEMES.find(theme => theme.id === state.theme)?.dark);
     if (state.page === 'work' && state.tablePreview) return IDE.tablePreview(state);
     if (state.page === 'work' && state.completion) return IDE.completionExample(state.completion, state.completionChoice);
     if (tree.items.get(tree.opened)?.renameExample && !untitled) return WS.renameExample(tree.opened);
@@ -228,6 +230,7 @@
   const formatSettings = () => {
     const toggle = (id, label, on, disabled = false) => `<button class="tog${on ? ' on' : ''}" type="button" role="switch" aria-label="${label}" aria-checked="${on}" ${action(id)} ${disabled ? 'disabled' : ''}></button>`;
     return `<div class="set-grp"><div class="gt">Markdown 与格式化</div><div class="card">
+      ${desc('Markdown 默认视图', '打开 .md、.markdown 和 .mdc 时使用的视图。可在当前标签单独切换。', U.seg(['预览', '源码'], state.mdDefault, '', 'md-default'))}
       ${desc('保存时格式化', '保存时使用内置格式化。关闭总开关会保留各类型的选择。', toggle('format-save', '保存时格式化', formatSave))}
       ${desc('文件类型', '可多选。全选或全不选也决定新类型的默认值；之后可单独调整。', ['全选', '全不选'].map((label, index) => `<button class="btn sm" ${action(index ? 'format-none' : 'format-all')} ${formatSave ? '' : 'disabled'}>${label}</button>`).join(''))}
       <div class="format-types" role="group" aria-label="保存时格式化的文件类型">${formatTypes.map(type => `<label><input type="checkbox" data-format-type="${type}" ${formatSelected.has(type) ? 'checked' : ''} ${formatSave ? '' : 'disabled'}>${type}</label>`).join('')}</div>
@@ -624,6 +627,12 @@
       state.autosave = Number(autosave.dataset.i);
       return render();
     }
+    const mdMode = event.target.closest('[data-act="md-default"], [data-act="md-view"]');
+    if (mdMode) {
+      if (mdMode.dataset.act === 'md-default') state.mdDefault = Number(mdMode.dataset.i);
+      else state.mdSource = mdMode.dataset.i === '1';
+      return render();
+    }
     const control = event.target.closest('[data-action]');
     const id = control?.dataset.action;
     $('#preview-cell-menu')?.remove();
@@ -647,9 +656,8 @@
         const language = card.querySelector('strong').textContent;
         const body = card.dataset.large ? IDE.longMarkdownCode : card.querySelector('code').textContent;
         state.mdSourceExample = `~~~${language === '纯文本' ? '' : language.toLowerCase()}\n${body}\n~~~`;
-        state.mdReturn = state.markdown; state.markdown = 'source'; break;
+        state.mdSource = true; break;
       }
-      case 'md-back': state.markdown = state.mdReturn || 'guide'; break;
       case 'table-cell-open': state.tableCell = control.dataset.coords.split(':').map(Number); state.tablePart = 0; break;
       case 'table-cell-close': state.tableCell = null; break;
       case 'table-part-prev': state.tablePart = 0; break;
@@ -677,6 +685,11 @@
           if (tree.open.has(path)) tree.open.delete(path); else tree.open.add(path);
         } else {
           untitled = null;
+          if (tree.opened !== path) {
+            state.markdown = /\.(md|markdown|mdc)$/i.test(path) ? 'lines' : null;
+            state.mdSource = !!state.mdDefault;
+            state.mdSourceExample = null;
+          }
           tree.opened = path === 'src/router.rs' ? '' : path;
           if (!tree.opened) state.treeFileOpen = true;
           else if (isEmptyPage(state.page)) state.treeFileOpen = false;
@@ -684,7 +697,7 @@
         }
         break;
       }
-      case 'tree-created-close': tree.opened = ''; tree.selected = null; if (!state.treeFileOpen) return show('empty'); break;
+      case 'tree-created-close': state.markdown = null; tree.opened = ''; tree.selected = null; if (!state.treeFileOpen) return show('empty'); break;
       case 'tree-file-open': state.treeFileOpen = true; tree.selected = 'src/router.rs'; tree.opened = ''; untitled = null; break;
       case 'tree-file-close': state.treeFileOpen = false; tree.selected = ''; break;
       case 'untitled-back': if (!untitled && !tree.opened) return; untitled = null; tree.opened = ''; tree.selected = null; break;

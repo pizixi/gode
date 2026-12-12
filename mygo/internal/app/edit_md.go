@@ -15,13 +15,10 @@ import (
 	"gode/internal/theme"
 )
 
-// Markdown 所见即所得(设计稿 ide-md):默认以渲染后的文档打开并直接编辑,标签上的分段随时切回源码。
-// 两种视图读写同一份缓冲区:所见即所得里每次修改都把文档序列化回缓冲区;缓冲区被别处改过(源码编辑、
-// 格式化、磁盘重载)就从缓冲区重新读入文档。表格 / HTML / 脚注没法无损往返,这类文件只读预览,不冒险改写。
-
 const (
-	mdWysiwyg int8 = 1 // 标签上手动选了所见即所得
-	mdSource  int8 = 2 // 标签上手动选了源码
+	mdDefaultView      = 1
+	mdWysiwyg     int8 = 1 // 标签上手动选了所见即所得
+	mdSource      int8 = 2 // 标签上手动选了源码
 )
 
 // isMarkdownFile 按扩展名判断是不是 Markdown 文件。
@@ -73,21 +70,22 @@ func (a *App) mdSource(tb *ideTab) bool {
 	case mdSource:
 		return true
 	}
-	return a.prefs.Int(pMdView, 0) == 1
+	return a.mdDefaultSource()
+}
+
+func (a *App) mdDefaultSource() bool {
+	return a.prefs.Int(pMdView, mdDefaultView) != 0
 }
 
 // setMdMode 手动切换视图(切到源码时顺便把光标交还编辑器)。
 func (a *App) setMdMode(tb *ideTab, src bool) {
+	if tb.md != nil && tb.md.doc != nil {
+		tb.md.doc.BreakUndoCoalescing()
+	}
 	if src {
-		if tb.md != nil && tb.md.doc != nil {
-			tb.md.doc.BreakUndoCoalescing()
-		}
 		tb.mdMode = mdSource
 	} else {
 		tb.mdMode = mdWysiwyg
-		if tb.md != nil && tb.md.doc != nil {
-			tb.md.doc.BreakUndoCoalescing()
-		}
 	}
 	uxLog.Info("切换 Markdown 视图", "path", tb.path, "源码", src)
 }
@@ -284,9 +282,14 @@ func prepareMdState(filename, src string, version uint64) (result *mdState) {
 		md.reader = prepareMdReadPreview(structure, md.largeTable, segs)
 		return md
 	}
+	breaks := mdSoftBreaks(structure)
 	if md.hasTable || slices.ContainsFunc(segs, func(seg *mdSeg) bool { return seg.native != "" }) {
 		for index, sg := range segs {
-			if sg.table || sg.native != "" {
+			if sg.native != "" {
+				sg.native = breaks.project(sg.native, sg.offset, false)
+				continue
+			}
+			if sg.table {
 				continue
 			}
 			if sg.raw == "" && !(index == 0 && len(segs) > 1 && segs[1].table || index == len(segs)-1 && index > 0 && segs[index-1].table) {
@@ -294,7 +297,7 @@ func prepareMdState(filename, src string, version uint64) (result *mdState) {
 			}
 			sg.split = mdSplitBodyBlocks(sg.raw)
 			md.notes += mdNormalized(sg.raw)
-			sg.doc = richtext.NewDocument(richtext.ParseMarkdown(sg.raw))
+			sg.doc = richtext.NewDocument(richtext.ParseMarkdown(breaks.project(sg.raw, sg.offset, true)))
 			sg.doc.SetSelection(0, 0)
 			sg.h = float32(sg.doc.Text().ParagraphCount())*30 + 30
 		}
@@ -302,7 +305,7 @@ func prepareMdState(filename, src string, version uint64) (result *mdState) {
 	} else {
 		md.body = mdSplitBodyBlocks(body)
 		md.notes = mdNormalized(body)
-		md.doc = richtext.NewDocument(richtext.ParseMarkdown(body))
+		md.doc = richtext.NewDocument(richtext.ParseMarkdown(breaks.project(body, 0, true)))
 		md.doc.SetSelection(0, 0) // 光标在开头:编辑器会滚到光标处,默认落在末尾会一上来就滚到文末
 	}
 	return md
@@ -310,7 +313,7 @@ func prepareMdState(filename, src string, version uint64) (result *mdState) {
 
 // mdWrite 把文档序列化回缓冲区(所见即所得里的每次修改);只替换被编辑过的块。
 func (a *App) mdWrite(tb *ideTab, md *mdState) {
-	serialized := md.doc.Text().Markdown()
+	serialized := mdEditedSource(md.doc.Text())
 	_, origBody := mdSplitFront(tb.buf.String())
 	merged := mdPreserveBody(origBody, md.body, serialized)
 	out := md.front
@@ -414,7 +417,7 @@ func (a *App) mdView(c *ui.Context, tb *ideTab) {
 			})
 			return
 		case md.notes > 0 && !md.edited && !a.ux.mdNoteOff[tb.id]:
-			a.mdBanner(c, tb, false, "有 "+itoa(md.notes)+" 行写法与预览序列化不完全一致(如段内换行、列表符、围栏语言)。编辑对应段落后才会写回,未改动的段落保持原样。", func() {
+			a.mdBanner(c, tb, false, "有 "+itoa(md.notes)+" 行的列表符、强调标记等写法可能在编辑后改变。未改动的段落保持原样。", func() {
 				kit.Btn(c, "知道了", kit.BtnOpt{Variant: kit.BtnGhost, Small: true}).OnClick(func() {
 					if a.ux.mdNoteOff == nil {
 						a.ux.mdNoteOff = map[string]bool{}
