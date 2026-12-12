@@ -1,7 +1,9 @@
 package diag
 
 import (
+	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -51,6 +53,31 @@ func TestReadLogLinesFilter(t *testing.T) {
 	}
 	if len(got) != 2 {
 		t.Fatalf("want 2 lines, got %d", len(got))
+	}
+}
+
+func TestReadLogLinesTail(test *testing.T) {
+	setup(test)
+	CloseLog()
+	const prefix = "2026-01-02 03:04:05.006 "
+	long := prefix + "INFO  [app] " + strings.Repeat("长行", 5000)
+	last := prefix + "WARN  [demo] Hello"
+	for _, ending := range []string{"", "\n", "\r\n"} {
+		text := strings.Repeat("旧记录\n", 8000) + long + "\r\n" + last + ending
+		if err := os.WriteFile(LogPath(), []byte(text), 0o600); err != nil {
+			test.Fatal(err)
+		}
+		lines, err := ReadLogLines(2, LevelDebug, "", "")
+		if err != nil || len(lines) != 2 || lines[0].Text != long || lines[1].Text != last {
+			test.Fatalf("跨块读取或末尾换行 %q 处理错误: %d 行，%v", ending, len(lines), err)
+		}
+		matches := FilterLogLines(lines, LevelWarn, "demo", "HELLO")
+		if len(matches) != 1 || matches[0].Text != last || lines[0].Text != long {
+			test.Fatal("筛选不应改写原始日志")
+		}
+	}
+	if lines, err := ReadLogLines(0, LevelInfo, "", ""); err != nil || len(lines) != 0 {
+		test.Fatal("读取零行时应返回空结果")
 	}
 }
 

@@ -317,6 +317,38 @@ func perfHangBody(a *App, c *ui.Context) {
 	})
 }
 
+type perfLogView struct {
+	busy     bool
+	readAt   time.Time
+	version  uint64
+	lines    []diag.LogViewLine
+	filtered []diag.LogViewLine
+	level    diag.Level
+	module   string
+	query    string
+}
+
+func (view *perfLogView) visible(app *App, level diag.Level, module, query string) []diag.LogViewLine {
+	version := diag.LogVersion()
+	if !view.busy && (view.readAt.IsZero() || view.version != version && time.Since(view.readAt) >= time.Second) {
+		view.busy = true
+		app.bg("perf.logTail", func() func() {
+			lines, err := diag.ReadLogLines(80, diag.LevelDebug, "", "")
+			return func() {
+				view.busy, view.readAt = false, time.Now()
+				if err == nil {
+					view.version, view.lines, view.filtered = version, lines, nil
+				}
+			}
+		})
+	}
+	if view.filtered == nil || view.level != level || view.module != module || view.query != query {
+		view.level, view.module, view.query = level, module, query
+		view.filtered = diag.FilterLogLines(view.lines, level, module, query)
+	}
+	return view.filtered
+}
+
 func perfLogViewerBody(a *App, c *ui.Context) {
 	t := a.tk
 	if a.set.bufs == nil {
@@ -335,14 +367,18 @@ func perfLogViewerBody(a *App, c *ui.Context) {
 		m = &s
 		a.set.bufs[mKey] = m
 	}
-	ui.Row(c).Padding(0, 12, 8, 12).Gap(8).Children(func() {
+	filters := ui.Row(c).Padding(0, 12, 8, 12).Gap(8)
+	view := ui.Local(filters, "perf-log-view", func() perfLogView { return perfLogView{} })
+	filters.Children(func() {
 		inQ := ui.TextInputBase(c.Key("perf-log-q"), q).Grow(1).Placeholder("搜索日志…")
 		inQ.OnChange(func() { a.updateSettingText(qKey, *q) })
 		inM := ui.TextInputBase(c.Key("perf-log-m"), m).Width(100).Placeholder("模块").Font(theme.CodeFont())
 		inM.OnChange(func() { a.updateSettingText(mKey, *m) })
 	})
-	lv := diag.CurrentLevel()
-	lines, _ := diag.ReadLogLines(80, lv, strings.TrimSpace(*m), strings.TrimSpace(*q))
+	lines := view.visible(a, diag.CurrentLevel(), strings.TrimSpace(*m), strings.TrimSpace(*q))
+	if view.busy && view.readAt.IsZero() {
+		return
+	}
 	if len(lines) == 0 {
 		ui.Text(c, "没有匹配的日志行(或文件尚空)").FontSize(theme.FsCap).TextColor(t.Tx3).Padding(8, 12)
 		return
@@ -351,10 +387,10 @@ func perfLogViewerBody(a *App, c *ui.Context) {
 	mono.Children(func() {
 		for _, ln := range lines {
 			col := t.Tx2
-			if strings.Contains(ln.Level, "WARN") {
+			if ln.Level == diag.LevelWarn {
 				col = t.Warn
 			}
-			if strings.Contains(ln.Level, "ERROR") {
+			if ln.Level == diag.LevelError {
 				col = t.Err
 			}
 			ui.Text(c, ln.Text).Font(theme.CodeFont()).FontSize(theme.FsMicro).TextColor(col).SingleLine()
@@ -363,18 +399,23 @@ func perfLogViewerBody(a *App, c *ui.Context) {
 }
 
 func (a *App) copyLogTail(n int) {
-	lines, err := diag.ReadLogLines(n, diag.LevelDebug, "", "")
-	if err != nil {
-		a.flash("读取日志失败")
-		return
-	}
-	var b strings.Builder
-	for _, ln := range lines {
-		b.WriteString(ln.Text)
-		b.WriteByte('\n')
-	}
-	a.copyText = b.String()
-	a.flash("已复制最近日志")
+	a.bg("perf.copyLog", func() func() {
+		lines, err := diag.ReadLogLines(n, diag.LevelDebug, "", "")
+		var text strings.Builder
+		for _, line := range lines {
+			text.WriteString(line.Text)
+			text.WriteByte('\n')
+		}
+		return func() {
+			if err != nil {
+				setLog.Warn("读取日志失败", "err", err)
+				a.flash("读取日志失败")
+				return
+			}
+			a.copyText = text.String()
+			a.flash("已复制最近日志")
+		}
+	})
 }
 
 // perfTabNote 在设置分类底部展示。

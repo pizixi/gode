@@ -198,44 +198,89 @@ func FormatCPU(p float64) string {
 // LogViewLine 是日志查看器的一行。
 type LogViewLine struct {
 	Text  string
-	Level string
+	Level Level
 	Mod   string
+}
+
+func logTailBytes(file *os.File, limit int) ([]byte, error) {
+	info, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	size := info.Size()
+	for window := int64(16 << 10); ; window *= 2 {
+		length := min(window, size, MaxLogBytes)
+		data := make([]byte, length)
+		if _, err := file.ReadAt(data, size-length); err != nil {
+			return nil, err
+		}
+		data = bytes.TrimSuffix(data, []byte{'\n'})
+		end := len(data)
+		for remaining := limit; remaining > 0; remaining-- {
+			start := bytes.LastIndexByte(data[:end], '\n')
+			if start < 0 {
+				break
+			}
+			if remaining == 1 {
+				return data[start+1:], nil
+			}
+			end = start
+		}
+		if length == size {
+			return data, nil
+		}
+		if length == MaxLogBytes {
+			_, complete, _ := bytes.Cut(data, []byte{'\n'})
+			return complete, nil
+		}
+	}
 }
 
 // ReadLogLines 从日志文件末尾读最多 maxLines 行,并按级别 / 模块 / 搜索过滤。
 func ReadLogLines(maxLines int, lvl Level, modFilter, search string) ([]LogViewLine, error) {
-	path := LogPath()
-	b, err := os.ReadFile(path)
+	if maxLines <= 0 {
+		return nil, nil
+	}
+	defer SpanSlow("diag", "读取日志尾部", 100*time.Millisecond)()
+	file, err := os.Open(LogPath())
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, nil
 		}
 		return nil, err
 	}
-	lines := bytes.Split(b, []byte{'\n'})
-	if len(lines) > maxLines {
-		lines = lines[len(lines)-maxLines:]
+	defer file.Close()
+	data, err := logTailBytes(file, maxLines)
+	if err != nil {
+		return nil, err
 	}
-	searchLow := strings.ToLower(search)
-	var out []LogViewLine
-	for _, ln := range lines {
-		s := string(ln)
-		if s == "" {
-			continue
+	lines := make([]LogViewLine, 0, min(maxLines, 300))
+	for raw := range bytes.Lines(data) {
+		text := string(bytes.TrimRight(raw, "\r\n"))
+		if text != "" {
+			level, module := parseLogMeta(text)
+			lines = append(lines, LogViewLine{Text: text, Level: level, Mod: module})
 		}
-		lv, mod := parseLogMeta(s)
-		if lv < lvl {
-			continue
-		}
-		if modFilter != "" && !strings.Contains(mod, modFilter) {
-			continue
-		}
-		if search != "" && !strings.Contains(strings.ToLower(s), searchLow) {
-			continue
-		}
-		out = append(out, LogViewLine{Text: s, Level: lv.String(), Mod: mod})
 	}
-	return out, nil
+	return FilterLogLines(lines, lvl, modFilter, search), nil
+}
+
+func FilterLogLines(lines []LogViewLine, level Level, module, search string) []LogViewLine {
+	if level == LevelDebug && module == "" && search == "" {
+		return lines
+	}
+	search = strings.ToLower(search)
+	result := make([]LogViewLine, 0, len(lines))
+	for _, line := range lines {
+		if line.Level < level || module != "" && !strings.Contains(line.Mod, module) {
+			continue
+		}
+		if search != "" && !strings.Contains(strings.ToLower(line.Text), search) {
+			continue
+		}
+		result = append(result, line)
+	}
+	return result
 }
 
 func parseLogMeta(line string) (Level, string) {

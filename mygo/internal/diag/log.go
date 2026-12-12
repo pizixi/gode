@@ -145,9 +145,10 @@ func (r *rotator) Write(p []byte) (int, error) {
 // ───────── 全局状态 ─────────
 
 var (
-	level   atomic.Int32
-	sinkMu  sync.RWMutex
-	logFile *rotator
+	level      atomic.Int32
+	sinkMu     sync.RWMutex
+	logFile    *rotator
+	logVersion atomic.Uint64
 	// mirror 为真时同时写一份到标准输出(开发时直接在终端看)。
 	mirror atomic.Bool
 	// 日志尾部环形缓冲,崩溃记录里带上最近的日志。
@@ -165,6 +166,8 @@ func CurrentLevel() Level { return Level(level.Load()) }
 // LogPath 返回当前日志文件路径。
 func LogPath() string { return filepath.Join(Home(), "logs", product.Name+".log") }
 
+func LogVersion() uint64 { return logVersion.Load() }
+
 // openLog 打开日志文件;失败时退回到只写尾部缓冲(不影响应用运行)。
 func openLog(path string) {
 	next, _ := openRotator(path)
@@ -180,6 +183,7 @@ func replaceLog(next *rotator) {
 		logFile.close()
 	}
 	logFile = next
+	logVersion.Add(1)
 }
 
 const timestampLayout = "2006-01-02 15:04:05.000"
@@ -245,6 +249,7 @@ func write(l Level, module, msg string, kv []any) {
 	sinkMu.RLock()
 	if logFile != nil {
 		_, _ = logFile.Write(line)
+		logVersion.Add(1)
 	}
 	sinkMu.RUnlock()
 	if mirror.Load() {
