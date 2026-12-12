@@ -1,7 +1,7 @@
 package app
 
 import (
-	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -22,6 +22,8 @@ const (
 	mmChar  = float32(0.6)
 	mmMaxPx = float32(52)
 
+	mmSampleBytes = 104
+
 	mmThumbIdle = 3 * time.Second // 停止滚动后视口滑块再显示多久
 )
 
@@ -32,8 +34,11 @@ type run struct {
 }
 
 // lineRuns 把一行切成着色段:够给缩略图用,不求与编辑器的高亮逐字一致。
-func lineRuns(ln string) []run {
-	var out []run
+func lineRuns(text editor.Snapshot, line int, scratch []run) []run {
+	start := text.LineStart(line)
+	end := min(text.LineEnd(line), start+mmSampleBytes)
+	ln := strings.TrimRight(text.Slice(start, end), " \t\r")
+	out := scratch[:0]
 	i := 0
 	for i < len(ln) {
 		ch := ln[i]
@@ -294,22 +299,25 @@ func (a *App) minimap(c *ui.Context, tb *ideTab) {
 			}
 		}
 		band := func(lines []int, col ui.Color) {
-			for _, l := range lines {
-				if l < n {
-					p.Fill(ui.Rect{X: r.X, Y: y0 + float32(l)*mmRowH - .5, W: mmW, H: mmRowH}, col, 0)
+			begin, _ := slices.BinarySearch(lines, first)
+			for _, line := range lines[begin:] {
+				if line >= last {
+					break
 				}
+				p.Fill(ui.Rect{X: r.X, Y: y0 + float32(line)*mmRowH - .5, W: mmW, H: mmRowH}, col, 0)
 			}
 		}
 		band(info.word_, t.Info.Alpha(.20))
 		band(info.found, t.Warn.Alpha(.38))
 		// 语法色块(只画框里看得见的行,避免长文件每帧白画几千行)
+		text := tb.buf.Snapshot()
+		var scratch [mmSampleBytes]run
 		for i := first; i < last; i++ {
-			ln := strings.TrimRight(tb.buf.Line(i), " \t\r")
-			if ln == "" {
-				continue
-			}
-			x0 := 0
-			for _, rn := range lineRuns(ln) {
+			for _, rn := range lineRuns(text, i, scratch[:]) {
+				x := 6 + float32(rn.a)*mmChar
+				if x >= 6+mmMaxPx {
+					break
+				}
 				col := t.Tx3.Alpha(.5)
 				switch rn.kind {
 				case 'k':
@@ -325,30 +333,14 @@ func (a *App) minimap(c *ui.Context, tb *ideTab) {
 				case 'p':
 					col = t.Tx3.Alpha(.35)
 				}
-				x := 6 + float32(rn.a+x0)*mmChar
 				w := float32(rn.b-rn.a) * mmChar
-				if x >= 6+mmMaxPx {
-					break
-				}
-				p.Fill(ui.Rect{X: r.X + x, Y: y0 + float32(i)*mmRowH, W: float32(math.Min(float64(w), float64(6+mmMaxPx-x))), H: 2}, col, 1)
+				p.Fill(ui.Rect{X: r.X + x, Y: y0 + float32(i)*mmRowH, W: min(w, 6+mmMaxPx-x), H: 2}, col, 1)
 			}
 		}
 		// 左缘 Git 竖条
 		gitM := info.git
 		if !a.prefs.Bool(pMmGit, true) {
 			gitM = nil
-		}
-		for l, k := range gitM {
-			if l >= n {
-				continue
-			}
-			col := t.Ok
-			if k == '~' {
-				col = t.Info
-			} else if k == '-' {
-				col = t.Err
-			}
-			p.Fill(ui.Rect{X: r.X, Y: y0 + float32(l)*mmRowH - .5, W: 2, H: mmRowH}, col, 0)
 		}
 		// 概览标尺:整篇缩放
 		all := float32(tb.buf.LineCount())
@@ -359,13 +351,15 @@ func (a *App) minimap(c *ui.Context, tb *ideTab) {
 			y := r.Y + float32(l)/all*r.H
 			p.Fill(ui.Rect{X: r.X + mmW + left, Y: y, W: w, H: 2}, col, 0)
 		}
-		for l := range gitM {
-			k := info.git[l]
+		for l, k := range gitM {
 			col := t.Ok
 			if k == '~' {
 				col = t.Info
 			} else if k == '-' {
 				col = t.Err
+			}
+			if l >= first && l < last {
+				p.Fill(ui.Rect{X: r.X, Y: y0 + float32(l)*mmRowH - .5, W: 2, H: mmRowH}, col, 0)
 			}
 			tick(l, col, 0, 2)
 		}

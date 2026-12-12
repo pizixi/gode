@@ -2,8 +2,28 @@ package app
 
 import (
 	"math"
+	"strings"
 	"testing"
+
+	"github.com/egoist/mygo/ui/editor"
 )
+
+func TestMinimapLongLineSample(test *testing.T) {
+	visible := int(math.Ceil(float64(mmMaxPx / mmChar)))
+	source := "\n" + strings.Repeat(" ", visible-2) + "ifSuffix() " + strings.Repeat("x,", 1<<18) + "\nreturn"
+	text := editor.NewBuffer(source).Snapshot()
+	var scratch [mmSampleBytes]run
+	if len(lineRuns(text, 0, scratch[:])) != 0 {
+		test.Fatal("空行不应读取下一行的内容")
+	}
+	runs := lineRuns(text, 1, scratch[:])
+	if len(runs) == 0 || runs[0].kind != 'f' || runs[0].a != visible-2 || runs[len(runs)-1].b > mmSampleBytes {
+		test.Fatal("应保留可见边缘的分词前瞻，不应为超长行的其余部分分词")
+	}
+	if runs := lineRuns(text, 2, scratch[:]); len(runs) != 1 || runs[0].kind != 'k' {
+		test.Fatal("复用暂存区时不应保留上一行的色块")
+	}
+}
 
 func near(a, b float32) bool { return math.Abs(float64(a-b)) < 0.01 }
 
