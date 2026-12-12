@@ -6,6 +6,7 @@ package symbols
 import (
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -142,16 +143,51 @@ func Parse(p, src string) []Symbol {
 			out[k].End = braceEnd(lines, out[k].Line)
 		}
 	}
-	// 外层关系:行范围包含它、且开始更早的最近一个符号
-	for k := range out {
-		for j := k - 1; j >= 0; j-- {
-			if out[j].Line < out[k].Line && out[j].End >= out[k].End && out[j].Kind != "const" {
-				out[k].Parent = j
-				break
-			}
+	assignParents(out)
+	compactSymbolText(out, len(src))
+	return out
+}
+
+func assignParents(symbols []Symbol) {
+	candidates := make([]int, 0, 16)
+	for index, symbol := range symbols {
+		depth := len(candidates)
+		for depth > 0 && symbols[candidates[depth-1]].End < symbol.End {
+			depth--
+		}
+		if depth > 0 {
+			symbols[index].Parent = candidates[depth-1]
+		}
+		if symbol.Kind != "const" {
+			candidates = append(candidates[:depth], index)
 		}
 	}
-	return out
+}
+
+func compactSymbolText(symbols []Symbol, sourceBytes int) {
+	if sourceBytes < 8<<10 || len(symbols) == 0 {
+		return
+	}
+	size := 0
+	for _, symbol := range symbols {
+		size += len(symbol.Name) + len(symbol.Kind) + len(symbol.Detail)
+		if size >= sourceBytes/2 {
+			return
+		}
+	}
+	var text strings.Builder
+	text.Grow(size)
+	store := func(value string) string {
+		start := text.Len()
+		text.WriteString(value)
+		return text.String()[start:]
+	}
+	for index := range symbols {
+		symbol := &symbols[index]
+		symbol.Name = store(symbol.Name)
+		symbol.Kind = store(symbol.Kind)
+		symbol.Detail = store(symbol.Detail)
+	}
 }
 
 // braceEnd 从 start 行起配对花括号,返回块的最后一行;一直没遇到 { 的单行声明(如 `struct A;`)就是自己。
@@ -236,8 +272,9 @@ func Enclosing(syms []Symbol, line int) []int {
 	}
 	var chain []int
 	for k := best; k >= 0; k = syms[k].Parent {
-		chain = append([]int{k}, chain...)
+		chain = append(chain, k)
 	}
+	slices.Reverse(chain)
 	return chain
 }
 

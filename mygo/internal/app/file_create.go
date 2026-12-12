@@ -99,6 +99,7 @@ func (a *App) createTreeEntry(mutable workspace.Mutable, name string) {
 				model.open[job.target] = true
 			} else {
 				model.dropFileCatalog()
+				model.textCacheBytes -= len(model.textCache[job.target])
 				delete(model.textCache, job.target)
 				delete(model.symCache, job.target)
 				if path.Base(job.target) == ".editorconfig" {

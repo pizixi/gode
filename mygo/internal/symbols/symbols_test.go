@@ -1,6 +1,10 @@
 package symbols
 
-import "testing"
+import (
+	"slices"
+	"strings"
+	"testing"
+)
 
 const rustSrc = `use std::collections::HashMap;
 
@@ -63,6 +67,39 @@ func TestParseSymbolsOthers(t *testing.T) {
 	g := Parse("a.go", "package a\n\ntype T struct {\n\tx int\n}\n\nfunc (t T) M() {\n}\n")
 	if len(g) != 2 || g[0].Kind != "struct" || g[1].Name != "M" {
 		t.Errorf("go 符号不对:%+v", g)
+	}
+}
+
+func TestParentCandidates(test *testing.T) {
+	ends := []int{30, 10, 20, 8, 10, 12, 11, 25, 30, 9, 40, 22}
+	var symbols []Symbol
+	for index, end := range ends {
+		kind := "fn"
+		if index == 2 || index == 7 {
+			kind = "const"
+		}
+		symbols = append(symbols, Symbol{Kind: kind, Line: index, End: end, Parent: -1})
+	}
+	assignParents(symbols)
+	for index, symbol := range symbols {
+		want := -1
+		for previous := index - 1; previous >= 0; previous-- {
+			if symbols[previous].Kind != "const" && symbols[previous].End >= symbol.End {
+				want = previous
+				break
+			}
+		}
+		if symbol.Parent != want {
+			test.Fatalf("第 %d 项的外层为 %d，应为 %d", index, symbol.Parent, want)
+		}
+	}
+}
+
+func TestSparseSymbolText(test *testing.T) {
+	short := Parse("router.rs", rustSrc)
+	long := Parse("router.rs", rustSrc+strings.Repeat("// 注释\n", 4096))
+	if !slices.Equal(long, short) {
+		test.Fatal("压缩索引不应改变声明、位置或嵌套关系")
 	}
 }
 

@@ -64,13 +64,13 @@ func (a *App) completeLocal(session *completionSession) {
 			if !ok || entry.ver != version {
 				var source string
 				if open {
-					if snapshot.Len() > 400<<10 {
+					if snapshot.Len() > localIndexFileLimit {
 						continue
 					}
 					source = snapshot.String()
 				} else {
 					var err error
-					source, err = workspace.ReadLimit(fs, filename, 400<<10)
+					source, err = workspace.ReadLimit(fs, filename, localIndexFileLimit)
 					if err != nil {
 						continue
 					}

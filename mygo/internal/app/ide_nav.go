@@ -4,12 +4,15 @@ import (
 	"path"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"gode/internal/diag"
 	"gode/internal/kit"
 	"gode/internal/symbols"
 	"gode/internal/theme"
+	"gode/internal/workspace"
 )
 
 // 编辑器的「跳转」能力:转到定义、引用、悬停、补全、重命名、前进后退。
@@ -88,6 +91,11 @@ type symEntry struct {
 	syms []symbols.Symbol
 }
 
+const (
+	localIndexFileLimit = 400 << 10
+	localIndexTextLimit = 16 << 20
+)
+
 // fileText 返回文件内容:已打开的取缓冲区(含未保存修改),其余读磁盘并缓存。
 func (d *ide) fileText(p string) (string, bool) {
 	if t := d.tab(p); t != nil {
@@ -101,15 +109,19 @@ func (d *ide) fileText(p string) (string, bool) {
 	if s, ok := d.textCache[p]; ok {
 		return s, true
 	}
-	s, err := d.fs.Read(p)
-	if err != nil || strings.IndexByte(s, 0) >= 0 || len(s) > 400<<10 {
+	defer diag.SpanSlow("ide", "读取本地索引正文", 100*time.Millisecond)()
+	text, err := workspace.ReadLimit(d.fs, p, localIndexFileLimit)
+	if err != nil || strings.IndexByte(text, 0) >= 0 {
 		return "", false
 	}
-	if d.textCache == nil {
-		d.textCache = map[string]string{}
+	if d.textCacheBytes+len(text) <= localIndexTextLimit {
+		if d.textCache == nil {
+			d.textCache = map[string]string{}
+		}
+		d.textCache[p] = text
+		d.textCacheBytes += len(text)
 	}
-	d.textCache[p] = s
-	return s, true
+	return text, true
 }
 
 // fileSyms 返回文件的符号(随缓冲区版本重算)。
@@ -131,6 +143,7 @@ func (d *ide) fileSyms(p string) []symbols.Symbol {
 	if d.symCache == nil {
 		d.symCache = map[string]symEntry{}
 	}
+	defer diag.SpanSlow("ide", "解析本地符号", 100*time.Millisecond)()
 	e := symEntry{ver, symbols.Parse(p, src)}
 	d.symCache[p] = e
 	return e.syms
@@ -140,6 +153,7 @@ func (d *ide) fileSyms(p string) []symbols.Symbol {
 func (d *ide) invalidate() {
 	d.symEpoch++
 	d.textCache, d.symCache = nil, nil
+	d.textCacheBytes = 0
 }
 
 // codeFiles 是索引范围内的源码文件(同扩展名支持的语言,封顶 600 个)。
@@ -219,13 +233,23 @@ func (d *ide) findRefs(word string) []refItem {
 		if !ok || !strings.Contains(src, word) {
 			continue
 		}
-		for i, ln := range strings.Split(src, "\n") {
-			for _, c := range symbols.WordHits(codePart(ln), word) {
-				out = append(out, refItem{p, i, c, strings.TrimSpace(ln)})
+		lineNumber := 0
+		for line := range strings.SplitSeq(src, "\n") {
+			hits := symbols.WordHits(codePart(line), word)
+			var text string
+			if len(hits) > 0 {
+				text = strings.TrimSpace(line)
+				if len(text) < len(src)/2 {
+					text = strings.Clone(text)
+				}
+			}
+			for _, column := range hits {
+				out = append(out, refItem{p, lineNumber, column, text})
 				if len(out) >= 500 {
 					return out
 				}
 			}
+			lineNumber++
 		}
 	}
 	return out

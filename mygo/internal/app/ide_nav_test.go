@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"gode/internal/workspace"
 )
 
 func demoIDE(t *testing.T) (*App, *ui.Tester) {
@@ -16,6 +17,31 @@ func demoIDE(t *testing.T) (*App, *ui.Tester) {
 	a.ide.seedDemo()
 	tt.Frame()
 	return a, tt
+}
+
+func TestLocalIndexTextBudget(test *testing.T) {
+	const source = "func Main() {}"
+	model := &ide{fs: workspace.NewMem("项目", map[string]string{
+		"main.go":  source,
+		"large.go": strings.Repeat("x", localIndexFileLimit+1),
+	})}
+	model.textCacheBytes = localIndexTextLimit
+	if symbols := model.fileSyms("main.go"); len(symbols) != 1 || symbols[0].Name != "Main" || len(model.textCache) != 0 {
+		test.Fatal("缓存已满时仍应能查找符号，不再保留正文")
+	}
+	model.invalidate()
+	if _, ok := model.fileText("large.go"); ok {
+		test.Fatal("不能读取超过单文件上限的未打开文件")
+	}
+	for range 2 {
+		if text, ok := model.fileText("main.go"); !ok || text != source || model.textCacheBytes != len(source) {
+			test.Fatal("清空后应重新缓存，重复读取不能重复计费")
+		}
+	}
+	model.tabs = []*ideTab{{id: "main.go", path: "main.go", buf: editor.NewBuffer("未保存")}}
+	if text, ok := model.fileText("main.go"); !ok || text != "未保存" {
+		test.Fatal("已打开文件必须优先使用缓冲区")
+	}
 }
 
 func TestGoToDefinitionAndHistory(t *testing.T) {
