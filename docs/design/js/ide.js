@@ -179,25 +179,28 @@ fn normalize(path: &str) -> String {
   /** 文件内容(router.rs)。o.ov 选一个浮层;o.scroll 已滚走的行数(配合 o.sticky 粘性滚动);o.word 同词高亮 */
   IDE.fileView = (o = {}) => {
     if (o.file && o.file !== 'router.rs') return IDE.otherFile(o.file);
+    const current = o.definitionJump ? 23 : CUR;
     const word = o.word === undefined ? 'Handler' : o.word, ov = o.ov, hits = (o.hl || ov === 'find') ? hitLines() : [];
     const occ = word ? SRC.map((l, k) => new RegExp('\\b' + word + '\\b').test(l) ? k + 1 : 0).filter(Boolean) : [];
     const scrollPx = o.scroll ? ytop(o.scroll + 1) : 0;
-    const gut = SRC.map((_, k) => { const n = k + 1; return `${IDE.lens && LENS[n] ? '<div class="lens-sp"></div>' : ''}<div class="ln ${n === CUR ? 'cur' : ''} ${GIT[n] || ''}">${[4, 9, 11, 17].includes(n) ? ic('chevD', 'fold') : ''}${ov === 'action' && n === 13 ? ic('bulb', 'bulb') : ''}${n}</div>`; }).join('');
+    const gut = SRC.map((_, k) => { const n = k + 1; return `${IDE.lens && LENS[n] ? '<div class="lens-sp"></div>' : ''}<div class="ln ${n === current ? 'cur' : ''} ${GIT[n] || ''}">${[4, 9, 11, 17].includes(n) ? ic('chevD', 'fold') : ''}${ov === 'action' && n === 13 ? ic('bulb', 'bulb') : ''}${n}</div>`; }).join('');
     const src = SRC.map((l, k) => { const n = k + 1; let h = rust(l);
-      if (o.searchHit && n === CUR) h = mark(h, 'match_path', 'hit cur-hit');
+      if (o.definitionJump && n === current) h = mark(h, 'normalize', 'definition-target');
+      else if (o.searchHit && n === current) h = mark(h, 'match_path', 'hit cur-hit');
       else if (hits.length) h = hl(h.split(/(<[^>]+>)/).map(s => s[0] === '<' ? s : s).join(''));
       else if (word) h = mark(h, word, 'occ');
       if (o.link && n === o.linkLine) h = mark(h, o.link, 'lnk');
       if (!hits.length && n === 13 && ov !== 'action') h = h.replace('insert', '<span class="sqw">insert</span>'); else if (n === 13) h = h.replace('insert', '<span class="sqw">insert</span>');
       if (hits.length && n === 17) h = h.replace('<mark class="hit">', '<mark class="hit cur-hit">');
-      const caret = n === CUR && !ov && !o.hl ? '<span class="cursor"></span><span class="blame">你 · 2 分钟前 · 未提交</span>' : '';
-      return `${IDE.lens && LENS[n] ? `<div class="lens"><span>${LENS[n]}</span></div>` : ''}<div class="ln ${n === CUR && !ov ? 'cur' : ''}">${h}${caret}</div>`; }).join('');
+      const caret = n === current && !o.definitionJump && !ov && !o.hl ? '<span class="cursor"></span><span class="blame">你 · 2 分钟前 · 未提交</span>' : '';
+      return `${IDE.lens && LENS[n] ? `<div class="lens"><span>${LENS[n]}</span></div>` : ''}<div class="ln ${n === current && !ov ? 'cur' : ''}">${h}${caret}</div>`; }).join('');
     const mm = SRC.map((l, k) => mmRow(l, k + 1, { hits, occ: o.hl || ov === 'find' ? [] : occ, edit })).join('');
     const gm = Object.keys(GIT).map(n => `<b class="gm ${GIT[n] === 'ga' ? 'a' : 'm'}" style="top:${4 + (n - 1) * 4}px;height:4px"></b>`).join('');
     const T = SRC.length, rp = (n) => ((n - 0.5) / T * 100).toFixed(1) + '%';
-    const ruler = [...hits.map(n => `<b class="h" style="top:${rp(n)}"></b>`), ...(hits.length ? [] : occ.map(n => `<b class="o" style="top:${rp(n)}"></b>`)), `<b class="w" style="top:${rp(13)}"></b>`, ...Object.keys(GIT).map(n => `<b class="${GIT[n] === 'ga' ? 'g' : 'gmod'}" style="top:${rp(+n)}"></b>`), ...edit.map(n => `<b class="ce" style="top:${rp(n)}"></b>`), `<b class="c" style="top:${rp(CUR)}"></b>`].join('');
+    const ruler = [...hits.map(n => `<b class="h" style="top:${rp(n)}"></b>`), ...(hits.length ? [] : occ.map(n => `<b class="o" style="top:${rp(n)}"></b>`)), `<b class="w" style="top:${rp(13)}"></b>`, ...Object.keys(GIT).map(n => `<b class="${GIT[n] === 'ga' ? 'g' : 'gmod'}" style="top:${rp(+n)}"></b>`), ...edit.map(n => `<b class="ce" style="top:${rp(n)}"></b>`), `<b class="c" style="top:${rp(current)}"></b>`].join('');
     const sticky = o.sticky ? `<div class="sticky"><div>${rust('impl Router {')}</div><div>${rust('    pub fn match_path(&self, path: &str) -> Option<&Handler> {')}</div></div>` : '';
-    return `<div class="crumbs">src${ic('chevR', 's12')}<b>router.rs</b>${ic('chevR', 's12')}<span class="sym">${ic('cube', 's12')}impl Router</span>${ic('chevR', 's12')}<b>match_path</b><span class="r"><span>Rust</span><span>UTF-8</span></span></div>
+    const symbol = o.definitionJump ? '<b>normalize</b>' : `<span class="sym">${ic('cube', 's12')}impl Router</span>${ic('chevR', 's12')}<b>match_path</b>`;
+    return `<div class="crumbs">src${ic('chevR', 's12')}<b>router.rs</b>${ic('chevR', 's12')}${symbol}<span class="r"><span>Rust</span><span>UTF-8</span></span></div>
     <div class="code"><div class="gut"><div style="margin-top:-${scrollPx}px">${gut}</div></div>
       <div class="src-wrap">${sticky}<div class="src" style="margin-top:-${scrollPx}px">${src}</div>${ov && OVS[ov] ? OVS[ov](o) : ''}</div>
       <div class="mm"><div class="vp" style="top:${4 + (o.scroll || 0) * 4}px;height:${o.scroll ? 74 : 92}px"></div>${gm}${mm}${o.mmTip ? `<div class="tip pop mono">${SRC.slice(15, 21).map(l => esc(l)).join('\n')}</div>` : ''}</div>

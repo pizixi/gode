@@ -30,6 +30,7 @@ func (model *ide) detachTextLoad(tab *ideTab) {
 
 func (a *App) openPickedFile(filename string, pin bool) *ideTab {
 	model := a.ide
+	filename = model.filePath(filename)
 	if existing := model.focusFile(filename, pin); existing != nil {
 		return existing
 	}
@@ -117,6 +118,7 @@ func (a *App) prepareTextOpen(tab *ideTab) func() func() {
 				}
 				target.st.ReadOnly = target.diskRO
 				model.restoreFolds(target)
+				target.resolvePendingJump()
 				if model.extmodStates[filename] != extUnchanged && !a.anyDirtyForPath(filename) {
 					model.extSetState(filename, extUnchanged)
 				}

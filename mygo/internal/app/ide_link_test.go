@@ -17,7 +17,7 @@ func TestDefinitionHoverUsesSingleNativeUnderline(test *testing.T) {
 	const scale = 2
 	app := New(Options{Demo: true})
 	app.ide.useFS(workspace.NewMem("项目", map[string]string{"main.go": source}), nil, nil)
-	app.ide.openFile("main.go", true)
+	app.ide.openFile("main.go", false)
 	tab := app.ide.cur()
 	tab.st.SoftWrap = true
 	app.attachEditor(tab)
@@ -71,6 +71,9 @@ func TestDefinitionHoverUsesSingleNativeUnderline(test *testing.T) {
 	tester.ClickAtWith(ui.Cmd, x, y)
 	if tab.reveal == nil || tab.reveal[0] != 3 {
 		test.Fatal("点击应跳转到 New 的定义")
+	}
+	if app.ide.cur() != tab || len(app.ide.tabs) != 1 || !tab.preview || app.ide.filesCache != nil {
+		test.Fatal("同文件跳转应原位定位，不固定预览、不新增标签、不枚举项目文件")
 	}
 }
 

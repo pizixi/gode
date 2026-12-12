@@ -16,9 +16,8 @@ import (
 func (a *App) lspApplyChanges(changes map[string][]lsp.TextEdit) (edits, files int, err error) {
 	d := a.ide
 	for uri, es := range changes {
-		abs := lsp.URIToPath(uri)
-		rel, rerr := filepath.Rel(a.proj, abs)
-		if abs == "" || rerr != nil || strings.HasPrefix(rel, "..") || len(es) == 0 {
+		rel, local := a.locRel(lsp.Location{URI: uri})
+		if !local || len(es) == 0 {
 			continue
 		}
 		var src string
@@ -133,6 +132,7 @@ func (a *App) gotoKind(kind string) {
 	}
 	uri := lsp.PathToURI(a.absPath(tb.path))
 	pos := lspPos(tb, tb.st.Cursor())
+	buffer, version := tb.buf, tb.buf.Version()
 	a.lspJob("goto", s, func() func() {
 		var locs []lsp.Location
 		var err error
@@ -142,6 +142,9 @@ func (a *App) gotoKind(kind string) {
 			locs, err = s.c.TypeDefinition(uri, pos)
 		}
 		return func() {
+			if a.ide.cur() != tb || tb.buf != buffer || buffer.Version() != version {
+				return
+			}
 			if err != nil || len(locs) == 0 {
 				a.toast = "没有找到" + strings.TrimPrefix(kind, "转到")
 				return

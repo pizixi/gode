@@ -159,6 +159,7 @@
   const sidebar = page => `<aside class="ide-proto-side${params.get('side-scroll') === '1' ? ' side-scroll-preview' : ''}">${state.scheme !== 'c' ? `<div class="ide-proto-tools">${buttons()}</div>` : ''}<div class="side-title">${navs.find(([id]) => id === state.nav)[2]}</div><div class="side-body">${sidebarBody(page)}</div></aside>`;
   const editorPreview = params.get('find-sticky') === '1' ? { ov: 'find', sticky: true, scroll: 17 } : {};
   if (params.get('definition-hover') === '1') Object.assign(editorPreview, { link: 'normalize', linkLine: 18 });
+  if (params.get('definition-jump') === '1') Object.assign(editorPreview, { definitionJump: true, word: 'normalize', scroll: 12 });
   editorPreview.previewTab = params.get('preview-tab');
   editorPreview.searchHit = params.get('match') === '1';
   state.session = params.get('project-session');

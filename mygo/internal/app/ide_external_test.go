@@ -32,7 +32,7 @@ func TestJumpToExternalReadOnly(t *testing.T) {
 	a.drainUI()
 
 	r := lsp.Range{Start: lsp.Position{Line: 2, Character: 0}}
-	a.finishOpenDiskReadOnly(extFile, src, r)
+	a.jumpToLSP(extFile, r)
 	tt.Frame()
 	a.drainUI()
 

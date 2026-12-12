@@ -2,8 +2,46 @@ package app
 
 import (
 	"path/filepath"
+	"runtime"
 	"strings"
+
+	"gode/internal/workspace"
 )
+
+func editorFilePath(filename string) string {
+	if filename == "" {
+		return ""
+	}
+	if workspace.IsExternalPath(filename) {
+		return filepath.Clean(filename)
+	}
+	return filepath.ToSlash(filepath.Clean(filename))
+}
+
+func (model *ide) filePath(filename string) string {
+	filename = editorFilePath(filename)
+	if runtime.GOOS != "windows" {
+		return filename
+	}
+	for _, group := range [][]*ideTab{model.tabs, model.tabs2} {
+		for _, tab := range group {
+			if !isFileTab(tab) || tab.diff || !strings.EqualFold(tab.path, filename) {
+				continue
+			}
+			if tab.path != filename {
+				if multi, ok := workspace.Unwrap(model.fs).(*workspace.Multi); ok {
+					left, _, _ := multi.Split(tab.path)
+					right, _, _ := multi.Split(filename)
+					if left != right {
+						continue
+					}
+				}
+			}
+			return tab.path
+		}
+	}
+	return filename
+}
 
 func (a *App) wsRel(path string) string {
 	if a.multiRoot() {

@@ -231,3 +231,4 @@
 .we-none { padding: 10px 12px; color: var(--tx-3); font-size: var(--fs-cap); }
 
 .lnk { color: light-dark(#0a3069, #a5d6ff); text-decoration: underline solid currentColor 1px; text-decoration-skip-ink: none; cursor: pointer; }
+.definition-target { background: color-mix(in srgb, var(--ac) 22%, transparent); }

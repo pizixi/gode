@@ -36,7 +36,7 @@ func (a *App) openSearchMatch(m searchMatch, side bool) {
 	a.sr.markSeq++
 	tb.searchMark = a.sr.markSeq
 	a.sr.mark = searchJump{id: tb.searchMark, match: m}
-	d.navPush(navPos{m.Path, m.Line, runeIndexToByte(m.Text, m.Col)})
+	d.navPush(navPos{id: m.Path, line: m.Line, col: runeIndexToByte(m.Text, m.Col)})
 }
 
 func (a *App) resolveSearchJump(tb *ideTab) {

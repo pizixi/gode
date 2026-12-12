@@ -47,6 +47,7 @@ type ideTab struct {
 	eolManual       bool
 	err             string  // 读取失败 / 太大时的提示
 	reveal          *[3]int // 待选中的范围:行、起止列(下一次渲染时应用)
+	pendingJump     *fileJump
 	searchMark      uint64
 	baseline        *gitBaseline
 	virt            string // 虚拟标签种类，空值表示文件或对比
@@ -495,6 +496,7 @@ func (d *ide) focusFile(p string, pin bool) *ideTab {
 
 // openFile 打开文件。pin=false 打开预览标签(替换已有的预览标签),pin=true 固定。
 func (d *ide) openFile(p string, pin bool) {
+	p = d.filePath(p)
 	if d.focusFile(p, pin) != nil {
 		return
 	}
@@ -892,13 +894,4 @@ func (d *ide) terminals(yield func(*termPanel) bool) {
 			return
 		}
 	}
-}
-
-// fileTextBG 供后台线程读文件内容(只读磁盘,不碰缓存与缓冲区)。
-func (d *ide) fileTextBG(p string) (string, bool) {
-	s, err := d.fs.Read(p)
-	if err != nil || len(s) > 2<<20 {
-		return "", false
-	}
-	return s, true
 }

@@ -3,7 +3,6 @@ package app
 import (
 	"os/exec"
 	"path/filepath"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -519,19 +518,6 @@ func (a *App) lspJob(name string, s *lspSess, work func() func()) {
 
 // ───────── 请求 ─────────
 
-// locRel 把位置换成项目相对路径;项目外返回 ok=false。
-func (a *App) locRel(l lsp.Location) (string, bool) {
-	abs := lsp.URIToPath(l.URI)
-	if abs == "" {
-		return "", false
-	}
-	rel, err := filepath.Rel(a.proj, abs)
-	if err != nil || strings.HasPrefix(rel, "..") {
-		return abs, false
-	}
-	return rel, true
-}
-
 // lspDefinition 转到定义:服务器答了就跳,没答案时调 fallback(本地符号索引)。
 func (a *App) lspDefinition(tb *ideTab, off int, fallback func()) bool {
 	s := a.lspReadyFor(tb.path)
@@ -541,20 +527,25 @@ func (a *App) lspDefinition(tb *ideTab, off int, fallback func()) bool {
 	uri := lsp.PathToURI(a.absPath(tb.path))
 	pos := lspPos(tb, off)
 	here := tb.path
+	buffer, version := tb.buf, tb.buf.Version()
 	a.lspJob("def", s, func() func() {
 		locs, err := s.c.Definition(uri, pos)
 		return func() {
+			if a.ide.cur() != tb || tb.path != here || tb.buf != buffer || buffer.Version() != version {
+				return
+			}
 			if err != nil || len(locs) == 0 {
 				fallback()
 				return
 			}
 			l := locs[0]
-			rel, in := a.locRel(l)
+			rel, _ := a.locRel(l)
 			switch {
-			case !in:
-				a.jumpToLSP(rel, l.Range)
+			case rel == "":
+				fallback()
 			case rel == here && l.Range.Start.Line == pos.Line && l.Range.Start.Character <= pos.Character && pos.Character <= l.Range.End.Character:
-				a.showRefs(a.cursorWord()) // 已经在定义上:改成列出引用
+				word, _, _ := wordUnder(tb, off)
+				a.showRefs(word)
 			default:
 				a.jumpToLSP(rel, l.Range)
 			}
@@ -571,38 +562,21 @@ func (a *App) lspReferences(tb *ideTab, off int, word string, fallback func()) b
 	}
 	uri := lsp.PathToURI(a.absPath(tb.path))
 	pos := lspPos(tb, off)
+	paths, fs := a.lspPaths(), a.ide.fs
+	opened := make(map[string]editor.Snapshot)
+	for _, tab := range a.allFileTabs() {
+		if isFileTab(tab) && !tab.diff && tab.buf != nil {
+			opened[tab.path] = tab.buf.Snapshot()
+		}
+	}
+	request := a.ide.refs
 	a.lspJob("refs", s, func() func() {
 		locs, err := s.c.References(uri, pos)
-		var items []refItem
-		for _, l := range locs {
-			rel, in := a.locRelNoUI(l)
-			if in {
-				text, _ := a.ide.fileTextBG(rel)
-				lines := strings.Split(text, "\n")
-				ln := ""
-				if l.Range.Start.Line < len(lines) {
-					ln = lines[l.Range.Start.Line]
-				}
-				items = append(items, refItem{path: rel, line: l.Range.Start.Line, col: lsp.ColFromUTF16(ln, l.Range.Start.Character), text: strings.TrimSpace(ln)})
-				continue
-			}
-			abs := rel
-			if abs == "" {
-				abs = filepath.Clean(lsp.URIToPath(l.URI))
-			}
-			if abs == "" {
-				continue
-			}
-			ln, body := a.refLineTextBG(abs, l.Range.Start.Line)
-			items = append(items, refItem{path: abs, line: l.Range.Start.Line, col: lsp.ColFromUTF16(ln, l.Range.Start.Character), text: strings.TrimSpace(body)})
-		}
-		sort.SliceStable(items, func(i, j int) bool {
-			if items[i].path != items[j].path {
-				return items[i].path < items[j].path
-			}
-			return items[i].line < items[j].line
-		})
+		items := paths.references(fs, opened, locs)
 		return func() {
+			if a.ide.fs != fs || a.ide.refs != request {
+				return
+			}
 			st := a.ide.refs
 			if st == nil || st.word != word {
 				st = a.refsBeginSearch(word)
@@ -626,7 +600,47 @@ func (a *App) lspReferences(tb *ideTab, off int, word string, fallback func()) b
 	return true
 }
 
-func (a *App) locRelNoUI(l lsp.Location) (string, bool) { return a.locRel(l) }
+func (paths lspPaths) references(fs workspace.FS, opened map[string]editor.Snapshot, locations []lsp.Location) []refItem {
+	defer diag.SpanSlow("lsp", "定位引用行", 100*time.Millisecond)()
+	fs = workspace.NewWithExternal(fs)
+	groups := make(map[string][]lsp.Position)
+	for _, location := range locations {
+		if location.Range.Start.Line >= 0 {
+			groups[location.URI] = append(groups[location.URI], location.Range.Start)
+		}
+	}
+	items := make([]refItem, 0, len(locations))
+	for uri, positions := range groups {
+		filename, local := paths.resolve(lsp.URIToPath(uri))
+		if filename == "" {
+			continue
+		}
+		snapshot, ok := opened[filename]
+		var lines []string
+		if !ok {
+			limit := 2 << 20
+			if !local {
+				limit = workspace.MaxRead
+			}
+			text, err := workspace.ReadLimit(fs, filename, limit)
+			if err != nil {
+				lspLog.Warn("读取引用文件失败", "path", filename, "原因", err)
+			} else {
+				lines = strings.Split(text, "\n")
+			}
+		}
+		for _, pos := range positions {
+			var text string
+			if ok && pos.Line < snapshot.LineCount() {
+				text = snapshot.Line(pos.Line)
+			} else if pos.Line < len(lines) {
+				text = lines[pos.Line]
+			}
+			items = append(items, refItem{path: filename, line: pos.Line, col: lsp.ColFromUTF16(text, pos.Character), text: strings.TrimSpace(text)})
+		}
+	}
+	return items
+}
 
 // lspHover 悬停:服务器有内容就显示(Markdown),没有则 fallback。
 func (a *App) lspHover(tb *ideTab, req editor.HoverRequest, start, end int, fallback func()) bool {

@@ -135,7 +135,7 @@ func openedKeys(keys []string) map[string]bool {
 func (a *App) applyProjectRuntime(st projectRuntime) {
 	d := a.ide
 	a.applyProjectLayout(st.Layout)
-	d.open, d.sections, d.rootShut, d.sel = openedKeys(st.TreeOpen), openedKeys(st.TreeParts), st.TreeShut, st.TreeSel
+	d.open, d.sections, d.rootShut, d.sel = openedKeys(st.TreeOpen), openedKeys(st.TreeParts), st.TreeShut, editorFilePath(st.TreeSel)
 	if st.SplitDir == 1 || st.SplitDir == 2 {
 		d.splitDir, d.splitFrac, d.paneSel = st.SplitDir, st.SplitFrac, min(max(st.Pane, 0), 1)
 	}
@@ -168,9 +168,10 @@ func (a *App) applyProjectRuntime(st projectRuntime) {
 func (a *App) restoreEditor(group savedEditor, limits *untitledBudget, untitledIDs map[string]bool) ([]*ideTab, string) {
 	var tabs []*ideTab
 	active := ""
+	activePath := editorFilePath(group.Active)
 	seen := map[string]bool{}
 	for _, saved := range group.Tabs {
-		p := strings.TrimSpace(saved.Path)
+		p := editorFilePath(strings.TrimSpace(saved.Path))
 		id := p
 		if draft := saved.Untitled; draft != nil {
 			id = untitledID(draft.Number)
@@ -202,7 +203,7 @@ func (a *App) restoreEditor(group savedEditor, limits *untitledBudget, untitledI
 			}
 		}
 		tabs = append(tabs, tab)
-		if id == group.Active {
+		if id == activePath {
 			active = id
 		}
 	}
@@ -279,6 +280,7 @@ func (a *App) loadRestoringTabs() {
 				tab.buf, tab.saved, tab.eol, tab.eolDisk = file.buf, file.saved, file.eol, file.eolDisk
 				if tab.buf != nil {
 					tab.st = &editor.State{Buffer: tab.buf, ReadOnly: tab.diskRO}
+					tab.resolvePendingJump()
 					if snap, ok := snaps[tab.path]; ok {
 						a.setDiskSnap(tab.path, snap)
 					}

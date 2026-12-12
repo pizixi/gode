@@ -10,7 +10,6 @@ import (
 	"gode/internal/kit"
 	"gode/internal/symbols"
 	"gode/internal/theme"
-	"gode/internal/workspace"
 )
 
 // 编辑器的「跳转」能力:转到定义、引用、悬停、补全、重命名、前进后退。
@@ -22,6 +21,7 @@ import (
 type navPos struct {
 	id        string
 	line, col int
+	utf16     bool
 }
 
 // curPos 是当前文件标签里的光标位置。
@@ -31,7 +31,7 @@ func (d *ide) curPos() (navPos, bool) {
 		return navPos{}, false
 	}
 	p := t.st.CursorPos()
-	return navPos{t.id, p.Line, p.Col}, true
+	return navPos{id: t.id, line: p.Line, col: p.Col}, true
 }
 
 // navMark 把「现在的位置」写进历史的当前项(没有历史就建一个)。
@@ -73,20 +73,12 @@ func (a *App) navGo(dir int) {
 	d.navMark()
 	d.ni = n
 	p := d.nav[n]
-	d.openAt(p.id, p.line, p.col, p.col, true)
+	a.jumpFile(p.id, fileJump{line: p.line, start: p.col, end: p.col, utf16: p.utf16, history: true})
 }
 
 // jumpTo 是所有「跳转」的出口:先记下现在的位置,打开目标,再把目标压入历史。
 func (a *App) jumpTo(p string, line, col, end int) {
-	if workspace.IsExternalPath(p) {
-		a.jumpToExternalPos(p, line, col, end)
-		return
-	}
-	d := a.ide
-	d.navMark()
-	d.openAt(p, line, col, end, true)
-	d.sel = p
-	d.navPush(navPos{p, line, col})
+	a.jumpFile(p, fileJump{line: line, start: col, end: end})
 }
 
 // ───────── 符号与文本缓存 ─────────
@@ -172,8 +164,22 @@ type defHit struct {
 
 // findDefs 找名字为 name 的声明,当前文件排最前。
 func (d *ide) findDefs(name, here string) []defHit {
+	return d.findDefsIn(name, here, d.codeFiles())
+}
+
+func (d *ide) firstDef(name, here string) (defHit, bool) {
+	if local := d.findDefsIn(name, here, []string{here}); len(local) != 0 {
+		return local[0], true
+	}
+	if matches := d.findDefs(name, here); len(matches) != 0 {
+		return matches[0], true
+	}
+	return defHit{}, false
+}
+
+func (d *ide) findDefsIn(name, here string, files []string) []defHit {
 	var out []defHit
-	for _, p := range d.codeFiles() {
+	for _, p := range files {
 		for _, s := range d.fileSyms(p) {
 			if s.Name == name && s.Kind != "h" && s.Kind != "mod" || s.Kind == "impl" && s.Name == "impl "+name {
 				out = append(out, defHit{p, s})
@@ -319,18 +325,17 @@ func (a *App) goDefLocal(tb *ideTab, off int) {
 	if w == "" || symbols.IsKeyword(w) {
 		return
 	}
-	defs := a.ide.findDefs(w, tb.path)
-	if len(defs) == 0 {
+	hit, ok := a.ide.firstDef(w, tb.path)
+	if !ok {
 		a.toast = "找不到「" + w + "」的定义"
 		return
 	}
-	h := defs[0]
 	cur := tb.buf.Pos(off)
-	if h.path == tb.path && h.sym.Line == cur.Line { // 已经在定义上:改成列出引用
+	if hit.path == tb.path && hit.sym.Line == cur.Line && cur.Col >= hit.sym.Col && cur.Col < hit.sym.Col+len(w) {
 		a.showRefs(w)
 		return
 	}
-	a.jumpTo(h.path, h.sym.Line, h.sym.Col, h.sym.Col+len(w))
+	a.jumpTo(hit.path, hit.sym.Line, hit.sym.Col, hit.sym.Col+len(w))
 }
 
 // goDef 对当前光标处的单词转到定义。

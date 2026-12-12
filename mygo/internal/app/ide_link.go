@@ -94,7 +94,8 @@ func (a *App) linkJumpable(tb *ideTab, w string, off int) bool {
 	c := a.ide.linkMemo
 	ver := tb.buf.Version()
 	if c.word != w || c.path != tb.path || c.at != ver || c.off != off {
-		c = linkMemo{word: w, path: tb.path, off: off, ok: len(a.ide.findDefs(w, tb.path)) > 0, at: ver, lsp: -1}
+		_, found := a.ide.firstDef(w, tb.path)
+		c = linkMemo{word: w, path: tb.path, off: off, ok: found, at: ver, lsp: -1}
 		a.ide.linkMemo = c
 	}
 	if c.ok || c.lsp >= 0 {
