@@ -158,7 +158,7 @@ func (a *App) treeViewport(c *ui.Context) ui.Element {
 		lines = a.treeLineCache()
 	}
 	if a.fo.newEntry() && d.treeOpRow < 0 {
-		a.fileOpInput(c, 0, a.fo.kind == "newdir", "file")
+		a.fileOpInput(c, 0, a.fo.kind == "newdir")
 	}
 	d.treeList.Key = func(index int) any { return treeLinePath(lines[index]) }
 	d.treeHit = -1
@@ -377,7 +377,7 @@ func (a *App) treeRow(c *ui.Context, e workspace.Entry, depth, row int, fileDir,
 			}
 			a.treeFolderMark(c, r, e.Name, d.open[e.Path] || foldedQuery != "", e.Path == fileDir, folderCol)
 		} else {
-			a.fileIc(c, e.Name).Width(theme.Px(kit.S14)).Shrink(0)
+			a.fileMark(c, e.Name, kit.S16)
 		}
 		name := a.treeNameLabel(c, e.Name, e.Dir, foldedQuery)
 		root := depth == 0 && e.Dir && a.multiRoot()
@@ -498,51 +498,6 @@ func (a *App) outlineRows(c *ui.Context) {
 			ui.Text(c, itoa(s.Line+1)).FontSize(theme.FsMicro).TextColor(t.Tx4)
 		})
 	}
-}
-
-// fileTint 是文件图标的颜色:按类型取主题令牌(换主题自动跟着变)。
-// 设置 → 外观 →「彩色文件图标」关闭后一律用次要文字色。
-func (a *App) fileTint(name string, fallback ui.Color) ui.Color {
-	if !a.prefs.Bool("appearance.fileIcons", true) {
-		return fallback
-	}
-	t := a.tk
-	n := strings.ToLower(name)
-	switch {
-	case strings.HasSuffix(n, ".rs"):
-		return t.Warn
-	case strings.HasSuffix(n, ".go"):
-		return t.Info
-	case strings.HasSuffix(n, ".ts"), strings.HasSuffix(n, ".tsx"), strings.HasSuffix(n, ".swift"):
-		return t.Ac
-	case strings.HasSuffix(n, ".js"), strings.HasSuffix(n, ".jsx"), strings.HasSuffix(n, ".lua"):
-		return t.Warn
-	case strings.HasSuffix(n, ".py"):
-		return t.Ok
-	case strings.HasSuffix(n, ".png"), strings.HasSuffix(n, ".jpg"), strings.HasSuffix(n, ".jpeg"), strings.HasSuffix(n, ".webp"), strings.HasSuffix(n, ".gif"), strings.HasSuffix(n, ".svg"):
-		return t.Vio
-	case strings.HasSuffix(n, ".md"), strings.HasSuffix(n, ".txt"):
-		return t.Tx3
-	case strings.HasSuffix(n, ".toml"), strings.HasSuffix(n, ".json"), strings.HasSuffix(n, ".yaml"), strings.HasSuffix(n, ".yml"):
-		return t.Tx2
-	case strings.HasSuffix(n, ".sh"), strings.HasSuffix(n, ".zsh"):
-		return t.Ok
-	case strings.HasSuffix(n, ".c"), strings.HasSuffix(n, ".h"), strings.HasSuffix(n, ".cpp"), strings.HasSuffix(n, ".hpp"):
-		return t.Info
-	case n == "cargo.lock", strings.HasSuffix(n, ".lock"), strings.HasPrefix(n, "."):
-		return t.Tx4
-	}
-	return fallback
-}
-
-// fileIc 画文件图标:认识的语言用徽标(file_icon.go),其余是带类型色的线条图标。
-func (a *App) fileIc(c *ui.Context, name string) ui.Element {
-	if a.prefs.Bool("appearance.fileIcons", true) {
-		if k, ok := fileKindOf(name); ok {
-			return a.fileBadge(c, k)
-		}
-	}
-	return kit.Ic(c, fileIcon(name), kit.S12).TextColor(a.fileTint(name, a.tk.Tx3))
 }
 
 // treeOpenCount 文件树里当前展开的文件夹数。

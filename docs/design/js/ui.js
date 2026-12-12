@@ -15,26 +15,21 @@
 
   /** 图标。n:图标名;c:附加类(s12 / s16 / s20、颜色类) */
   const ic = (n, c = '') => `<svg class="ic ${c}" viewBox="0 0 24 24">${ICONS[n] || ''}</svg>`;
-  /**
-   * 文件类型图标(对标 Cursor):已知语言用主题色的语言缩写字母(JS / GO / # …,不带底色),
-   * 其余退回线条图标。颜色取主题令牌,换主题自动跟着变;设置 → 外观「彩色文件图标」关闭时一律灰色线条图标。
-   * Go 实现:mygo/internal/app/file_icon.go,两边的扩展名表保持一致。
-   */
-  const FILE_KINDS = {
-    js: ['JS', 'warn'], mjs: ['JS', 'warn'], cjs: ['JS', 'warn'], jsx: ['JSX', 'warn'],
-    ts: ['TS', 'info'], tsx: ['TSX', 'info'], go: ['GO', 'c-cyan'], rs: ['RS', 'warn'], py: ['PY', 'ok'],
-    swift: ['SW', 'err'], java: ['JV', 'err'], kt: ['KT', 'vio'], c: ['C', 'info'], h: ['H', 'info'], cpp: ['C++', 'info'], hpp: ['H++', 'info'],
-    rb: ['RB', 'err'], php: ['PHP', 'vio'], lua: ['LU', 'info'], sh: ['SH', 'ok'], zsh: ['SH', 'ok'], bash: ['SH', 'ok'],
-    html: ['HT', 'err'], css: ['#', 'c-pink'], scss: ['#', 'c-pink'], less: ['#', 'c-pink'], vue: ['VU', 'ok'],
-    md: ['MD', 'tx-2'], mdx: ['MD', 'tx-2'], json: ['{}', 'warn'], toml: ['TM', 'tx-2'], yaml: ['YM', 'err'], yml: ['YM', 'err'],
-    sql: ['SQ', 'vio'], csv: ['CS', 'ok'], xml: ['XM', 'warn'],
-  };
-  const FILE_IMG = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'ico'];
-  const fi = (name, c = '') => {
-    const ext = String(name).toLowerCase().split('.').pop(), k = String(name).includes('.') ? FILE_KINDS[ext] : null;
-    if (k) return `<span class="fi ${c}" style="--c:var(--${k[1]})">${k[0]}</span>`;
-    if (FILE_IMG.includes(ext)) return `<span class="fi-img ${c}" style="color:var(--c-vio)">${ic('image', 's12')}</span>`;
-    return ic('fileText', `s12 t3 ${c}`);
+  const colorIcons = new URLSearchParams(location.hash.slice(1)).get('file-icons') !== 'mono';
+  const fileNames = new Map(Object.entries({ 'readme.md': 'readme', 'package.json': 'nodejs', '.gitignore': 'git', 'go.mod': 'go-mod', dockerfile: 'docker' }));
+  const fileTypes = new Map(Object.entries({ rs: 'rust', toml: 'toml', go: 'go', ts: 'typescript', 'test.ts': 'test-ts', 'd.ts': 'typescript-def', tsx: 'react_ts', js: 'javascript', py: 'python', json: 'json', md: 'markdown', markdown: 'markdown', txt: 'document', css: 'css', html: 'html', yaml: 'yaml', yml: 'yaml', vue: 'vue', svg: 'svg', png: 'image' }));
+  const folders = new Map(Object.entries({ src: 'src', tests: 'test', docs: 'docs', handlers: 'controller', samples: 'examples', '.git': 'git' }));
+  const fi = (path, cls = '', dir = false, open = false, fallback = 'fileText') => {
+    const name = path.split(/[\\/]/).pop().toLowerCase();
+    const line = dir ? open ? 'folderOpen' : name === '.git' ? 'branch' : 'folder' : fallback;
+    if (!colorIcons) return ic(line, `t3 ${cls}`);
+    let id = fileNames.get(name);
+    if (dir) {
+      id = (folders.has(name) ? `folder-${folders.get(name)}` : 'folder') + (open ? '-open' : '');
+    } else {
+      for (let dot = name.indexOf('.', 1); !id && dot >= 0; dot = name.indexOf('.', dot + 1)) id = fileTypes.get(name.slice(dot + 1));
+    }
+    return `<img class="file-glyph ${cls}" src="../../mygo/internal/matico/assets/icons/${id || 'file'}.svg" alt="" draggable="false">`;
   };
   /** 按钮。t:文字;c:pri / soft / ghost / sm / danger;icon:前置图标;attr:附加属性 */
   const btn = (t, c = '', icon = '', attr = '') => `<button class="btn ${c}" ${attr}>${icon ? ic(icon, 's12') : ''}${t}</button>`;

@@ -10,8 +10,10 @@ import (
 	"encoding/json"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/egoist/mygo/ui"
+	"gode/internal/diag"
 )
 
 //go:embed assets
@@ -32,19 +34,25 @@ var (
 	once sync.Once
 	mf   manifest
 
-	mu    sync.Mutex
-	cache = map[string]*ui.SVG{}
+	mu           sync.Mutex
+	cache        = map[string]*ui.SVG{}
+	neutralFills = strings.NewReplacer(`fill="#90a4ae"`, `fill="currentColor"`, `fill="#cfd8dc"`, `fill="currentColor"`)
 )
 
 func load() {
 	once.Do(func() {
+		defer diag.SpanSlow("matico", "解析图标映射", 10*time.Millisecond)()
 		raw, err := assets.ReadFile("assets/manifest.json")
 		if err == nil {
 			err = json.Unmarshal(raw, &mf)
 		}
-		if err != nil || mf.File == "" { // 映射读不出来:退回最基本的几个名字
+		if err != nil || mf.File == "" || mf.FileNames == nil || mf.FileExtensions == nil {
+			diag.L("matico").Warn("图标映射不可用，改用通用图标", "原因", err)
 			mf = manifest{File: "file", Folder: "folder", FolderExpanded: "folder-open"}
+			return
 		}
+		mf.FileExtensions["mdc"] = "markdown"
+		mf.FileNames[".env"] = "tune"
 	})
 }
 
@@ -107,14 +115,17 @@ func svg(id string) *ui.SVG {
 	if s, ok := cache[id]; ok {
 		return s
 	}
-	var s *ui.SVG
-	if raw, err := assets.ReadFile("assets/icons/" + id + ".svg"); err == nil {
-		if p, err := ui.ParseSVG(raw); err == nil {
-			s = p
-		}
+	defer diag.SpanSlow("matico", "解析内置图标", 5*time.Millisecond, "图标", id)()
+	var icon *ui.SVG
+	raw, err := assets.ReadFile("assets/icons/" + id + ".svg")
+	if err == nil {
+		icon, err = ui.ParseSVG([]byte(neutralFills.Replace(string(raw))))
 	}
-	cache[id] = s
-	return s
+	if err != nil {
+		diag.L("matico").Warn("内置图标不可用，改用通用图标", "图标", id, "原因", err)
+	}
+	cache[id] = icon
+	return icon
 }
 
 // File 返回文件的彩色图标(SVG 自带颜色,用 Painter.Image 画)。
@@ -128,9 +139,12 @@ func File(path string) *ui.SVG {
 
 // Folder 返回文件夹的彩色图标。
 func Folder(path string, open bool) *ui.SVG {
-	s := svg(FolderID(path, open))
-	if s == nil {
-		s = svg("folder")
+	icon := svg(FolderID(path, open))
+	if icon == nil {
+		if open {
+			return svg(mf.FolderExpanded)
+		}
+		return svg(mf.Folder)
 	}
-	return s
+	return icon
 }

@@ -88,8 +88,8 @@ func (a *App) openedEditorRow(c *ui.Context, tb *ideTab) {
 	}
 	r.Children(func() {
 		name := baseName(tb.path)
-		a.fileIc(c, name)
-		ui.Text(c, name).Grow(1).SingleLine()
+		a.fileMark(c, name, kit.S16)
+		a.treeNameLabel(c, name, false, "")
 		slot := ui.Row(c).Size(14, 14).Justify(ui.Center).AlignItems(ui.Center).Shrink(0)
 		if tb.dirty() {
 			slot.Children(func() { ui.Box(c).Size(6, 6).Radius(3).Background(t.Tx3) })

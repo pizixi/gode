@@ -1,6 +1,33 @@
 package app
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"gode/internal/theme"
+)
+
+func TestTreeNameMixedScriptHighlight(test *testing.T) {
+	const name = "路由API_说明.md"
+	start, end := treeNameMatch(name, "由api_说")
+	accent := ui.Color{R: 120, A: 255}
+	spans := treeNameSpans(name, start, end, accent)
+	var text, hit string
+	for _, span := range spans {
+		text += span.Text
+		if span.Underline && span.Color == accent {
+			hit += span.Text
+		}
+		for _, letter := range span.Text {
+			if letter > 127 && span.Size != theme.Px(12.5) || letter <= 127 && span.Size != 0 {
+				test.Errorf("%c 的字号不符：%v", letter, span.Size)
+			}
+		}
+	}
+	if text != name || hit != "由API_说" || treeNameSpans("apiClient.ts", 0, 0, accent) != nil {
+		test.Errorf("文件名或过滤片段不符：%q，%q", text, hit)
+	}
+}
 
 func TestTreeCapitalNames(test *testing.T) {
 	for _, sample := range []struct {

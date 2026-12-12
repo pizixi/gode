@@ -129,14 +129,17 @@
 .ib.search-filter.on { background: var(--ac-soft); color: var(--ac-tx); }
 
 /* 文件树 */
-.tr { padding: 0 8px 0 calc(6px + var(--d, 0) * 12px); gap: 5px; }
+.file-glyph { width: 14px; height: 14px; object-fit: contain; flex: none; }
+.file-glyph.tree-icon { width: 16px; height: 16px; }
+.tr { padding: 0 8px 0 calc(6px + var(--d, 0) * 14px); gap: 6px; }
 button.tr { width: 100%; text-align: start; }
 .tr .g { margin-left: auto; font-size: 10px; font-weight: var(--fw-bold); flex: none; }
 .tr.gm { color: var(--warn); } .tr.ga { color: var(--ok); }
 .tr.dir { color: var(--tx-1); }
-.tree-name, .tree-create input { font-family: system-ui, sans-serif; font-size: var(--fs-body); font-weight: var(--fw-regular); letter-spacing: .1px; font-kerning: normal; font-variant-numeric: proportional-nums; }
+.tree-name, .tree-create input { font-family: system-ui, sans-serif; font-size: calc(var(--fs-body) + .5px); font-weight: var(--fw-regular); letter-spacing: normal; font-kerning: normal; font-variant-numeric: proportional-nums; }
 .tree-name { flex: 1; min-width: 0; }
-.tree-name.tree-caps { font-size: calc(var(--fs-body) - .5px); letter-spacing: -.1px; }
+.tree-name.tree-caps { font-size: var(--fs-body); letter-spacing: -.1px; }
+.tree-name .tree-cjk { font-size: calc(var(--fs-body) - .5px); }
 .tree-name.tree-root-name { font-weight: var(--fw-medium); }
 .tree-name mark { font: inherit; color: var(--ac-tx); background: none; text-decoration: underline; text-underline-offset: .12em; }
 .tr.file-parent .tree-icon { color: var(--ac-tx); background: var(--ac-soft); border-radius: var(--r-sm); }
@@ -153,7 +156,7 @@ button.tr { width: 100%; text-align: start; }
 .tree-create { margin: 0; }
 .tree-create .tr { min-height: 24px; }
 .tree-create input { height: 20px; color: var(--tx-1); box-shadow: inset 0 0 0 1px var(--ac); }
-.tree-create [role="alert"], .tree-create .tree-location { padding-inline-start: calc(25px + var(--d) * 12px); }
+.tree-create [role="alert"], .tree-create .tree-location { padding-inline-start: calc(28px + var(--d) * 14px); }
 
 /* 源代码管理 */
 .commit-box { margin: 0 2px 8px; border-radius: var(--r-md); background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--bd-2); padding: 7px 9px; color: var(--tx-3); min-height: 54px; position: relative; white-space: normal; }

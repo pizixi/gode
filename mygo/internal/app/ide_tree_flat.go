@@ -136,10 +136,10 @@ func (ln treeLine) represents(path string) bool {
 func (a *App) treeLineAt(c *ui.Context, ln treeLine, row int, fileDir string) {
 	switch ln.newKind {
 	case "new", "newdir":
-		a.fileOpInput(c, ln.depth, ln.newKind == "newdir", "file")
+		a.fileOpInput(c, ln.depth, ln.newKind == "newdir")
 		return
 	case "rename":
-		a.fileOpInput(c, ln.depth, ln.entry.Dir, fileIcon(ln.entry.Name))
+		a.fileOpInput(c, ln.depth, ln.entry.Dir)
 		return
 	}
 	if ln.compact {

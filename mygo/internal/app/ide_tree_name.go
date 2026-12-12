@@ -48,17 +48,50 @@ func treeNameMatch(name, foldedQuery string) (int, int) {
 }
 
 func treeNameFont(label ui.Element, capitals bool) ui.Element {
-	size, spacing := theme.FsBody, .1*theme.UIScale()
+	size, spacing := theme.Px(13.5), float32(0)
 	if capitals {
-		size, spacing = theme.Px(12.5), -spacing
+		size, spacing = theme.FsBody, -.1*theme.UIScale()
 	}
 	return label.Font("system-ui").FontSize(size).FontWeight(400).LetterSpacing(spacing).FontFeatures("pnum")
 }
 
+func treeNameSpans(name string, start, end int, accent ui.Color) []ui.Span {
+	var spans []ui.Span
+	var run ui.Span
+	from := 0
+	for offset, letter := range name {
+		var size float32
+		if letter >= 0x3000 && (letter <= 0x303f || letter >= 0xff01 && letter <= 0xff60 || unicode.In(letter, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Hangul)) {
+			size = theme.Px(12.5)
+		} else if letter >= utf8.RuneSelf && unicode.IsMark(letter) {
+			size = run.Size
+		}
+		match := offset >= start && offset < end
+		if match == run.Underline && size == run.Size {
+			continue
+		}
+		if offset > from {
+			run.Text = name[from:offset]
+			spans = append(spans, run)
+		}
+		from = offset
+		run = ui.Span{Size: size, Underline: match}
+		if match {
+			run.Color = accent
+		}
+	}
+	if from == 0 && run.Size == 0 && !run.Underline {
+		return nil
+	}
+	run.Text = name[from:]
+	return append(spans, run)
+}
+
 func (a *App) treeNameLabel(c *ui.Context, name string, directory bool, foldedQuery string) ui.Element {
 	var label ui.Element
-	if start, end := treeNameMatch(name, foldedQuery); end > start {
-		label = ui.RichText(c, ui.Span{Text: name[:start]}, ui.Span{Text: name[start:end], Color: a.tk.AcTx, Underline: true}, ui.Span{Text: name[end:]})
+	start, end := treeNameMatch(name, foldedQuery)
+	if spans := treeNameSpans(name, start, end, a.tk.AcTx); len(spans) > 0 {
+		label = ui.RichText(c, spans...)
 	} else {
 		label = ui.Text(c, name)
 	}

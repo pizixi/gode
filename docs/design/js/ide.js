@@ -289,15 +289,16 @@ ${Array.from({ length: 24 }, (_, index) => `${String(index + 1).padStart(2, '0')
       else if (/\p{L}/u.test(char)) { capitals = 0; break; }
     }
     const hit = find?.exec(name);
-    const text = hit ? esc(name.slice(0, hit.index)) + `<mark>${esc(hit[0])}</mark>` + esc(name.slice(hit.index + hit[0].length)) : esc(name);
+    const run = value => esc(value).replace(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\uff01-\uff60]+/gu, '<span class="tree-cjk">$&</span>');
+    const text = hit ? run(name.slice(0, hit.index)) + `<mark>${run(hit[0])}</mark>` + run(name.slice(hit.index + hit[0].length)) : run(name);
     return `<span class="ell tree-name${capitals >= 2 ? ' tree-caps' : ''}${root ? ' tree-root-name' : ''}">${text}</span>`;
   };
   const tr = (d, name, o = {}) => {
     const tag = o.action ? 'button' : 'div';
-    const icon = o.dir ? o.open ? 'folderOpen' : name === '.git' ? 'branch' : 'folder' : o.icon || 'fileText';
-    return `<${tag} class="row tr ${o.dir ? 'dir' : ''} ${o.fileParent ? 'file-parent' : ''} ${o.on ? 'on' : ''} ${o.g ? 'g' + o.g.toLowerCase() : ''}" style="--d:${d}" ${o.dir ? `aria-expanded="${o.open}"` : ''} ${o.fileParent ? 'aria-description="当前文件所在文件夹"' : ''} ${o.action ? `type="button" data-action="${o.action}" data-path="${encodeURIComponent(o.path)}"` : ''}>${ic(icon, 's14 tree-icon')}${treeName(name, o.dir, o.find, o.root)}${o.g ? `<span class="g">${o.g}</span>` : ''}</${tag}>`;
+    const icon = U.fi(name, 's16 tree-icon', o.dir, o.open, o.icon);
+    return `<${tag} class="row tr ${o.dir ? 'dir' : ''} ${o.fileParent ? 'file-parent' : ''} ${o.on ? 'on' : ''} ${o.g ? 'g' + o.g.toLowerCase() : ''}" style="--d:${d}" ${o.dir ? `aria-expanded="${o.open}"` : ''} ${o.fileParent ? 'aria-description="当前文件所在文件夹"' : ''} ${o.action ? `type="button" data-action="${o.action}" data-path="${encodeURIComponent(o.path)}"` : ''}>${icon}${treeName(name, o.dir, o.find, o.root)}${o.g ? `<span class="g">${o.g}</span>` : ''}</${tag}>`;
   };
-  const treeInput = (depth, draft) => `<form class="tree-create" style="--d:${depth}"><div class="tr f ai">${ic(draft.folder ? 'folder' : 'file', 's14 tree-icon')}${draft.pending ? `${treeName(draft.value, draft.folder)}<span class="t3 fs-cap" role="status">正在创建…</span>` : `<input class="inp grow" id="tree-name" aria-label="${draft.folder ? '文件夹名' : '文件名'}" placeholder="${draft.folder ? '文件夹名' : '文件名'}" autocomplete="off" spellcheck="false" ${draft.error ? 'aria-invalid="true" aria-describedby="tree-error"' : ''}>`}</div>${draft.location ? `<div class="t3 fs-cap tree-location" role="status">${esc(draft.location)}</div>` : ''}${draft.error ? `<div class="c-err fs-cap" role="alert" id="tree-error">${esc(draft.error)}</div>` : ''}</form>`;
+  const treeInput = (depth, draft) => `<form class="tree-create" style="--d:${depth}"><div class="tr f ai">${U.fi(draft.value, 's16 tree-icon', draft.folder)}${draft.pending ? `${treeName(draft.value, draft.folder)}<span class="t3 fs-cap" role="status">正在创建…</span>` : `<input class="inp grow" id="tree-name" aria-label="${draft.folder ? '文件夹名' : '文件名'}" placeholder="${draft.folder ? '文件夹名' : '文件名'}" autocomplete="off" spellcheck="false" ${draft.error ? 'aria-invalid="true" aria-describedby="tree-error"' : ''}>`}</div>${draft.location ? `<div class="t3 fs-cap tree-location" role="status">${esc(draft.location)}</div>` : ''}${draft.error ? `<div class="c-err fs-cap" role="alert" id="tree-error">${esc(draft.error)}</div>` : ''}</form>`;
   const treeRows = (tree, selected, closePreview, visible, fileDir) => {
     const children = new Map();
     const find = visible ? new RegExp(tree.query.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'iu') : null;

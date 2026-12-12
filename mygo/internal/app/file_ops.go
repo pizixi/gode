@@ -329,7 +329,7 @@ func filterOut(list []string, p string) []string {
 
 // fileOpInput 是树里的行内输入框(新建 / 重命名共用):⏎ 提交,Esc 或点别处取消。
 // 重命名时输入框显示完整文件名,默认只选中不含扩展名的主名部分。
-func (a *App) fileOpInput(c *ui.Context, depth int, isDir bool, icon string) {
+func (a *App) fileOpInput(c *ui.Context, depth int, isDir bool) {
 	t := a.tk
 	requestFocus := a.fo.focus
 	key := "fo-" + a.fo.kind + "-" + a.fo.dir + a.fo.path
@@ -340,9 +340,10 @@ func (a *App) fileOpInput(c *ui.Context, depth int, isDir bool, icon string) {
 			label := "文件名"
 			if isDir {
 				label = "文件夹名"
-				icon = treeFolderIcon(path.Base(a.fo.path), a.fo.kind == "rename" && a.ide.open[a.fo.path])
+				a.folderMark(c, a.fo.buf, a.fo.kind == "rename" && a.ide.open[a.fo.path], t.Tx3)
+			} else {
+				a.fileMark(c, a.fo.buf, kit.S16)
 			}
-			kit.Ic(c, icon, kit.S14)
 			if a.fo.creating() {
 				a.fo.focus = false
 				a.treeNameLabel(c, a.fo.buf, isDir, "")
@@ -387,7 +388,7 @@ func (a *App) fileOpInput(c *ui.Context, depth int, isDir bool, icon string) {
 				}
 			})
 		})
-		nameStart := indent + theme.Px(kit.S14) + 6
+		nameStart := indent + theme.Px(kit.S16) + 6
 		if a.fo.locate != nil {
 			ui.Text(c, "正在定位创建位置…").FontSize(theme.FsCap).TextColor(t.Tx3).PaddingStart(nameStart)
 		} else if a.fo.fallback {

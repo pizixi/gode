@@ -5,11 +5,24 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"gode/internal/kit"
+	"gode/internal/matico"
+	"gode/internal/theme"
 )
 
-// 文件类型图标(对标 Cursor / VS Code 的图标主题):已知语言用「语言缩写 + 主题色」的小圆角徽标
-// (js 黄 / ts 蓝 / py 绿 …),其余退回线条图标。设计稿:docs/design/js/ui.js 的 U.fi,两边的扩展名表保持一致。
-// 颜色取主题令牌,换主题自动跟着变;设置 → 外观「彩色文件图标」关闭时一律是灰色线条图标。
+func (a *App) fileIc(c *ui.Context, name string) ui.Element {
+	return a.fileMark(c, name, kit.S14)
+}
+
+func (a *App) fileMark(c *ui.Context, name string, size float32) ui.Element {
+	if a.prefs.Bool("appearance.fileIcons", true) {
+		if icon := matico.File(name); icon != nil {
+			pixels := theme.Px(size)
+			return ui.Image(c, icon).Size(pixels, pixels).Shrink(0).TextColor(a.tk.Tx2)
+		}
+	}
+	return kit.Ic(c, fileIcon(name), size).Shrink(0).TextColor(a.tk.Tx3)
+}
 
 // fileKindTone 是徽标取哪一种主题色。
 type fileKindTone int
@@ -73,19 +86,4 @@ func (a *App) fileKindColor(tone fileKindTone) ui.Color {
 		return t.Pink
 	}
 	return t.Tx2
-}
-
-// fileBadge 画语言图标(对标 Cursor):不带底色,只有主题色的缩写字母(JS / GO / #…),14×14 的槽位居中。
-func (a *App) fileBadge(c *ui.Context, k fileKind) ui.Element {
-	col := a.fileKindColor(k.tone)
-	size := float32(9.5)
-	switch n := len([]rune(k.label)); {
-	case n >= 3:
-		size = 7.5
-	case k.label == "#":
-		size = 12
-	}
-	return ui.Row(c).Size(14, 14).Shrink(0).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, k.label).FontSize(size).FontWeight(500).LineHeight(1).TextColor(col).NoWrap()
-	})
 }

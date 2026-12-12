@@ -20,7 +20,7 @@
   Object.assign(tree, { menu: params.get('tree-menu') === '1', filterOpen: params.has('tree-filter'), query: params.get('tree-filter') || '', showHidden: true });
   tree.readOnly = params.get('tree-readonly') === '1';
   if (params.get('tree-type') === '1') {
-    const names = ['README.md', 'apiClient.ts', 'HTTP2_API.go', '路由API_说明.md', 'archive-2026.12.json', 'VeryLongConfigurationFileNameForPreview.ts'];
+    const names = ['README.md', 'apiClient.ts', 'HTTP2_API.go', '路由API_说明.md', 'archive-2026.12.json', '工具箱.test.ts', 'package.json', '.gitignore', 'Dockerfile', 'VeryLongConfigurationFileNameForPreview.ts'];
     tree.items = new Map([['samples', { icon: 'folder' }], ['samples/names', { icon: 'folder' }], ...names.map(name => [`samples/names/${name}`, { icon: 'fileText' }]), ...tree.items]);
     tree.open.add('samples'); tree.open.add('samples/names');
     tree.selected = 'samples/names/apiClient.ts';
