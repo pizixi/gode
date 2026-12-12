@@ -58,16 +58,20 @@ func (a *App) toggleTreeFilter() {
 	if d.fltOpen {
 		d.fltInput.Focus()
 	} else {
-		d.flt = ""
-		d.fltResult = treeFilterResult{}
+		d.resetTreeFilter()
 		d.treeMore.Focus()
 	}
 	treeLog.Info("文件树过滤", "展开", d.fltOpen)
 }
 
-func (d *ide) clearTreeFilter() {
+func (d *ide) resetTreeFilter() {
 	d.flt = ""
 	d.fltResult = treeFilterResult{}
+	d.filterLast = nil
+}
+
+func (d *ide) clearTreeFilter() {
+	d.resetTreeFilter()
 	d.fltInput.Focus()
 }
 
@@ -85,11 +89,19 @@ func (d *ide) fltCompute(files []string) {
 	if d.fltResult.query == query && d.fltResult.epoch == d.filesEpoch && d.fltResult.index != nil {
 		return
 	}
-	result := treeFilterResult{query: query, epoch: d.filesEpoch, index: make(map[string]int)}
-	for _, file := range files {
-		if !strings.Contains(strings.ToLower(file), query) {
-			continue
+	hits := make([]int, 0, min(len(files), d.fltResult.count))
+	for index, file := range files {
+		if strings.Contains(strings.ToLower(file), query) {
+			hits = append(hits, index)
 		}
+	}
+	capacity := len(hits) + len(hits)/8
+	result := treeFilterResult{
+		query: query, epoch: d.filesEpoch, count: len(hits),
+		rows: make([]workspace.Entry, 0, capacity), index: make(map[string]int, capacity),
+	}
+	for _, index := range hits {
+		file := files[index]
 		start := 0
 		for offset := range len(file) {
 			if file[offset] != '/' {
@@ -104,7 +116,6 @@ func (d *ide) fltCompute(files []string) {
 		}
 		result.index[file] = len(result.rows)
 		result.rows = append(result.rows, workspace.Entry{Name: file[start:], Path: file})
-		result.count++
 	}
 	d.fltResult = result
 }
@@ -141,7 +152,9 @@ func (a *App) treeFilterFiles() []string {
 					return
 				}
 				desk.filterScan, desk.fltResult = nil, treeFilterResult{}
-				desk.filterLast = files
+				if desk.fltActive() {
+					desk.filterLast = files
+				}
 				if !scan.stale {
 					desk.filesCache = files
 					desk.filesEpoch++

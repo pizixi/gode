@@ -60,9 +60,15 @@ func TestFileTreeToolbarNewFolderFromFilteredTree(t *testing.T) {
 	app.nav, app.sideOpen = "files", true
 	app.ide.sel, app.ide.flt, app.ide.fltOpen = "src", "router", true
 	tester.Frame()
+	if app.ide.fltResult.count == 0 {
+		t.Fatal("新建前应有过滤结果")
+	}
 	clickTreeTool(t, app, tester, "新建文件夹")
 	if app.ide.fltActive() || app.fo.dir != "src" {
 		t.Fatalf("应在选中文件夹内显示输入行，不被过滤隐藏：%+v", app.fo)
+	}
+	if app.ide.fltResult.index != nil || app.ide.fltResult.rows != nil {
+		t.Fatal("退出过滤开始新建时应释放结果索引，不应等待创建成功")
 	}
 	tester.Type("空目录")
 	tester.Key(0, ui.KeyEnter)
