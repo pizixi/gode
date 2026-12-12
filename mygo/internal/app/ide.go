@@ -74,6 +74,8 @@ type ideTab struct {
 	mmDrag          bool      // 正在按住迷你地图拖动(抓取偏移已记下)
 	mmGrab          float32   // 按下时指针距滑块顶的距离;点在空白处时为滑块高的一半(把滑块中心移到指针)
 
+	wordMarks wordHighlights
+
 	asVer      uint64    // 自动保存:上次看到的缓冲区版本
 	asAt       time.Time // 自动保存:版本变化的时间
 	blameKey   string    // 行内追溯当前显示的内容(去重,避免每帧 SetInlays)

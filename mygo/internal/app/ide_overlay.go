@@ -147,20 +147,100 @@ func (a *App) wsNarrowMM() bool {
 	return width > 0 && width < 600
 }
 
+const (
+	wordHighlightLimit = 300
+	minimapMarkLines   = 5000
+)
+
+type wordHighlights struct {
+	source  *editor.Buffer
+	version uint64
+	cursor  int
+	word    string
+	starts  []int
+	lines   []int
+}
+
+func (tab *ideTab) currentWordHighlights() *wordHighlights {
+	marks := &tab.wordMarks
+	selection := tab.st.Selection()
+	cursor := selection.Head
+	if selection.Anchor != cursor {
+		cursor = -1
+	}
+	text := tab.buf.Snapshot()
+	sameText := marks.source == tab.buf && marks.version == text.Version()
+	if sameText && marks.cursor == cursor {
+		return marks
+	}
+	word := ""
+	if cursor >= 0 {
+		word, _, _ = wordAtSnapshot(text, cursor)
+		if len(word) < 2 || symbols.IsKeyword(word) {
+			word = ""
+		}
+	}
+	if sameText && marks.word == word {
+		marks.cursor = cursor
+		return marks
+	}
+	*marks = wordHighlights{source: tab.buf, version: text.Version(), cursor: cursor, word: strings.Clone(word)}
+	if word != "" {
+		marks.collect(text)
+	}
+	return marks
+}
+
+func (marks *wordHighlights) collect(text editor.Snapshot) {
+	line, offset, matched := 0, 0, 0
+	lastLine := min(text.LineCount(), minimapMarkLines) - 1
+	lastHit := -1
+	finishWord := func(end int) {
+		if matched == len(marks.word) {
+			if len(marks.starts) < wordHighlightLimit {
+				marks.starts = append(marks.starts, end-matched)
+			}
+			if line <= lastLine && line != lastHit {
+				marks.lines = append(marks.lines, line)
+				lastHit = line
+			}
+		}
+		matched = 0
+	}
+	text.Chunks(0, text.Len(), func(chunk string) bool {
+		for index := range len(chunk) {
+			char := chunk[index]
+			if symbols.IsWordByte(char) {
+				if matched >= 0 && matched < len(marks.word) && char == marks.word[matched] {
+					matched++
+				} else {
+					matched = -1
+				}
+				continue
+			}
+			finishWord(offset + index)
+			if char == '\n' {
+				line++
+			}
+			if len(marks.starts) == wordHighlightLimit && (line > lastLine || lastHit == lastLine) {
+				return false
+			}
+		}
+		offset += len(chunk)
+		return true
+	})
+	finishWord(text.Len())
+}
+
 // decorate 应用同词高亮、范围背景和演示诊断。
 func (a *App) decorate(tb *ideTab) {
 	t := a.tk
 	st := tb.st
-	var tbs []editor.TextBackground
-	if w := a.tabWord(tb); w != "" {
-		n := tb.buf.LineCount()
-		for i := 0; i < n && len(tbs) < 300; i++ {
-			ln := tb.buf.Line(i)
-			base := tb.buf.Offset(editor.Pos{Line: i, Col: 0})
-			for _, c := range symbols.WordHits(ln, w) {
-				tbs = append(tbs, editor.TextBackground{Start: base + c, End: base + c + len(w), Color: t.Info.Alpha(.18)})
-			}
-		}
+	marks := tb.currentWordHighlights()
+	tbs := st.TextBackgrounds[:0]
+	color := t.Info.Alpha(.18)
+	for _, start := range marks.starts {
+		tbs = append(tbs, editor.TextBackground{Start: start, End: start + len(marks.word), Color: color})
 	}
 	tbs = a.appendSearchHighlight(tb, tbs)
 	var lbs []editor.LineBackground

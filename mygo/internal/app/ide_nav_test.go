@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -113,5 +114,49 @@ func TestMinimapOverlaySearchUpdatesWithoutEditing(t *testing.T) {
 	query = "HashMap"
 	if info := a.overlayInfo(tab); len(info.found) == 0 {
 		t.Fatal("修改查找词后应重新命中 HashMap")
+	}
+}
+
+func TestWordHighlightsShareAndInvalidate(test *testing.T) {
+	buffer := editor.NewBuffer("name names _name name\n中文 name")
+	tab := &ideTab{buf: buffer, st: &editor.State{Buffer: buffer}}
+	marks := tab.currentWordHighlights()
+	if !slices.Equal(marks.starts, []int{0, 17, 29}) || !slices.Equal(marks.lines, []int{0, 1}) {
+		test.Fatalf("应仅高亮整词，按字节定位并按行去重：%v %v", marks.starts, marks.lines)
+	}
+	first := &marks.starts[0]
+	tab.st.Select(18, 18)
+	if current := tab.currentWordHighlights(); len(current.starts) == 0 || &current.starts[0] != first {
+		test.Fatal("切换到同一单词的其他位置不应重扫")
+	}
+	tab.st.Select(0, 4)
+	if len(tab.currentWordHighlights().starts) != 0 {
+		test.Fatal("选中文字后应清除同词高亮")
+	}
+	tab.st.Select(0, 0)
+	tab.currentWordHighlights()
+	buffer.Set("中文 中文")
+	tab.st.Select(0, 0)
+	if current := tab.currentWordHighlights(); !slices.Equal(current.starts, []int{0, 7}) {
+		test.Fatalf("编辑后应重新计算中文高亮：%v", current.starts)
+	}
+}
+
+func TestWordHighlightsBoundDenseLines(test *testing.T) {
+	text := editor.NewBuffer(strings.Repeat("item ", 20000) + "\n" + strings.Repeat("item\n", minimapMarkLines)).Snapshot()
+	marks := wordHighlights{word: "item"}
+	marks.collect(text)
+	if len(marks.starts) != wordHighlightLimit || len(marks.lines) != minimapMarkLines || marks.lines[minimapMarkLines-1] != minimapMarkLines-1 {
+		test.Fatalf("单行密集命中不应突破正文上限，也不应截断地图：%d 处，%d 行", len(marks.starts), len(marks.lines))
+	}
+	longWord := strings.Repeat("标识", 2048)
+	marks = wordHighlights{word: longWord}
+	text = editor.NewBuffer(longWord + " " + longWord + "_x\n" + longWord).Snapshot()
+	if word, start, end := wordAtSnapshot(text, text.Len()-50); word != longWord || start != text.Len()-len(longWord) || end != text.Len() {
+		test.Fatal("光标邻域未包含完整标识符时应取回全词与正确的字节偏移")
+	}
+	marks.collect(text)
+	if !slices.Equal(marks.starts, []int{0, 2*len(longWord) + 4}) {
+		test.Fatalf("跨文本块和文末应按完整单词匹配：%v", marks.starts)
 	}
 }

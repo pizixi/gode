@@ -115,22 +115,18 @@ func gitMarks(head, cur string) map[int]byte {
 	return out
 }
 
-// mmInfo 是一个文件标签的地图叠加数据(随缓冲区版本 / 光标词 / 查找词缓存)。
 type mmInfo struct {
 	source, base *editor.Buffer
 	ver          uint64
-	word         string
 	query        string
 	cs           bool
 	git          map[int]byte
-	word_        []int // 同词出现的行
 	found        []int // 搜索命中的行
 }
 
 // overlayInfo 取(或重算)标签的地图叠加数据。
 func (a *App) overlayInfo(tb *ideTab) *mmInfo {
 	ver := tb.buf.Version()
-	word := a.tabWord(tb)
 	q, cs := tb.findQuery()
 	prev := tb.mm
 	var base *editor.Buffer
@@ -139,61 +135,35 @@ func (a *App) overlayInfo(tb *ideTab) *mmInfo {
 	}
 	sameVersion := prev != nil && prev.source == tb.buf && prev.ver == ver
 	sameGit := sameVersion && prev.base == base
-	sameWord := sameVersion && prev.word == word
 	sameQuery := sameVersion && prev.query == q && prev.cs == cs
-	if sameGit && sameWord && sameQuery {
+	if sameGit && sameQuery {
 		return prev
 	}
-	m := &mmInfo{source: tb.buf, base: base, ver: ver, word: word, query: q, cs: cs}
+	m := &mmInfo{source: tb.buf, base: base, ver: ver, query: q, cs: cs}
 	if sameGit {
 		m.git = prev.git
 	} else if base != nil {
 		m.git = gitMarks(tb.baseline.text, tb.buf.String())
 	}
-	if sameWord {
-		m.word_ = prev.word_
-	}
 	if sameQuery {
 		m.found = prev.found
-	}
-	scanWord, scanQuery := !sameWord && word != "", !sameQuery && q != ""
-	if scanWord || scanQuery {
-		if scanQuery && !cs {
+	} else if q != "" {
+		if !cs {
 			q = strings.ToLower(q)
 		}
-		for i := range min(tb.buf.LineCount(), 5000) {
-			ln := tb.buf.Line(i)
-			if scanWord && len(symbols.WordHits(ln, word)) > 0 {
-				m.word_ = append(m.word_, i)
+		text := tb.buf.Snapshot()
+		for i := range min(text.LineCount(), minimapMarkLines) {
+			ln := text.Line(i)
+			if !cs {
+				ln = strings.ToLower(ln)
 			}
-			if scanQuery {
-				if !cs {
-					ln = strings.ToLower(ln)
-				}
-				if strings.Contains(ln, q) {
-					m.found = append(m.found, i)
-				}
+			if strings.Contains(ln, q) {
+				m.found = append(m.found, i)
 			}
 		}
 	}
 	tb.mm = m
 	return m
-}
-
-// tabWord 是光标所在的单词(关键字与过短的词不做同词高亮)。
-func (a *App) tabWord(tb *ideTab) string {
-	if tb.st == nil || tb.buf == nil {
-		return ""
-	}
-	s := tb.st.Selection()
-	if s.Anchor != s.Head { // 有选区时高亮选区文字本身(单个单词)
-		return ""
-	}
-	w, _, _ := wordUnder(tb, s.Head)
-	if len(w) < 2 || symbols.IsKeyword(w) {
-		return ""
-	}
-	return w
 }
 
 func (a *App) mmWidth() float32 {
@@ -214,6 +184,7 @@ func (a *App) minimap(c *ui.Context, tb *ideTab) {
 	mmW := a.mmWidth()
 	n := tb.buf.LineCount() // 不再截到 2000 行:只画框里看得见的那一段(见下面的绘制范围),几何见 ide_minimap_geom.go
 	info := a.overlayInfo(tb)
+	wordLines := tb.currentWordHighlights().lines
 	total := float32(st.LineTop(n))
 	view := float32(st.ViewportHeight())
 	// 滚动中:滑块与行范围显示,停止后 3 秒隐藏(偏好「滑块 → 常驻」则一直显示滑块)
@@ -307,7 +278,7 @@ func (a *App) minimap(c *ui.Context, tb *ideTab) {
 				p.Fill(ui.Rect{X: r.X, Y: y0 + float32(line)*mmRowH - .5, W: mmW, H: mmRowH}, col, 0)
 			}
 		}
-		band(info.word_, t.Info.Alpha(.20))
+		band(wordLines, t.Info.Alpha(.20))
 		band(info.found, t.Warn.Alpha(.38))
 		// 语法色块(只画框里看得见的行,避免长文件每帧白画几千行)
 		text := tb.buf.Snapshot()

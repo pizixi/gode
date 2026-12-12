@@ -285,15 +285,24 @@ func (a *App) attachEditor(tb *ideTab) {
 }
 
 // wordUnder 取 off 处的单词及其起止偏移。
-func wordUnder(tb *ideTab, off int) (w string, start, end int) {
-	p := tb.buf.Pos(off)
-	ln := tb.buf.Line(p.Line)
-	w, a, b := symbols.WordAt(ln, p.Col)
-	if w == "" {
+func wordUnder(tb *ideTab, off int) (string, int, int) {
+	return wordAtSnapshot(tb.buf.Snapshot(), off)
+}
+
+func wordAtSnapshot(text editor.Snapshot, offset int) (string, int, int) {
+	const radius = 128
+	offset = min(max(offset, 0), text.Len())
+	base, limit := max(0, offset-radius), min(text.Len(), offset+radius)
+	word, start, end := symbols.WordAt(text.Slice(base, limit), offset-base)
+	if word == "" {
 		return "", 0, 0
 	}
-	base := off - p.Col
-	return w, base + a, base + b
+	if start == 0 && base > 0 || base+end == limit && limit < text.Len() {
+		line := text.LineOf(offset)
+		base = text.LineStart(line)
+		word, start, end = symbols.WordAt(text.Line(line), offset-base)
+	}
+	return word, base + start, base + end
 }
 
 // goDefAt 是 ⌘点击 / F12:跳到名字的定义;没有定义就提示。
