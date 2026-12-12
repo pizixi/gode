@@ -55,6 +55,20 @@
 - 全平台发布优先读取 `docs/releases/v<版本>.md` 的更新条目；未提供时汇总上一版本标签之后的提交。GitHub Release 与 macOS 更新源使用同一份说明。
 - `scripts/mygo-dragtrace.patch` 仅用于调查 macOS 原生拖动与框架回退的窗口坐标，不随正式版应用。排查时使用独立的 MyGo 副本和本机 `go.work`，不修改模块缓存。
 
+## 编辑器与文件树微基准（`ac925d9`）
+
+Windows x64、Go 1.27.4、Xeon E3-1240 V2。`go test -run '^$' -bench '^Benchmark(EditorWordHighlights|MinimapLongLine|TreeFilter)$' -benchmem -benchtime=350ms -count=5 -cpu=1 ./internal/app`。对照 `437420f` 时用 `go test -overlay` 挂入同一份 `editor_optimization_bench_test.go`。以下为各五轮中位数，分配量为每次操作的堆分配字节数，不是进程常驻内存。
+
+| 场景 | 耗时：优化前 → 本轮 | 分配：优化前 → 本轮（B/op） |
+| --- | ---: | ---: |
+| 10,000 行、100 处同词，光标不动，重复构建正文装饰 | 40.245 ms → 1.000 µs | 248,177 → 0 |
+| 同一正文，交替切换两个光标词 | 40.318 ms → 0.591 ms | 248,324 → 3,348 |
+| 256 KiB 单行，迷你地图重绘 | 5.624 ms → 17.802 µs | 14,340,216 → 272 |
+| 5,000 条项目路径，交替过滤 .go 与 .rs | 1.553 ms → 0.551 ms | 458,260 → 244,432 |
+| 过滤后 500 项，重绘文件树 | 3.290 ms → 0.219 ms | 32,432 → 1,616 |
+
+前三项不计文件打开和语言服务。迷你地图关闭作用域并选中一个字节，隔离同词扫描；过滤用预先枚举的内存清单。重绘由 MyGo `ui.Tester` 在无窗口环境预热后执行，不能推算整机帧率或真实输入延迟。仅虚拟化后，交替过滤曾增加到 586,520 B/op，随后按命中数预分配，复测得到表中结果。
+
 ## Windows 集中验证（`2ba5cec`）
 
 - Windows x64、Go 1.27.4：工具链的 `gofmt -l .` 无输出，`go vet ./...`、`go build ./...` 通过。以隔离的 `GODE_HOME` 及测试专用 Git 配置（身份和 `core.autocrlf=false`）运行 `go test -count=1 ./...`：15 个包通过，7 个包无用例，3 个包失败；没有跳过应用包。
