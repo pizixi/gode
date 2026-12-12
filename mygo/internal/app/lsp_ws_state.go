@@ -9,14 +9,14 @@ import (
 
 // lspWsScan 记录单个(项目根 + 服务器)的工作区诊断进度与结果摘要。
 type lspWsScan struct {
-	Scanning  bool
-	Checked   int
-	Total     int
-	Truncated bool
-	Source    string // 服务器 pull / 逐文件拉取 / 逐个打开扫描
-	Err       string
-	Server    string
-	Canceled  bool
+	Scanning bool
+	Checked  int
+	Total    int
+	pending  []string
+	Source   string // 服务器 pull / 逐文件拉取 / 逐个打开扫描
+	Err      string
+	Server   string
+	Canceled bool
 }
 
 func (a *App) lspWsScanSt(key string) *lspWsScan {

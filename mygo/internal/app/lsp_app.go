@@ -104,8 +104,10 @@ type lspHub struct {
 	wsPrevID     map[string]string           // 增量拉取 previousResultId
 	gen          int                         // 诊断变化计数
 	workspaceGen int                         // 工作区扫盘代次(取消旧任务)
-	noted        map[string]bool             // 已提示过「没装」的服务器
-	outline      map[string]outlineEntry     // 文件 → LSP 大纲缓存
+	wsPreparing  func()
+	wsCutoff     int
+	noted        map[string]bool         // 已提示过「没装」的服务器
+	outline      map[string]outlineEntry // 文件 → LSP 大纲缓存
 }
 
 // onUI 回到界面线程执行(没有窗口的测试里直接执行)。
@@ -152,10 +154,13 @@ func lspStop(c *lsp.Client, cmd *exec.Cmd) {
 // lspReset 项目切换 / 退出时结束所有服务器。
 func (a *App) lspReset() {
 	a.closeCompletion()
+	if a.lspH.wsPreparing != nil {
+		a.lspH.wsPreparing()
+	}
 	for _, s := range a.lspH.sess {
 		lspStop(s.c, s.cmd)
 	}
-	a.lspH = lspHub{}
+	a.lspH = lspHub{workspaceGen: a.lspH.workspaceGen + 1}
 }
 
 // lspFor 取文件所属的服务器会话;首次用到时启动(后台)。没有对应服务器返回 nil。
@@ -173,7 +178,10 @@ func (a *App) lspFor(rel string) *lspSess {
 		fallback = filepath.Dir(abs)
 		lspLog.Debug("工作区外文件接语言服务", "path", abs, "root", fallback)
 	}
-	root := spec.Root(abs, fallback)
+	return a.lspForRoot(spec, spec.Root(abs, fallback))
+}
+
+func (a *App) lspForRoot(spec *lsp.Spec, root string) *lspSess {
 	key := root + "|" + spec.ID
 	if s := a.lspH.sess[key]; s != nil {
 		return s
@@ -199,6 +207,7 @@ func (a *App) lspStart(key string, s *lspSess) {
 					return
 				}
 				s.state = lspMissing
+				a.resumeWorkspaceScan(key, s)
 				install := s.spec.Install
 				if !a.lspAutoInstall() {
 					install = lspWindowsInstallHint
@@ -239,6 +248,7 @@ func (a *App) lspStart(key string, s *lspSess) {
 			}
 			if err != nil {
 				s.state, s.err = lspFailed, err.Error()
+				a.resumeWorkspaceScan(key, s)
 				diag.L("lsp").Warn("语言服务器启动失败", "server", s.spec.Name, "bin", bin, "root", s.root, "err", err)
 				a.outAppend(outLSP, s.spec.Name+" 启动失败:"+err.Error())
 				return
@@ -248,6 +258,7 @@ func (a *App) lspStart(key string, s *lspSess) {
 			s.docs = make(map[string]*lspDoc)
 			s.docsMu.Unlock()
 			a.outAppend(outLSP, s.spec.Name+" 已启动("+s.root+")")
+			a.resumeWorkspaceScan(key, s)
 			go func() { // 服务器退出:自动重启(带退避)
 				defer diag.Recover("lsp.watch")
 				<-c.Done()
@@ -266,6 +277,7 @@ func (a *App) lspRetry(s *lspSess) {
 	for k, v := range a.lspH.sess {
 		if v == s {
 			delete(a.lspH.sess, k)
+			delete(a.lspH.wsScan, k)
 		}
 	}
 	delete(a.lspH.noted, s.spec.ID)

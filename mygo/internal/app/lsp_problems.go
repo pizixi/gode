@@ -43,7 +43,7 @@ func (a *App) realProblems(c *ui.Context) {
 					}
 					errSrv, errMsg := a.wsScanError()
 					_ = errSrv
-					if scope == "ws" && errMsg == "" && !a.wsScanTruncated() {
+					if scope == "ws" && errMsg == "" && a.wsScanTruncatedAt() == 0 {
 						msg = "没有发现问题"
 					}
 					padY, padX := float32(6), float32(4)
@@ -142,13 +142,12 @@ func (a *App) problemWsChrome(c *ui.Context) {
 			})
 		})
 	}
-	if a.wsScanTruncated() {
-		limit := a.prefs.Int("lsp.workspaceDiagLimit", 2000)
+	if limit := a.wsScanTruncatedAt(); limit > 0 {
 		ui.Row(c).MinHeight(32).Padding(6, 12).Gap(8).Background(t.Warn.Mix(t.BG, .88)).Children(func() {
 			kit.Ic(c, "alert", kit.S14).TextColor(t.Warn)
-			ui.Text(c, "已达上限 "+itoa(limit)+" 个文件,只显示前 "+itoa(limit)+" 个").Grow(1).FontSize(theme.FsCap)
-			kit.Btn(c, "调高上限…", kit.BtnOpt{Small: true, Variant: kit.BtnGhost, Icon: "sliders"}).OnClick(func() {
-				a.jumpSettingRow("lsp", setRow{key: "lsp.workspaceDiagLimit", title: "工作区扫描文件上限"})
+			ui.Text(c, "本次扫描只取前 "+itoa(limit)+" 个候选文件").Grow(1).FontSize(theme.FsCap)
+			kit.Btn(c, "调整上限…", kit.BtnOpt{Small: true, Variant: kit.BtnGhost, Icon: "sliders"}).OnClick(func() {
+				a.jumpSettingRow("lsp", setRow{key: pWorkspaceDiagLimit, title: "工作区扫描文件上限"})
 				a.openSettings("lsp")
 			})
 		})

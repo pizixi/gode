@@ -1,15 +1,14 @@
 package app
 
 import (
+	"context"
 	"path/filepath"
 	"sort"
-	"strings"
 	"time"
 
 	"gode/internal/diag"
 	"gode/internal/lsp"
-	"gode/internal/symbols"
-	"gode/internal/vcs"
+	"gode/internal/workspace"
 )
 
 var wsLog = diag.L("lsp.workspace")
@@ -21,88 +20,84 @@ func (a *App) lspWorkspaceScan() {
 	if a.proj == "" || !a.lspOn() || !a.prefs.Bool("lsp.workspaceDiag", true) {
 		return
 	}
-	limit := a.prefs.Int("lsp.workspaceDiagLimit", 2000)
-	if limit < 1 {
-		limit = 2000
+	if a.lspH.wsPreparing != nil {
+		a.lspH.wsPreparing()
 	}
-	includeIgnored := a.prefs.Bool("lsp.workspaceDiagGitignore", false)
-	cands := a.lspWorkspaceCandidates(includeIgnored)
-	groups := a.ignoreGroups(cands, includeIgnored)
-	if len(groups) == 0 {
-		a.lspWorkspaceStart(capFiles(cands, limit), limit)
-		return
-	}
-	// 按仓库的 .gitignore 过滤要起 git 子进程,放后台;结果回主线程再启动扫描
-	a.bg("lsp.ws.ignore", func() func() {
-		defer diag.Recover("lsp.workspace.ignore")
-		end := diag.SpanSlow("lsp", "工作区诊断·忽略过滤", 2*time.Second, "files", len(cands))
-		kept := dropIgnored(cands, groups)
-		end()
+	ctx, cancel := context.WithCancel(context.Background())
+	a.lspH.workspaceGen++
+	a.lspH.wsPreparing, a.lspH.wsScan, a.lspH.wsCutoff = cancel, nil, 0
+	gen, project, limit := a.lspH.workspaceGen, a.proj, a.workspaceDiagLimit()
+	fs, cached, epoch := a.ide.fs, a.ide.filesCache, a.ide.filesEpoch
+	include, roots := a.prefs.Bool("lsp.workspaceDiagGitignore", false), a.searchRoots()
+	a.bg("lsp.ws.prepare", func() func() {
+		defer cancel()
+		defer diag.SpanSlow("lsp", "准备工作区诊断", 200*time.Millisecond)()
+		files := cached
+		if files == nil {
+			files, _ = collectProjectFiles(ctx, fs)
+		}
+		candidates := workspaceCandidates(ctx, files, include, roots)
+		groups := workspaceServers(ctx, fs, project, capFiles(candidates, limit))
 		return func() {
-			if n := len(cands) - len(kept); n > 0 {
-				wsLog.Info("工作区诊断按 .gitignore 跳过文件", "skipped", n, "kept", len(kept))
+			if a.lspH.workspaceGen != gen || a.proj != project {
+				return
 			}
-			a.lspWorkspaceStart(capFiles(kept, limit), limit)
+			a.lspH.wsPreparing = nil
+			if !a.lspOn() || !a.prefs.Bool("lsp.workspaceDiag", true) {
+				return
+			}
+			if cached == nil && epoch == a.ide.filesEpoch {
+				a.ide.filesCache = files
+				a.ide.filesEpoch++
+			}
+			if len(candidates) > limit {
+				a.lspH.wsCutoff = limit
+			}
+			a.lspWorkspaceStart(groups)
 		}
 	})
 }
 
-// dropIgnored 去掉被 .gitignore 忽略的文件(会起 git 子进程,不要在界面线程调用)。
-// 某个仓库读规则失败时只记警告、该仓库的文件原样保留。
-func dropIgnored(cands []string, groups []ignoreGroup) []string {
-	drop := map[string]bool{}
-	for _, g := range groups {
-		hit, err := g.ck.Ignored(g.rels)
-		if err != nil {
-			wsLog.Warn("读取 .gitignore 规则失败,该仓库按常见目录兜底", "err", err)
-			continue
+func workspaceCandidates(ctx context.Context, files []string, include bool, roots []searchRoot) []string {
+	var candidates []string
+	for _, file := range files {
+		if ctx.Err() != nil {
+			return nil
 		}
-		for i, rel := range g.rels {
-			if hit[rel] {
-				drop[g.trees[i]] = true
-			}
+		if lsp.ForFile(file) != nil {
+			candidates = append(candidates, file)
 		}
 	}
-	kept := make([]string, 0, len(cands))
-	for _, p := range cands {
-		if !drop[p] {
-			kept = append(kept, p)
-		}
+	if !include {
+		candidates = filterIgnoredPaths(ctx, candidates, roots)
 	}
-	return kept
+	sort.Strings(candidates)
+	return candidates
 }
 
-// ignoreGroup 是同一个仓库里待判定的文件:rels 是相对仓库的路径,trees 是对应的文件树路径(多根时带文件夹前缀)。
-type ignoreGroup struct {
-	ck    vcs.IgnoreChecker
-	rels  []string
-	trees []string
+type workspaceServer struct {
+	spec *lsp.Spec
+	root string
 }
 
-// ignoreGroups 把候选文件按仓库分组;只有真实 git 的仓库(实现了 IgnoreChecker)才参与,
-// 演示 / 非仓库 / 用户选择「包含被忽略的文件」时返回空,调用方直接用硬编码目录过滤后的结果。
-func (a *App) ignoreGroups(files []string, includeIgnored bool) []ignoreGroup {
-	if includeIgnored {
-		return nil
-	}
-	idx := map[vcs.IgnoreChecker]int{}
-	var out []ignoreGroup
-	for _, p := range files {
-		repo, rel := a.repoAt(p)
-		ck, ok := repo.(vcs.IgnoreChecker)
-		if !ok || repo == nil {
-			continue
+func workspaceServers(ctx context.Context, fs workspace.FS, project string, files []string) map[workspaceServer][]string {
+	groups := make(map[workspaceServer][]string)
+	roots := make(map[workspaceServer]string)
+	for _, file := range files {
+		if ctx.Err() != nil {
+			return nil
 		}
-		i, seen := idx[ck]
-		if !seen {
-			i = len(out)
-			idx[ck] = i
-			out = append(out, ignoreGroup{ck: ck})
+		spec, absolute := lsp.ForFile(file), fs.Abs(file)
+		dir := workspaceServer{spec: spec, root: filepath.Dir(absolute)}
+		root, found := roots[dir]
+		if !found {
+			root = spec.Root(absolute, project)
+			roots[dir] = root
 		}
-		out[i].rels = append(out[i].rels, rel)
-		out[i].trees = append(out[i].trees, p)
+		server := workspaceServer{spec: spec, root: root}
+		groups[server] = append(groups[server], file)
 	}
-	return out
+	return groups
 }
 
 // capFiles 取前 limit 个(已排序)。
@@ -113,78 +108,35 @@ func capFiles(files []string, limit int) []string {
 	return files
 }
 
-// lspWorkspaceStart 对已定下来的文件列表按会话分组并启动扫描(主线程)。
-func (a *App) lspWorkspaceStart(files []string, limit int) {
-	bySess := map[string][]string{}
-	for _, rel := range files {
-		s := a.lspFor(rel)
-		if s == nil {
-			continue
-		}
-		if s.state != lspReady {
-			continue
-		}
-		key := s.root + "|" + s.spec.ID
-		bySess[key] = append(bySess[key], rel)
-	}
-	gen := a.lspH.workspaceGen + 1
-	a.lspH.workspaceGen = gen
-	for key, list := range bySess {
-		s := a.lspH.sess[key]
-		if s == nil {
-			continue
-		}
-		total := len(list)
-		wsMode := a.lspWsMode(s)
-		if wsMode == "pull" {
-			total = len(files) // 工作区 pull 以全项目文件数为分母
-		}
-		a.onUI(func() {
-			st := a.lspWsScanSt(key)
-			st.Scanning, st.Checked, st.Total = true, 0, total
-			st.Truncated = len(list) >= limit && wsMode != "pull"
-			st.Source = a.lspWsSourceLabel(wsMode)
-			st.Server = s.spec.Name
-			st.Err, st.Canceled = "", false
-		})
-		key, list, s := key, list, s
-		a.bg("lsp.ws."+s.spec.ID, func() func() {
-			defer diag.Recover("lsp.workspace")
-			return a.lspWsRun(s, key, gen, list, limit)
-		})
+func (a *App) lspWorkspaceStart(groups map[workspaceServer][]string) {
+	for server, files := range groups {
+		session := a.lspForRoot(server.spec, server.root)
+		key := server.root + "|" + server.spec.ID
+		state := a.lspWsScanSt(key)
+		*state = lspWsScan{Scanning: true, Total: len(files), Server: server.spec.Name, pending: files}
+		a.resumeWorkspaceScan(key, session)
 	}
 	a.redraw()
 }
 
-// lspWorkspaceCandidates 枚举工作区诊断的候选文件(已排序、未截断):有语言支持的文件,
-// 关闭「包含被忽略的文件」时先去掉 target / node_modules 等常见产物目录(再由 .gitignore 精筛)。
-func (a *App) lspWorkspaceCandidates(includeIgnored bool) []string {
-	var files []string
-	for _, p := range a.ide.allFiles() {
-		if a.lspFor(p) == nil && symbols.Lang(p) == "" {
-			continue
-		}
-		if !includeIgnored && skipWorkspacePath(p) {
-			continue
-		}
-		files = append(files, p)
+func (a *App) resumeWorkspaceScan(key string, session *lspSess) {
+	state := a.lspH.wsScan[key]
+	if state == nil || state.pending == nil || session.state == lspStarting {
+		return
 	}
-	sort.Strings(files)
-	return files
+	if session.state != lspReady || !a.lspOn() || !a.prefs.Bool("lsp.workspaceDiag", true) {
+		delete(a.lspH.wsScan, key)
+		return
+	}
+	files, gen := state.pending, a.lspH.workspaceGen
+	state.pending = nil
+	state.Source = a.lspWsSourceLabel(a.lspWsMode(session))
+	a.bg("lsp.ws."+session.spec.ID, func() func() {
+		return a.lspWsRun(session, key, gen, files)
+	})
 }
 
-func skipWorkspacePath(rel string) bool {
-	parts := strings.Split(rel, "/")
-	for _, seg := range parts {
-		switch seg {
-		case "target", "node_modules", "dist", "build", ".git":
-			return true
-		}
-	}
-	return false
-}
-
-func (a *App) lspWsRun(s *lspSess, key string, gen int, files []string, limit int) func() {
+func (a *App) lspWsRun(s *lspSess, key string, gen int, files []string) func() {
 	mode := a.lspWsMode(s)
 	end := diag.SpanSlow("lsp", "工作区诊断", 8*time.Second, "server", s.spec.Name, "mode", mode)
 	var (
@@ -202,13 +154,12 @@ func (a *App) lspWsRun(s *lspSess, key string, gen int, files []string, limit in
 	}
 	end()
 	source := a.lspWsSourceLabel(mode)
-	didFiles := append([]string(nil), files...)
 	return func() {
 		if gen != a.lspH.workspaceGen {
 			return
 		}
 		if mode == "didopen" {
-			for _, rel := range didFiles {
+			for _, rel := range files {
 				if ds := a.lspH.diags[rel]; len(ds) > 0 {
 					a.lspWsSetFile(key, rel, ds)
 				} else {
@@ -404,6 +355,10 @@ func (e *diagTimeout) Error() string { return e.method + " 超时(30s)" }
 // cancelWorkspaceDiag 取消当前代次并通知各服务器。
 func (a *App) cancelWorkspaceDiag() {
 	a.lspH.workspaceGen++
+	if a.lspH.wsPreparing != nil {
+		a.lspH.wsPreparing()
+		a.lspH.wsPreparing = nil
+	}
 	for _, s := range a.lspH.sess {
 		if s.c != nil {
 			s.c.CancelRequest(s.c.LastRequestID())
@@ -413,6 +368,7 @@ func (a *App) cancelWorkspaceDiag() {
 		if st.Scanning {
 			st.Canceled = true
 			st.Scanning = false
+			st.pending = nil
 		}
 	}
 	wsLog.Info("用户取消工作区诊断")

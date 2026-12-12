@@ -51,6 +51,11 @@ func editorBackupPrefs[Value any](raw map[string]Value) (map[string]Value, int) 
 
 func importableSettings(raw map[string]any) (map[string]any, int) {
 	clean, dropped := editorBackupPrefs(raw)
+	if text, legacy := clean[pWorkspaceDiagLimit].(string); legacy {
+		if value, valid := scanLimitInput(text); valid {
+			clean[pWorkspaceDiagLimit] = float64(value)
+		}
+	}
 	for key, bounds := range settingRanges {
 		value, exists := clean[key]
 		if !exists {
@@ -204,6 +209,9 @@ func (a *App) applySettingsBackup(path string, clean map[string]any) {
 	}
 	if _, imported := clean[pTermScrollback]; imported {
 		a.set.scrollbackDirty = false
+	}
+	if _, imported := clean[pWorkspaceDiagLimit]; imported {
+		a.set.scanLimitDirty = false
 	}
 	a.applyPrefs()
 	a.toast = "本次会话已应用 " + itoa(len(clean)) + " 项设置"

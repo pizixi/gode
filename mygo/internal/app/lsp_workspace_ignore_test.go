@@ -46,15 +46,15 @@ func TestWorkspaceCandidatesRespectGitignore(t *testing.T) {
 	a := New(Options{Palette: "paper", Scheme: "a"})
 	a.SetProject(dir)
 
-	cands := a.lspWorkspaceCandidates(false)
+	cands, _ := collectProjectFiles(t.Context(), a.ide.fs)
 	if slices.Contains(cands, "node_modules/dep/index.js") {
 		t.Fatalf("常见产物目录应先被跳过:%v", cands)
 	}
-	groups := a.ignoreGroups(cands, false)
-	if len(groups) != 1 {
-		t.Fatalf("真实 git 项目应有 1 个仓库分组,得到 %d", len(groups))
+	roots := a.searchRoots()
+	if len(roots) != 1 {
+		t.Fatalf("真实 git 项目应有 1 个仓库分组,得到 %d", len(roots))
 	}
-	kept := dropIgnored(cands, groups)
+	kept := workspaceCandidates(t.Context(), cands, false, roots)
 	for _, want := range []string{"main.go", "pkg/util.go"} {
 		if !slices.Contains(kept, want) {
 			t.Errorf("%s 不该被跳过:%v", want, kept)
@@ -72,12 +72,10 @@ func TestWorkspaceIncludeIgnoredSkipsGit(t *testing.T) {
 	dir := ignoreProject(t)
 	a := New(Options{Palette: "paper", Scheme: "a"})
 	a.SetProject(dir)
-	cands := a.lspWorkspaceCandidates(true)
-	if !slices.Contains(cands, "gen/api.go") {
-		t.Fatalf("包含被忽略文件时应保留 gen/api.go:%v", cands)
-	}
-	if g := a.ignoreGroups(cands, true); len(g) != 0 {
-		t.Fatalf("包含被忽略文件时不应再查 git:%v", g)
+	files, _ := collectProjectFiles(t.Context(), a.ide.fs)
+	cands := workspaceCandidates(t.Context(), files, true, a.searchRoots())
+	if !slices.Contains(cands, "gen/api.go") || slices.Contains(cands, "node_modules/dep/index.js") {
+		t.Fatalf("包含被忽略文件时应保留 Git 忽略项，仍跳过依赖产物目录：%v", cands)
 	}
 }
 
@@ -88,7 +86,7 @@ func (failingIgnore) Ignored([]string) (map[string]bool, error) { return nil, os
 
 func TestDropIgnoredKeepsFilesOnError(t *testing.T) {
 	cands := []string{"a.go", "b.go"}
-	got := dropIgnored(cands, []ignoreGroup{{ck: failingIgnore{}, rels: cands, trees: cands}})
+	got := workspaceCandidates(t.Context(), cands, false, []searchRoot{{checker: failingIgnore{}}})
 	if !slices.Equal(got, cands) {
 		t.Fatalf("读规则失败应保留全部文件:%v", got)
 	}

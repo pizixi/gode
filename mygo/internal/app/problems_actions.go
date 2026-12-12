@@ -23,9 +23,6 @@ func (a *App) recheckProblems() {
 	if a.probScope() == "ws" {
 		if a.prefs.Bool("lsp.workspaceDiag", true) {
 			a.lspH.wsDiags = nil
-			for k := range a.lspH.wsScan {
-				a.lspH.wsScan[k] = &lspWsScan{}
-			}
 			a.lspWorkspaceScan()
 		}
 		a.toast = "正在检查工作区…"

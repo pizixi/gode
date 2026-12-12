@@ -221,6 +221,24 @@ func (a *App) EditorDemo(spec string) {
 				}
 			}
 			continue
+		case "scan-limit":
+			if a.runDemo {
+				a.openSettings("lsp")
+				a.jumpSettingRow("lsp", setRow{key: pWorkspaceDiagLimit})
+				switch arg {
+				case "edited", "invalid":
+					a.set.scanLimitText, a.set.scanLimitDirty = "800", true
+					if arg == "invalid" {
+						a.set.scanLimitText = "6000"
+					}
+				case "saved", "error":
+					a.prefs.Update(map[string]any{pWorkspaceDiagLimit: 800})
+					if arg == "error" {
+						a.settingSaveWarning("偏好")
+					}
+				}
+			}
+			continue
 		case "scrollback":
 			if a.runDemo {
 				a.openSettings("terminal")

@@ -40,6 +40,10 @@ func collectSearchCatalog(ctx context.Context, fs workspace.FS, limit int, inclu
 	if include || ctx.Err() != nil {
 		return
 	}
+	return filterIgnoredPaths(ctx, files, roots), capped
+}
+
+func filterIgnoredPaths(ctx context.Context, files []string, roots []searchRoot) []string {
 	for _, root := range roots {
 		var rels []string
 		for _, file := range files {
@@ -55,7 +59,7 @@ func collectSearchCatalog(ctx context.Context, fs workspace.FS, limit int, inclu
 			hit, err = root.checker.Ignored(rels)
 		}
 		if err != nil && ctx.Err() == nil {
-			log.Warn("读取搜索忽略规则失败", "err", err)
+			log.Warn("读取项目忽略规则失败", "err", err)
 		}
 		if len(hit) > 0 {
 			files = slices.DeleteFunc(files, func(p string) bool {
@@ -63,8 +67,8 @@ func collectSearchCatalog(ctx context.Context, fs workspace.FS, limit int, inclu
 			})
 		}
 		if ctx.Err() != nil {
-			return
+			break
 		}
 	}
-	return
+	return files
 }

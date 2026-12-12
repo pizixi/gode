@@ -2,7 +2,7 @@
   const { ic, ib, esc, THEMES, SCHEMES } = U;
   const PAGES = [
     ['工作台', [['work', 'code', '编辑器'], ['empty', 'folder', '项目内编辑器空态'], ['welcome', 'file', '未打开项目'], ['search', 'search', '搜索与替换'], ['scm', 'branch', '源代码管理'], ['diff', 'diff', '差异'], ['merge', 'swap', '合并冲突'], ['terminal', 'terminal', '终端'], ['right-panel', 'panelR', '右侧面板'], ['problems', 'alert', '问题面板']]],
-    ['设置', [['general', 'sliders', '通用 · 项目恢复'], ['appearance', 'palette', '外观 · 壁纸与窗口'], ['editor-settings', 'code', '编辑器 · 文件树'], ['terminal-settings', 'terminal', '终端 · 回看'], ['shortcuts', 'kbd', '快捷键']]],
+    ['设置', [['general', 'sliders', '通用 · 项目恢复'], ['appearance', 'palette', '外观 · 壁纸与窗口'], ['editor-settings', 'code', '编辑器 · 文件树'], ['lsp-settings', 'brain', '语言服务 · 扫描上限'], ['terminal-settings', 'terminal', '终端 · 回看'], ['shortcuts', 'kbd', '快捷键']]],
     ['规范', [['title-menus', 'layout', '顶栏菜单与弹层'], ['brand', 'palette', '应用图标']]],
   ];
   const pages = PAGES.flatMap(([, items]) => items);
@@ -296,7 +296,23 @@
     $('#scrollback-invalid').hidden = validScrollback();
     $('[data-action="scrollback-apply"]').disabled = !validScrollback() || Number(scrollbackDraft) === scrollback;
   }
-  const settings = { general, appearance, 'editor-settings': editorSettings, 'terminal-settings': terminalSettings, shortcuts: shortcutSettings };
+  const scanPreview = params.get('scan-limit');
+  state.scanIgnored = false;
+  let scanLimit = ['saved', 'error'].includes(scanPreview) ? 800 : 2000;
+  let scanDraft = scanPreview === 'invalid' ? '6000' : scanPreview === 'edited' ? '800' : String(scanLimit);
+  if (scanPreview === 'error') state.settingSaveError = true;
+  const validScanLimit = () => /^\d+$/.test(scanDraft.trim()) && Number(scanDraft) >= 1 && Number(scanDraft) <= 5000;
+  const lspSettings = () => `<div class="ide-proto-settings"><div class="f ai jb g2"><h2>语言服务</h2><button class="btn" ${action('work')}>关闭</button></div>
+    <div class="set-grp"><div class="gt">语言服务</div><div class="card">${desc('工作区扫描文件上限', '1–5,000 个候选文件，默认 2,000。下次检查生效，不限制服务器返回的全局诊断。回车应用，Esc 取消。', `<div><div class="f ai g2"><input class="inp" id="scan-limit" aria-label="工作区扫描文件上限" inputmode="numeric" style="width:84px"><button class="btn sm" ${action('scan-apply')}>应用</button>${scanLimit !== 2000 ? `<button class="btn sm ghost" ${action('scan-reset')}>恢复默认</button>` : ''}</div><div class="fs-cap" role="status" id="scan-invalid">请输入 1–5,000 的整数</div></div>`)}
+    ${desc('扫描时包含被 gitignore 的文件', '开启时跳过 Git 忽略规则，仍排除隐藏项及 target、node_modules 等常见产物目录。', `<button class="tog${state.scanIgnored ? ' on' : ''}" role="switch" aria-label="扫描时包含被 gitignore 的文件" aria-checked="${state.scanIgnored}" ${action('scan-ignored')}></button>`)}</div></div></div>`;
+  function syncScanLimit() {
+    const field = $('#scan-limit');
+    field.value = scanDraft;
+    field.setAttribute('aria-invalid', String(!validScanLimit()));
+    $('#scan-invalid').hidden = validScanLimit();
+    $('[data-action="scan-apply"]').disabled = !validScanLimit() || Number(scanDraft) === scanLimit;
+  }
+  const settings = { general, appearance, 'editor-settings': editorSettings, 'lsp-settings': lspSettings, 'terminal-settings': terminalSettings, shortcuts: shortcutSettings };
   const inSettings = () => Object.hasOwn(settings, state.page);
   const brandSpec = () => {
     const samples = (items, theme) => `<div class="spec f ai g4" style="flex-wrap:wrap">${items.map(([label, size, mode]) => `<div class="fc ai g2">${U.brand.app({ s: 'grid', m: mode, t: theme, z: size })}<span class="t3">${label}</span></div>`).join('')}</div>`;
@@ -438,6 +454,10 @@
       $('#vmain').innerHTML = `<div class="ide-proto-stage"><div class="ide-proto-window"><div class="ide-proto-wallpaper"></div><div class="ide-proto-content">${toolbar()}${inSettings() ? settings[state.page]() : work(state.page)}<div class="ide-proto-status">${ic('branch', 's12')} main <span class="grow"></span>${state.page === 'work' && state.treeFileOpen ? `<button ${action('indent-menu')} aria-haspopup="menu" aria-expanded="${state.indentMenuOpen}">${indentLabel()}</button> · ` : ''}UTF-8 · LF</div></div></div></div>${STATUS_BLOCK(state.page)}`;
       paint();
       if (state.page === 'terminal-settings') syncScrollbackField();
+      if (state.page === 'lsp-settings') syncScanLimit();
+      if (state.page === 'problems' && params.get('wsdiag') === 'trunc') {
+        $('.bpanel .tabs').insertAdjacentHTML('afterend', `<div class="row" role="status"><span class="grow">本次扫描只取前 2000 个候选文件</span><button class="btn sm ghost" data-page="lsp-settings">调整上限…</button></div>`);
+      }
     }
     if (state.rightOpen && state.rightConfirm && !inSettings() && state.page !== 'brand') {
       $('#vmain').insertAdjacentHTML('beforeend', IDE.rightTermConfirm());
@@ -713,6 +733,9 @@
       case 'draft-compare': state.session = 'draft-compare'; break;
       case 'format-save': formatSave = !formatSave; break;
       case 'format-retry': formatSaveError = indentSaveError = false; break;
+      case 'scan-apply': if (validScanLimit()) { scanLimit = Number(scanDraft); scanDraft = String(scanLimit); } break;
+      case 'scan-reset': scanLimit = 2000; scanDraft = String(scanLimit); break;
+      case 'scan-ignored': state.scanIgnored = !state.scanIgnored; break;
       case 'scrollback-apply': if (validScrollback()) { scrollback = Number(scrollbackDraft); scrollbackDraft = String(scrollback); } break;
       case 'scrollback-reset': scrollback = 10000; scrollbackDraft = String(scrollback); break;
       case 'scrollback-retry': scrollbackSaveError = false; break;
@@ -809,6 +832,11 @@
   });
   document.addEventListener('keydown', event => {
     if (event.isComposing) return;
+    if (event.target.id === 'scan-limit') {
+      if (event.key === 'Enter') { event.preventDefault(); $('[data-action="scan-apply"]').click(); }
+      if (event.key === 'Escape') { scanDraft = String(scanLimit); syncScanLimit(); }
+      return;
+    }
     if (event.target.id === 'scrollback-input') {
       if (event.key === 'Enter') { event.preventDefault(); $('[data-action="scrollback-apply"]').click(); }
       if (event.key === 'Escape') { scrollbackDraft = String(scrollback); syncScrollbackField(); }
@@ -891,6 +919,7 @@
     handle.onlostpointercapture = () => { handle.onpointermove = null; handle.classList.remove('dragging'); };
   });
   document.addEventListener('input', event => {
+    if (event.target.id === 'scan-limit') { scanDraft = event.target.value; syncScanLimit(); return; }
     if (event.target.id === 'scrollback-input') { scrollbackDraft = event.target.value; syncScrollbackField(); return; }
     if (event.target.id === 'tree-filter-input') {
       tree.query = event.target.value;

@@ -73,6 +73,8 @@ type settingsState struct {
 	query           string
 	scrollbackText  string
 	scrollbackDirty bool
+	scanLimitText   string
+	scanLimitDirty  bool
 	bufs            map[string]*string // 输入框的编辑缓冲(键 → 文本)
 	fieldShake      map[string]time.Time
 	restart         map[string]bool // 改过且需要重启的项
@@ -129,7 +131,9 @@ func (a *App) setTabByID(id string) *setTabDef {
 
 type settingRange struct{ low, high int }
 
-var settingRanges = map[string]settingRange{}
+var settingRanges = map[string]settingRange{
+	pWorkspaceDiagLimit: {low: 1, high: projectFileLimit},
+}
 
 func init() {
 	for _, tab := range settingsTabs {
@@ -229,6 +233,10 @@ func (a *App) rowChanged(r setRow) bool {
 }
 
 func (a *App) resetPref(r setRow) {
+	if r.key == pWorkspaceDiagLimit {
+		a.setWorkspaceDiagLimit(defaultWorkspaceDiagLimit)
+		return
+	}
 	if r.key == pTermScrollback {
 		a.setScrollback(defaultScrollback)
 		return
@@ -430,6 +438,7 @@ func (a *App) closeSettings() {
 	a.screen = ScreenWork
 	a.set.query = ""
 	a.set.scrollbackDirty = false
+	a.set.scanLimitDirty = false
 	a.cancelShortcutRecording()
 }
 

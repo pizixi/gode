@@ -53,6 +53,9 @@ func (a *App) problemDiags(scope string) map[string][]lsp.Diagnostic {
 }
 
 func (a *App) anyWsScanning() bool {
+	if a.lspH.wsPreparing != nil {
+		return true
+	}
 	for _, st := range a.lspH.wsScan {
 		if st != nil && st.Scanning {
 			return true
@@ -66,7 +69,7 @@ func (a *App) wsScanProgress() (checked, total int) {
 		return 128, 640
 	}
 	if a.wsDiagDemo == "trunc" {
-		return 2000, 2000
+		return defaultWorkspaceDiagLimit, defaultWorkspaceDiagLimit
 	}
 	if a.wsDiagDemo == "done" {
 		return 640, 640
@@ -110,16 +113,11 @@ func (a *App) wsScanError() (server, msg string) {
 	return "", ""
 }
 
-func (a *App) wsScanTruncated() bool {
+func (a *App) wsScanTruncatedAt() int {
 	if a.wsDiagDemo == "trunc" {
-		return true
+		return defaultWorkspaceDiagLimit
 	}
-	for _, st := range a.lspH.wsScan {
-		if st != nil && st.Truncated {
-			return true
-		}
-	}
-	return false
+	return a.lspH.wsCutoff
 }
 
 func (a *App) sortedProblemFiles(scope string) []string {
