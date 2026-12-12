@@ -110,6 +110,46 @@ func TestGlobFilters(t *testing.T) {
 	}
 }
 
+func TestInvalidScopeStopsBeforeEnumerating(test *testing.T) {
+	for _, query := range []Query{
+		{Text: "match_path", Include: "{src,tests"},
+		{Text: "match_path", Include: "*.go,src}/**"},
+		{Text: "match_path", Exclude: "src/**, {tests"},
+		{Text: "match_path", Include: ", ,"},
+		{Text: "match_path", Include: "{src,}**"},
+		{Text: "match_path", Exclude: "{src, ,tests}/**"},
+		{Text: "match_path", Include: "{}**"},
+		{Text: "(", Regex: true},
+	} {
+		result, err := RunWithCatalog(test.Context(), fixture(), query, func(workspace.EntryFilter) ([]string, bool) {
+			test.Fatal("查询无效时不应读取候选清单")
+			return nil, false
+		})
+		if err == nil || result.Total != 0 {
+			test.Fatalf("无效查询不应扩大到全项目：%+v", query)
+		}
+		if _, err := NewReplacer(query, "find_route"); err == nil {
+			test.Fatalf("无效查询不应允许替换：%+v", query)
+		}
+	}
+}
+
+func TestSearchScopePrecedesPathBudget(test *testing.T) {
+	keep, err := compileScope(Query{Exclude: "builds/**"})
+	if err != nil || keep(workspace.Entry{Path: "builds", Dir: true}) {
+		test.Fatal("排除整个子树时不应进入目录")
+	}
+	files := workspace.NewMem("项目", map[string]string{"builds/a.go": "hit", "builds/b.go": "hit", "src/lib/main.go": "hit"})
+	for _, query := range []Query{{Text: "hit", Include: "src/**/*.go"}, {Text: "hit", Exclude: "builds"}} {
+		result, err := RunWithCatalog(test.Context(), files, query, func(keep workspace.EntryFilter) ([]string, bool) {
+			return workspace.FilteredSearchFiles(test.Context(), files, 1, false, keep)
+		})
+		if err != nil || result.Truncated || len(result.Files) != 1 || result.Files[0].Path != "src/lib/main.go" {
+			test.Fatalf("范围外文件不应占用候选名额：%+v，错误 %v", result, err)
+		}
+	}
+}
+
 func TestGlobstarMatchesWholeDirectories(t *testing.T) {
 	files := map[string]string{
 		"src/router.go":              "hit",

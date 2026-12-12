@@ -124,6 +124,28 @@
   if (state.replacement === 'editing') replaceReport.push('src/router.rs：写入期间出现新的编辑，已保留草稿，请比较差异');
   state.searchIgnored = params.get('ignored') === '1';
   state.searchDetails = params.get('details') === '1' || (state.searchIgnored && params.get('details') !== '0');
+  if (params.get('range') === 'invalid') {
+    state.searchDetails = true;
+    state.searchInclude = '{src,tests';
+  }
+  function searchRangeError() {
+    for (const [value, label] of [[state.searchInclude, '要包含的文件'], [state.searchExclude, '要排除的文件']]) {
+      if (!value?.trim()) continue;
+      const invalid = `「${label}」模式无效，请检查花括号和逗号。`;
+      let depth = 0, branch = 0;
+      for (let offset = 0; offset < value.length; offset++) {
+        const char = value[offset];
+        if (char === '{') { depth++; branch = offset + 1; }
+        if (char === '}' || char === ',' && depth > 0) {
+          if (!depth || !value.slice(branch, offset).trim()) return invalid;
+          if (char === '}') depth--;
+          else branch = offset + 1;
+        }
+      }
+      if (depth || !value.replace(/[\s,]/g, '')) return invalid;
+    }
+    return '';
+  }
   const activeTreeDir = page => {
     if (isEmptyPage(page) || untitled || page === 'diff' || page === 'merge') return '';
     if (tree.opened) return treeParent(tree.opened);
@@ -132,7 +154,7 @@
   };
   const projectTree = page => IDE.tree(tree, treeSelection(page), page === 'work' && treeClosePreview, state.platform, activeTreeDir(page));
   const treeOnRight = () => state.rightOpen && state.rightFiles;
-  const sidebarBody = page => page === 'welcome' ? '' : state.nav === 'scm' ? IDE.scm({ graph: true }) : state.nav === 'search' ? IDE.search({ rep: true, selected: editorPreview.searchHit, replacement: state.replacement, report: replaceReport, groups: searchGroups(), ignoredHits, details: state.searchDetails, includeIgnored: state.searchIgnored }) : (treeOnRight() ? '<div class="grow t3 fs-cap">文件树已在右侧显示</div>' : projectTree(page)) + IDE.treeSections();
+  const sidebarBody = page => page === 'welcome' ? '' : state.nav === 'scm' ? IDE.scm({ graph: true }) : state.nav === 'search' ? IDE.search({ rep: true, selected: editorPreview.searchHit, replacement: state.replacement, report: replaceReport, groups: searchGroups(), ignoredHits, details: state.searchDetails, includeIgnored: state.searchIgnored, rangeError: searchRangeError() }) : (treeOnRight() ? '<div class="grow t3 fs-cap">文件树已在右侧显示</div>' : projectTree(page)) + IDE.treeSections();
   const rightPanel = page => IDE.rightPanel(state, !state.rightFiles ? '' : page === 'welcome' || state.rightEmpty === 'no-project' ? `<div class="right-term-state">打开项目文件夹后可浏览文件${U.btn('打开文件夹…', 'sm ghost', '', action('right-folder'))}</div>` : projectTree(page));
   const sidebar = page => `<aside class="ide-proto-side${params.get('side-scroll') === '1' ? ' side-scroll-preview' : ''}">${state.scheme !== 'c' ? `<div class="ide-proto-tools">${buttons()}</div>` : ''}<div class="side-title">${navs.find(([id]) => id === state.nav)[2]}</div><div class="side-body">${sidebarBody(page)}</div></aside>`;
   const editorPreview = params.get('find-sticky') === '1' ? { ov: 'find', sticky: true, scroll: 17 } : {};
@@ -946,7 +968,15 @@
     }
     const searchValue = event.target.dataset.searchValue;
     if (searchValue) {
+      const previousError = searchRangeError();
       state[searchValue] = event.target.value;
+      if (!event.isComposing && previousError !== searchRangeError()) {
+        const offset = event.target.selectionStart;
+        render();
+        const field = $(`[data-search-value="${searchValue}"]`);
+        field?.focus();
+        field?.setSelectionRange(offset, offset);
+      }
       if (searchValue === 'paletteQuery' && $('#palette-file-rows')) $('#palette-file-rows').innerHTML = paletteFileRows(state.paletteQuery);
       return;
     }

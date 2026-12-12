@@ -33,10 +33,12 @@ type searchCatalog struct {
 	capped, ignored bool
 	epoch           uint64
 	scope           string
+	include         string
+	exclude         string
 }
 
-func collectSearchCatalog(ctx context.Context, fs workspace.FS, limit int, include bool, roots []searchRoot) (files []string, capped bool) {
-	files, capped = workspace.SearchFiles(ctx, fs, limit, include)
+func collectSearchCatalog(ctx context.Context, fs workspace.FS, limit int, include bool, roots []searchRoot, keep workspace.EntryFilter) (files []string, capped bool) {
+	files, capped = workspace.FilteredSearchFiles(ctx, fs, limit, include, keep)
 	if include || ctx.Err() != nil {
 		return
 	}

@@ -58,6 +58,7 @@
     ['编辑器内查找', '粘性函数标题与右上角查找栏相交时，查找栏绘制在上方并优先接收输入；露出的标题仍能点击跳转。预览：#page=work&amp;find-sticky=1；开发版：GODE_ED=find:self.routes.get,scroll:18。', '已实现 · 未实机测试'],
   ];
   const search = [
+    ['范围校验与候选上限', '先校验查询与包含、排除模式。花括号不成对或分支为空时提示对应输入框，清空结果并禁用替换。范围过滤在 30,000 条候选路径和 8 MiB 路径预算之前生效，排除的目录不再递归。预览：#page=search&amp;range=invalid，演示版：GODE_ED=search-range:invalid。', '已实现 · 未实机测试'],
     ['写入期间继续编辑', '分批处理文件，停止后不再提交尚未开始写入的结果，已经写入的文件不回滚。中途打开的干净标签随写入结果更新；与正在写入的文件同时编辑时保留草稿，复用磁盘变更提示，暂停自动保存，可比较差异再决定。预览：#page=search&amp;replace=editing；演示版：GODE_ED=search-replace:editing。', '已实现 · Windows x64 自动回归通过，未实机测试'],
     ['文件查找与全文搜索范围', '通过搜索框下方的「…」展开文件范围，在「要排除的文件」输入框右侧切换忽略规则。包含与排除模式中的 **/ 匹配零层或多层完整目录。默认跳过 Git 忽略项、隐藏项及常见产物目录。包含忽略文件时也搜索 target、node_modules 等磁盘目录，「…」以强调色标记当前范围。一次全文搜索缓存最多 30,000 个候选路径和 16 MiB 命中文本，始终跳过 Git 元数据目录，到达上限时提示缩小范围。设计稿用 #page=search&amp;details=1 查看默认展开状态，用 #page=search&amp;ignored=1 查看包含忽略文件，追加 &amp;details=0 查看收起状态。演示版用 GODE_ED=search-ignored:rules、search-ignored 或 search-ignored:collapsed 查看。', '已实现 · 未实机测试'],
     ['跳转并高亮匹配', '点击搜索结果后，目标分栏滚动到该行并高亮实际命中的文字。搜索侧栏保留焦点时高亮仍可见；缓冲区改动或开始新搜索时清除。预览：#page=search&amp;match=1；演示版：GODE_ED=search-hit。', '已实现 · 未实机测试'],

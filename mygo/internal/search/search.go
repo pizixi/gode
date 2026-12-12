@@ -109,11 +109,21 @@ func requiresRune(re *syntax.Regexp) bool {
 
 // Run 搜索整个项目;ctx 取消时返回已找到的部分与 ctx.Err()。
 func Run(ctx context.Context, fs workspace.FS, q Query) (Result, error) {
+	return RunWithCatalog(ctx, fs, q, nil)
+}
+
+func RunWithCatalog(ctx context.Context, fs workspace.FS, q Query, catalog func(workspace.EntryFilter) ([]string, bool)) (Result, error) {
 	re, err := Compile(q)
 	if err != nil {
 		return Result{}, err
 	}
-	inc, exc := parseGlobs(q.Include), parseGlobs(q.Exclude)
+	keep, err := compileScope(q)
+	if err != nil {
+		return Result{}, err
+	}
+	if catalog != nil {
+		q.Paths, q.PathsCapped = catalog(keep)
+	}
 	nonEmpty := !q.Regex
 	if q.Regex {
 		if parsed, err := syntax.Parse(re.String(), syntax.Perl); err == nil {
@@ -123,9 +133,6 @@ func Run(ctx context.Context, fs workspace.FS, q Query) (Result, error) {
 	var res Result
 	textBudget := maxMatchText
 	checkFile := func(path string) {
-		if len(inc) > 0 && !anyMatch(inc, path) || anyMatch(exc, path) {
-			return
-		}
 		fr := searchFile(ctx, fs, path, re, MaxMatches-res.Total, nonEmpty, &textBudget, &res.Truncated)
 		if len(fr.Matches) > 0 {
 			res.Files = append(res.Files, fr)
@@ -133,7 +140,7 @@ func Run(ctx context.Context, fs workspace.FS, q Query) (Result, error) {
 		}
 		res.Truncated = res.Truncated || res.Total >= MaxMatches
 	}
-	if q.Paths != nil {
+	if q.Paths != nil || catalog != nil {
 		for _, path := range q.Paths {
 			if err := ctx.Err(); err != nil {
 				return res, err
@@ -141,7 +148,9 @@ func Run(ctx context.Context, fs workspace.FS, q Query) (Result, error) {
 			if res.Truncated {
 				break
 			}
-			checkFile(path)
+			if catalog != nil || keep(workspace.Entry{Path: path}) {
+				checkFile(path)
+			}
 		}
 		res.Truncated = res.Truncated || q.PathsCapped
 		return res, ctx.Err()
@@ -159,7 +168,7 @@ func Run(ctx context.Context, fs workspace.FS, q Query) (Result, error) {
 			if res.Truncated {
 				return nil
 			}
-			if !workspace.SearchableEntry(e, q.NoIgnore) {
+			if !workspace.SearchableEntry(e, q.NoIgnore) || !keep(e) {
 				continue
 			}
 			if e.Dir {
@@ -297,6 +306,9 @@ type Replacer struct {
 }
 
 func NewReplacer(q Query, repl string) (Replacer, error) {
+	if _, err := compileScope(q); err != nil {
+		return Replacer{}, err
+	}
 	re, err := Compile(q)
 	return Replacer{re: re, repl: repl, captures: q.Regex && strings.Contains(repl, "$"), preserveCase: q.PreserveCase}, err
 }
@@ -535,31 +547,67 @@ func clipPreviewSuffix(text string, maxRunes int) string {
 
 // ───────── glob ─────────
 
-func parseGlobs(s string) []*regexp.Regexp {
-	var out []*regexp.Regexp
-	depth, start := 0, 0
-	flush := func(end int) {
-		if g := strings.TrimSpace(s[start:end]); g != "" {
-			if re, err := regexp.Compile(globToRegexp(g)); err == nil {
-				out = append(out, re)
-			}
-		}
-		start = end + 1
+func compileScope(query Query) (workspace.EntryFilter, error) {
+	include, err := parseGlobs(query.Include, "要包含的文件")
+	if err != nil {
+		return nil, err
 	}
-	for i, r := range s { // 花括号里的逗号不拆
-		switch r {
+	exclude, err := parseGlobs(query.Exclude, "要排除的文件")
+	if err != nil {
+		return nil, err
+	}
+	return func(entry workspace.Entry) bool {
+		if anyMatch(exclude, entry.Path) {
+			return false
+		}
+		if entry.Dir {
+			return len(exclude) == 0 || !anyMatch(exclude, entry.Path+"/")
+		}
+		return len(include) == 0 || anyMatch(include, entry.Path)
+	}, nil
+}
+
+func parseGlobs(text, label string) ([]*regexp.Regexp, error) {
+	if strings.TrimSpace(text) == "" {
+		return nil, nil
+	}
+	invalid := errors.New("「" + label + "」模式无效，请检查花括号和逗号。")
+	var out []*regexp.Regexp
+	depth, start, branch := 0, 0, 0
+	for offset, char := range text + "," {
+		switch char {
 		case '{':
 			depth++
+			branch = offset + 1
 		case '}':
+			if depth == 0 || strings.TrimSpace(text[branch:offset]) == "" {
+				return nil, invalid
+			}
 			depth--
 		case ',':
-			if depth == 0 {
-				flush(i)
+			if depth != 0 {
+				if strings.TrimSpace(text[branch:offset]) == "" {
+					return nil, invalid
+				}
+				branch = offset + 1
+				continue
 			}
+			pattern := strings.TrimSpace(text[start:offset])
+			start = offset + 1
+			if pattern == "" {
+				continue
+			}
+			compiled, err := regexp.Compile(globToRegexp(pattern))
+			if err != nil {
+				return nil, invalid
+			}
+			out = append(out, compiled)
 		}
 	}
-	flush(len(s))
-	return out
+	if depth != 0 || len(out) == 0 {
+		return nil, invalid
+	}
+	return out, nil
 }
 
 func anyMatch(res []*regexp.Regexp, p string) bool {

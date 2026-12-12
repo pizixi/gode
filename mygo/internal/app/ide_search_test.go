@@ -40,6 +40,35 @@ func TestSearchPanel(t *testing.T) {
 	}
 }
 
+func TestSearchScopeCacheAndRecovery(test *testing.T) {
+	app, _ := newTestApp(test)
+	app.sr.inc = "src/router.rs"
+	app.SetSearch("match_path", "find_route", true)
+	if files := app.sr.res.Files; len(files) != 1 || files[0].Path != "src/router.rs" {
+		test.Fatal("应只命中包含范围内的文件")
+	}
+	app.sr.inc = "{src,tests"
+	app.runSearch(true)
+	if !strings.Contains(app.sr.err, "要包含的文件") || app.sr.res.Total != 0 || len(app.sr.rows) != 0 {
+		test.Fatal("无效范围应清空结果并指出出错的输入框")
+	}
+	app.sr.inc, app.sr.exc = "{src,tests}/**", "src"
+	app.runSearch(true)
+	if app.sr.err != "" || len(app.sr.res.Files) == 0 {
+		test.Fatal("修正范围后应重新枚举匹配文件")
+	}
+	for _, file := range app.sr.res.Files {
+		if !strings.HasPrefix(file.Path, "tests/") {
+			test.Fatalf("排除目录未生效：%s", file.Path)
+		}
+	}
+	app.sr.exc = "tests"
+	app.runSearch(true)
+	if len(app.sr.res.Files) == 0 || app.sr.res.Files[0].Path != "src/router.rs" {
+		test.Fatal("仅改排除条件也应使候选缓存失效")
+	}
+}
+
 func TestSearchReplaceAll(t *testing.T) {
 	a, tt := newTestApp(t)
 	a.OpenSearch()

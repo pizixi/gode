@@ -156,6 +156,13 @@ func (a *App) EditorDemo(spec string) {
 		case "search-replace":
 			a.demoSearchReplace(arg)
 			continue
+		case "search-range":
+			if a.runDemo && arg == "invalid" {
+				a.OpenSearch()
+				a.sr.showGlobs, a.sr.inc = true, "{src,tests"
+				a.SetSearch("match_path", "find_route", true)
+			}
+			continue
 		case "search-ignored":
 			if a.runDemo {
 				a.OpenSearch()

@@ -289,12 +289,14 @@ func (a *App) runSearch(immediate bool) {
 			}
 		}
 		end := diag.SpanSlow("search", "项目搜索", 400*time.Millisecond)
-		if catalog.files == nil || catalog.scope != scope || catalog.ignored != q.NoIgnore || catalog.epoch != epoch {
-			catalog = searchCatalog{scope: scope, ignored: q.NoIgnore, epoch: epoch}
-			catalog.files, catalog.capped = collectSearchCatalog(ctx, fs, 30000, q.NoIgnore, roots)
-		}
-		q.Paths, q.PathsCapped = catalog.files, catalog.capped
-		res, err := search.Run(ctx, fs, q)
+		res, err := search.RunWithCatalog(ctx, fs, q, func(keep workspace.EntryFilter) ([]string, bool) {
+			if catalog.files == nil || catalog.scope != scope || catalog.ignored != q.NoIgnore || catalog.epoch != epoch ||
+				catalog.include != q.Include || catalog.exclude != q.Exclude {
+				catalog = searchCatalog{scope: scope, ignored: q.NoIgnore, epoch: epoch, include: q.Include, exclude: q.Exclude}
+				catalog.files, catalog.capped = collectSearchCatalog(ctx, fs, 30000, q.NoIgnore, roots, keep)
+			}
+			return catalog.files, catalog.capped
+		})
 		end()
 		return func() {
 			if gen != a.sr.gen { // 只采纳最新一次
@@ -461,12 +463,9 @@ func (a *App) searchView(c *ui.Context) {
 				ui.Text(c, "输入关键字开始搜索").TextColor(t.Tx4)
 				ui.Text(c, "支持 Aa / ab / .* 与包含·排除 glob").FontSize(theme.FsCap).TextColor(t.Tx4)
 			})
-		} else if s.done && len(s.rows) == 0 {
+		} else if s.done && s.err == "" && len(s.rows) == 0 {
 			ui.Column(c).Grow(1).Justify(ui.Center).AlignItems(ui.Center).Gap(6).Children(func() {
 				ui.Text(c, "没有结果").TextColor(t.Tx3)
-				if s.err != "" {
-					ui.Text(c, s.err).TextColor(t.Err).FontSize(theme.FsCap)
-				}
 			})
 		} else {
 			ui.Spacer(c).Grow(1)

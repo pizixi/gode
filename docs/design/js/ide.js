@@ -383,7 +383,7 @@ ${Array.from({ length: 24 }, (_, index) => `${String(index + 1).padStart(2, '0')
     return ib('filter', `sm search-filter${includeIgnored ? '' : ' on'}`, tip, `type="button" data-action="${action}" aria-label="遵循忽略规则" aria-pressed="${!includeIgnored}"`);
   };
   IDE.search = (o = {}) => { const r = o.rep ? 'find_route' : '';
-    const groups = o.groups, total = groups.reduce((sum, group) => sum + group.remaining.length, 0);
+    const groups = o.rangeError ? [] : o.groups, total = groups.reduce((sum, group) => sum + group.remaining.length, 0);
     const candidates = groups.filter(group => group.selected.length);
     const detailsStyle = o.includeIgnored ? 'sm search-filter on' : o.details ? 'sm on' : 'sm';
     const detailsTip = o.includeIgnored ? '搜索详细信息（已包含忽略文件）' : '搜索详细信息';
@@ -395,7 +395,8 @@ ${Array.from({ length: 24 }, (_, index) => `${String(index + 1).padStart(2, '0')
         <div class="fc g1"><label class="t3 fs-cap" for="search-exclude">要排除的文件</label><div class="inp search-field"><input id="search-exclude" class="grow" data-search-value="searchExclude" placeholder="如 vendor/**" spellcheck="false">${IDE.ignoreRulesToggle(o.includeIgnored, 'search-ignored')}</div></div>
       </div>` : ''}</div>
     ${o.replacement === 'writing' ? `<div class="row" role="status"><span class="grow">已处理 0 / ${candidates.length} 个文件…</span><button class="btn sm" data-action="replace-cancel">停止</button></div>` : o.report ? `<div role="status"><div class="row t3"><span class="grow">${o.report[0]}</span>${ib('x', 'sm', '收起替换结果', 'data-action="replace-dismiss"')}</div>${o.report.slice(1).map(line => `<div class="row t3">${line}</div>`).join('')}</div>` : ''}
-    <div class="t3 fs-cap f ai" style="padding:0 8px 4px"><span class="grow">${groups.length} 个文件中 ${total} 处结果</span>${ib('refresh', 'sm', '重新搜索')}${ib('x', 'sm', '清除结果')}</div>
+    <div class="t3 fs-cap f ai" style="padding:0 8px 4px"><span class="grow">${o.rangeError ? '查询有误' : `${groups.length} 个文件中 ${total} 处结果`}</span>${ib('refresh', 'sm', '重新搜索')}${ib('x', 'sm', '清除结果')}</div>
+    ${o.rangeError ? `<div class="fs-cap c-err" role="alert">${esc(o.rangeError)}</div>` : ''}
     <div class="stagger side-scroll">${groups.map(group => `<div class="row proj">${ic('chevD', 's12')}${ic('code', 's12')}<span class="grow ell">${group.path.split('/').pop()}</span>${cnt(group.selected.length)}</div>${group.remaining.map(([line, pre, post]) => hit(pre, 'match_path', post, line, r, line === 17 ? !!o.selected : undefined, o.ignoredHits.has(line))).join('')}`).join('')}</div>`; };
 
   /** 变更行。acts:悬停时出现的行内操作;g:状态字母(M 修改 / A 新增 / D 删除 / C 冲突) */

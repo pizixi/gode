@@ -36,7 +36,7 @@ func (a *App) paletteFiles() []string {
 	}
 	roots := a.searchRoots()
 	if a.win == nil {
-		files, capped := collectSearchCatalog(context.Background(), d.fs, projectFileLimit, includeIgnored, roots)
+		files, capped := collectSearchCatalog(context.Background(), d.fs, projectFileLimit, includeIgnored, roots, nil)
 		d.pickerCatalog = searchCatalog{files: files, capped: capped, ignored: includeIgnored}
 		d.filesEpoch++
 		return files
@@ -47,7 +47,7 @@ func (a *App) paletteFiles() []string {
 	fs := d.fs
 	a.bg("查找项目文件", func() func() {
 		defer diag.SpanSlow("ide", "后台枚举项目文件", 100*time.Millisecond)()
-		files, truncated := collectSearchCatalog(ctx, fs, projectFileLimit, includeIgnored, roots)
+		files, truncated := collectSearchCatalog(ctx, fs, projectFileLimit, includeIgnored, roots, nil)
 		return func() {
 			cancel()
 			if d.filesScan == job {

@@ -40,6 +40,12 @@ func SearchableEntry(e Entry, includeIgnored bool) bool {
 
 // SearchFiles 枚举有界的候选路径，目录读取失败时保留其余候选。
 func SearchFiles(ctx context.Context, fs FS, limit int, includeIgnored bool) ([]string, bool) {
+	return FilteredSearchFiles(ctx, fs, limit, includeIgnored, nil)
+}
+
+type EntryFilter func(Entry) bool
+
+func FilteredSearchFiles(ctx context.Context, fs FS, limit int, includeIgnored bool, keep EntryFilter) ([]string, bool) {
 	out := []string{}
 	bytes := 0
 	var walk func(dir string) bool
@@ -55,17 +61,17 @@ func SearchFiles(ctx context.Context, fs FS, limit int, includeIgnored bool) ([]
 			if ctx.Err() != nil {
 				return false
 			}
-			if !SearchableEntry(e, includeIgnored) {
+			if !SearchableEntry(e, includeIgnored) || keep != nil && !keep(e) {
 				continue
-			}
-			if len(out) >= limit || bytes+len(e.Path) > 8<<20 {
-				return false
 			}
 			if e.Dir {
 				if !walk(e.Path) {
 					return false
 				}
 				continue
+			}
+			if len(out) >= limit || bytes+len(e.Path) > 8<<20 {
+				return false
 			}
 			out = append(out, e.Path)
 			bytes += len(e.Path)
