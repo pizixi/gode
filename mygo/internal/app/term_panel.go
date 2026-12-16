@@ -398,7 +398,7 @@ func (tp *termPanel) readTermScreen(tm *term.Term) *term.Screen {
 	if tp.resizing && tp.scr != nil {
 		tp.useTermScreen(tp.scr)
 	} else {
-		tp.useTermScreen(tm.Snapshot(term.AllHistory))
+		tp.useTermScreen(tm.ViewSnapshot())
 	}
 	return tp.scr
 }
@@ -428,7 +428,7 @@ func (a *App) paintTerminalScreen(c *ui.Context, tp *termPanel, screen *term.Scr
 		a.termGrid(c, tp, screen, focused, exited)
 		return
 	}
-	rowCount := len(screen.Lines)
+	rowCount := screen.LineCount()
 	contentHeight := 2*padYTerm + float32(rowCount)*termLineH
 	if exited {
 		contentHeight += termLineH + 4
@@ -449,7 +449,7 @@ func (a *App) paintTerminalScreen(c *ui.Context, tp *termPanel, screen *term.Scr
 		if row == screen.CursorY && !screen.CursorHidden && !exited {
 			cursor = screen.CursorX
 		}
-		a.termRow(c, screen.Lines[row], cursor, focused, tp.cellW, tp.preedit, a.termRowDeco(tp, row, screen.Cols, blocks))
+		a.termRow(c, screen.LineAt(row), cursor, focused, tp.cellW, tp.preedit, a.termRowDeco(tp, row, screen.Cols, blocks))
 	}
 	if last < rowCount {
 		ui.Spacer(c).Height(float32(rowCount-last) * termLineH).Shrink(0)

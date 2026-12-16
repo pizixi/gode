@@ -4,12 +4,12 @@ import "github.com/egoist/mygo/ui"
 
 // termFindMarks 在滚动区域右侧画搜索命中刻度。
 func (a *App) termFindMarks(c *ui.Context, tp *termPanel, body ui.Element) {
-	if tp.scr == nil || len(tp.scr.Lines) < 2 {
+	if tp.scr == nil || tp.scr.LineCount() < 2 {
 		return
 	}
 	t := a.tk
 	height := body.Bounds().H - 12
-	total := float32(len(tp.scr.Lines)) * termLineH
+	total := float32(tp.scr.LineCount()) * termLineH
 	if total <= 0 || height <= 0 {
 		return
 	}

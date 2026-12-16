@@ -229,9 +229,9 @@ func (tp *termPanel) selectedText() string {
 	}
 	from, to := tp.sel.norm()
 	var text strings.Builder
-	last := min(to.row, len(tp.scr.Lines)-1)
+	last := min(to.row, tp.scr.LineCount()-1)
 	for y := max(0, from.row); y <= last; y++ {
-		cells := lineCells(tp.scr.Lines[y])
+		cells := lineCells(tp.scr.LineAt(y))
 		var s string
 		if c0, c1, ok := tp.sel.span(y, len(cells)); ok {
 			c0, c1 = expandTermCols(cells, c0, c1)
@@ -247,10 +247,10 @@ func (tp *termPanel) rowsText(from, to int) string {
 	if tp.scr == nil {
 		return ""
 	}
-	from, to = max(from, 0), min(to, len(tp.scr.Lines))
+	from, to = max(from, 0), min(to, tp.scr.LineCount())
 	var text strings.Builder
 	for y := from; y < to; y++ {
-		line := strings.Join(lineCells(tp.scr.Lines[y]), "")
+		line := strings.Join(lineCells(tp.scr.LineAt(y)), "")
 		appendTermText(&text, line, tp.scr.SoftWrapped(y), y+1 < to)
 	}
 	return strings.Trim(text.String(), "\n")
@@ -280,19 +280,19 @@ func (a *App) copyCmdOutput(tp *termPanel, from, to int) {
 }
 
 func (tp *termPanel) selectAll() {
-	if tp.scr == nil || len(tp.scr.Lines) == 0 {
+	if tp.scr == nil || tp.scr.LineCount() == 0 {
 		return
 	}
-	last := len(tp.scr.Lines) - 1
-	tp.sel = termSel{on: true, a: cellPos{0, 0}, b: cellPos{last, max(0, len(lineCells(tp.scr.Lines[last]))-1)}}
+	last := tp.scr.LineCount() - 1
+	tp.sel = termSel{on: true, a: cellPos{0, 0}, b: cellPos{last, max(0, len(lineCells(tp.scr.LineAt(last)))-1)}}
 }
 
 // wordAt 选中 (row, col) 所在的「词」(字母数字与路径 / URL 常见符号连在一起)。
 func (tp *termPanel) wordAt(p cellPos) {
-	if tp.scr == nil || p.row >= len(tp.scr.Lines) {
+	if tp.scr == nil || p.row >= tp.scr.LineCount() {
 		return
 	}
-	cells := lineCells(tp.scr.Lines[p.row])
+	cells := lineCells(tp.scr.LineAt(p.row))
 	isW := func(i int) bool {
 		if i < 0 || i >= len(cells) {
 			return false
@@ -330,10 +330,10 @@ func isW2(cells []string, i int) bool {
 }
 
 func (tp *termPanel) selectLine(p cellPos) {
-	if tp.scr == nil || p.row >= len(tp.scr.Lines) {
+	if tp.scr == nil || p.row >= tp.scr.LineCount() {
 		return
 	}
-	n := len(lineCells(tp.scr.Lines[p.row]))
+	n := len(lineCells(tp.scr.LineAt(p.row)))
 	tp.sel = termSel{on: true, a: cellPos{p.row, 0}, b: cellPos{p.row, max(0, n-1)}}
 }
 
@@ -348,7 +348,7 @@ func (a *App) termCell(tp *termPanel, x, y float32) cellPos {
 	}
 	row := int(math.Floor(float64((y + tp.scrollY() - padYTerm) / termLineH)))
 	col := int(math.Floor(float64((x - padXTerm) / tp.cellW)))
-	return cellPos{row: min(max(row, 0), max(0, len(tp.scr.Lines)-1)), col: min(max(col, 0), max(0, tp.scr.Cols-1))}
+	return cellPos{row: min(max(row, 0), max(0, tp.scr.LineCount()-1)), col: min(max(col, 0), max(0, tp.scr.Cols-1))}
 }
 
 // ───────── 链接 ─────────
@@ -361,10 +361,10 @@ var (
 
 // linkAt 找 (row, col) 处的链接:先看 URL,再看存在于项目里的「路径[:行[:列]]」。
 func (a *App) linkAt(tp *termPanel, p cellPos) *termLink {
-	if tp.scr == nil || p.row >= len(tp.scr.Lines) {
+	if tp.scr == nil || p.row >= tp.scr.LineCount() {
 		return nil
 	}
-	cells := lineCells(tp.scr.Lines[p.row])
+	cells := lineCells(tp.scr.LineAt(p.row))
 	text, byByte := termLineText(cells, false, nil)
 	for _, m := range reURL.FindAllStringIndex(text, -1) {
 		c0, c1 := termMatchCols(cells, byByte, m[0], m[1])
@@ -466,8 +466,8 @@ func (tp *termPanel) refreshFind() {
 	// 命中只保存行列号，字符格和字节列索引可以在一次查找内复用。
 	var cells []string
 	var byByte []int
-	for y, ln := range tp.scr.Lines {
-		cells = lineCellsInto(ln, cells)
+	for y := 0; y < tp.scr.LineCount(); y++ {
+		cells = lineCellsInto(tp.scr.LineAt(y), cells)
 		var text string
 		text, byByte = termLineText(cells, re == nil && !f.cs, byByte)
 		matchAt := func(b0, b1 int) {
@@ -657,8 +657,8 @@ func (a *App) rowDeco(tp *termPanel, row, cols int) rowDeco {
 func (a *App) termRowDeco(tp *termPanel, row, cols int, blocks []term.CmdBlock) rowDeco {
 	var d rowDeco
 	if c0, c1, ok := tp.sel.span(row, cols); ok {
-		if tp.scr != nil && row >= 0 && row < len(tp.scr.Lines) && (c0 > 0 || c1 < cols) {
-			c0, c1 = expandTermCols(lineCells(tp.scr.Lines[row]), c0, c1)
+		if tp.scr != nil && row >= 0 && row < tp.scr.LineCount() && (c0 > 0 || c1 < cols) {
+			c0, c1 = expandTermCols(lineCells(tp.scr.LineAt(row)), c0, c1)
 		}
 		d.sel = [2]int{c0, min(c1, cols)}
 	}
@@ -682,7 +682,7 @@ func (a *App) termRowDeco(tp *termPanel, row, cols int, blocks []term.CmdBlock) 
 				continue
 			}
 			// 清屏(⌃L)后旧块指向的行已经是空白,不画
-			if row < len(tp.scr.Lines) && strings.TrimSpace(strings.Join(lineCells(tp.scr.Lines[row]), "")) == "" {
+			if row < tp.scr.LineCount() && strings.TrimSpace(strings.Join(lineCells(tp.scr.LineAt(row)), "")) == "" {
 				break
 			}
 			d.cmd, d.cmdExit = 1, b.Exit

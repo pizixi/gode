@@ -2,6 +2,7 @@ package term
 
 import (
 	"io"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -41,6 +42,65 @@ func TestSynchronizedOutputHoldsCompleteFrame(t *testing.T) {
 	output.write([]byte(ansi.SetModeSynchronizedOutput + "-继续" + ansi.ResetModeSynchronizedOutput + "-完成"))
 	if live := terminal.Snapshot(0); !strings.Contains(text(live), "半帧-继续-完成") || !live.SyncUntil.IsZero() {
 		t.Fatalf("同一批内的结束标记应直接提交完整输出，得到 %q", text(live))
+	}
+}
+
+func TestPagedTerminalHistory(t *testing.T) {
+	tm := displayTerminal(t)
+	tm.em.SetScrollbackSize(310)
+	stream := oscTitleStream{terminal: tm}
+	stream.write([]byte("第一行\r\n" + strings.Repeat("内容🌍\r\n", 305)))
+	old := tm.ViewSnapshot()
+	check := func() {
+		paged := tm.ViewSnapshot()
+		flat := tm.Snapshot(AllHistory)
+		if paged.LineCount() != len(flat.Lines) || flat.LineBase != paged.LineBase {
+			t.Fatal("历史长度错误")
+		}
+		for row, line := range flat.Lines {
+			if !reflect.DeepEqual(line, paged.LineAt(row)) || flat.SoftWrapped(row) != paged.SoftWrapped(row) {
+				t.Fatalf("第 %d 行与连续快照不一致", row)
+			}
+		}
+	}
+	check()
+	stream.write([]byte("末行\r\n"))
+	if old.history.pages[0] != tm.ViewSnapshot().history.pages[0] {
+		t.Fatal("完整页未复用")
+	}
+	stream.write([]byte(strings.Repeat("再追加\r\n", 200)))
+	check()
+	if old.LineAt(0)[0].Text != "第一行" {
+		t.Fatal("淘汰时改写了已发布的快照")
+	}
+	stream.write([]byte(ansi.SetModeSynchronizedOutput + "写入中"))
+	check()
+	stream.write([]byte(ansi.ResetModeSynchronizedOutput))
+	tm.resizeGrid(5, 4)
+	check()
+	stream.write([]byte("\x1b[3J"))
+	check()
+}
+
+func BenchmarkTerminalSnapshots(b *testing.B) {
+	for _, mode := range []string{"连续", "分页"} {
+		b.Run(mode, func(b *testing.B) {
+			tm := NewPreview(80, 20, "")
+			defer tm.closeReplies()
+			tm.em.SetScrollbackSize(10000)
+			out := oscTitleStream{terminal: tm}
+			out.write([]byte(strings.Repeat("测试输出\r\n", 10030)))
+			tm.ViewSnapshot()
+			b.ReportAllocs()
+			for b.Loop() {
+				out.write([]byte("新增输出\r\n"))
+				if mode == "连续" {
+					tm.Snapshot(AllHistory)
+				} else {
+					tm.ViewSnapshot()
+				}
+			}
+		})
 	}
 }
 

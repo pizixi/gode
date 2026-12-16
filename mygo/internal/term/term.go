@@ -54,6 +54,7 @@ type Term struct {
 
 	notify  func()
 	pending atomic.Bool // 已有一次待发的通知
+	hidden  atomic.Bool
 
 	screenMu           sync.Mutex
 	ver                uint64
@@ -62,8 +63,7 @@ type Term struct {
 	frozen             *synchronizedFrame
 	alternateScrollOff bool
 	layout             screenLayout
-	renderedHistory    []renderedRow
-	renderedBase       int
+	renderedHistory    historyPages
 
 	mu       sync.Mutex
 	cols     int
@@ -224,14 +224,19 @@ func (t *Term) waitLoop(started time.Time) {
 	t.poke()
 }
 
+// SetHidden 仅暂停输出到达时的重绘通知，仿真器和进程继续运行。
+func (t *Term) SetHidden(hidden bool) { t.hidden.Store(hidden) }
+
 // poke 通知界面重绘;16 ms 内的多次变化合并成一次。
 func (t *Term) poke() {
-	if t.notify == nil || !t.pending.CompareAndSwap(false, true) {
+	if t.notify == nil || t.hidden.Load() || !t.pending.CompareAndSwap(false, true) {
 		return
 	}
 	time.AfterFunc(16*time.Millisecond, func() {
 		t.pending.Store(false)
-		t.notify()
+		if !t.hidden.Load() {
+			t.notify()
+		}
 	})
 }
 
@@ -295,9 +300,9 @@ func (t *Term) resizeGrid(cols, rows int) (changed, live bool) {
 	if mapping := t.em.ResizeWithReflow(cols, rows); mapping != nil {
 		t.layout.resizes[t.layout.epoch%uint64(len(t.layout.resizes))] = mapping
 		t.layout.epoch++
-		t.renderedHistory = nil
+		t.renderedHistory = historyPages{}
 		t.remapCmdBlocks(mapping)
-		if t.cacheSB == AllHistory {
+		if t.cacheSB < 0 {
 			t.renderHistory(t.historyTail(AllHistory))
 		}
 	}
@@ -370,7 +375,8 @@ type Line []Run
 
 // Screen 是某一刻的画面:历史行 + 当前屏幕。
 type Screen struct {
-	Lines        []Line
+	Lines        []Line // Snapshot 返回连续行。ViewSnapshot 的调用方用 LineAt 和 LineCount。
+	history      historyPages
 	Cols, Rows   int
 	LineBase     int // Lines[0] 在全局历史里的绝对行号
 	ScreenTop    int // Lines 里当前屏幕第一行的下标(之前是历史)

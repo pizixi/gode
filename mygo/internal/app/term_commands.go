@@ -43,9 +43,9 @@ func (tp *termPanel) nearbyCommand(step int, failed bool) (term.CmdBlock, bool) 
 	if tp.cmdNav.used && tp.cmdNav.y == tp.scrollY() {
 		anchor = tp.cmdNav.row
 	} else if step < 0 && tp.scrollY() >= tp.st.MaxY-1 {
-		anchor = base + len(screen.Lines)
+		anchor = base + screen.LineCount()
 	}
-	return source.CommandNear(anchor, base, base+len(screen.Lines), step, failed)
+	return source.CommandNear(anchor, base, base+screen.LineCount(), step, failed)
 }
 
 func (a *App) moveToTerminalCommand(tp *termPanel, step int, failed bool) bool {

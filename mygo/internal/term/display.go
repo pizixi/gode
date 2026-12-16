@@ -12,6 +12,7 @@ import (
 const (
 	ViewportHistory     = 200
 	AllHistory          = -1
+	viewHistory         = -2
 	syncOutputTimeout   = 200 * time.Millisecond
 	modeAlternateScroll = ansi.DECMode(1007)
 )
@@ -64,7 +65,8 @@ func (t *Term) setDisplayMode(mode ansi.Mode, enabled bool) {
 			return
 		}
 		t.ver++
-		screen := t.captureScreen(t.historyTail(AllHistory))
+		rows, base := t.historyTail(AllHistory)
+		screen := t.captureScreen(rows, base, true)
 		screen.SyncUntil = now.Add(syncOutputTimeout)
 		t.frozen = &synchronizedFrame{screen: screen}
 	case modeAlternateScroll:
@@ -128,6 +130,9 @@ func (t *Term) Snapshot(history int) *Screen {
 	return t.snapshotAt(max(history, AllHistory), time.Now())
 }
 
+// ViewSnapshot 在相邻画面间共享只读历史页，保留全部回看和原有全局行号。
+func (t *Term) ViewSnapshot() *Screen { return t.snapshotAt(viewHistory, time.Now()) }
+
 func (t *Term) snapshotAt(history int, now time.Time) *Screen {
 	t.screenMu.Lock()
 	defer t.screenMu.Unlock()
@@ -145,7 +150,8 @@ func (t *Term) snapshotAt(history int, now time.Time) *Screen {
 	if t.frozen != nil {
 		t.cache = t.frozenSnapshot(history)
 	} else {
-		t.cache = t.captureScreen(t.historyTail(history))
+		rows, base := t.historyTail(history)
+		t.cache = t.captureScreen(rows, base, history == viewHistory)
 	}
 	t.cacheSB = history
 	return t.cache
@@ -159,53 +165,89 @@ func (t *Term) historyTail(limit int) ([]vt.HistoryRow, int) {
 	scrollback := em.Scrollback()
 	history := scrollback.Rows()
 	first := 0
-	if limit != AllHistory {
+	if limit >= 0 {
 		first = max(0, len(history)-limit)
 	}
 	return history[first:], scrollback.Base() + first
 }
 
-func (t *Term) renderHistory(history []vt.HistoryRow, base int) []renderedRow {
-	if len(history) == 0 {
-		return nil
-	}
-	offset := base - t.renderedBase
-	if offset < 0 || offset > len(t.renderedHistory) {
-		t.renderedHistory = nil
-	} else if offset > 0 {
-		clear(t.renderedHistory[:offset])
-		t.renderedHistory = t.renderedHistory[offset:]
-	}
-	t.renderedBase = base
-	for index, row := range history {
-		wrapped := row.Wrap > 0
-		if index >= len(t.renderedHistory) || t.renderedHistory[index].wrap != row.Wrap {
-			width := len(row.Cells)
-			if wrapped {
-				width = row.Wrap
-			}
-			line := t.line(width, wrapped, func(col int) *uv.Cell { return row.Cells.At(col) })
-			rendered := renderedRow{line: line, wrap: row.Wrap}
-			if index >= len(t.renderedHistory) {
-				t.renderedHistory = append(t.renderedHistory, rendered)
-			} else {
-				t.renderedHistory[index] = rendered
-			}
-		}
-	}
-	return t.renderedHistory[:len(history)]
+const historyPageSize = 128
+
+type historyPage [historyPageSize]renderedRow
+type historyPages struct {
+	base, end int
+	pages     []*historyPage
 }
 
-func (t *Term) captureScreen(history []vt.HistoryRow, base int) *Screen {
+func (h historyPages) at(index int) renderedRow {
+	return h.pages[index/historyPageSize-h.base/historyPageSize][index%historyPageSize]
+}
+
+// 回看只从尾部追加，淘汰时前移绝对行号。重排时丢弃索引，软换行结束可能修改旧末行。
+func (t *Term) renderHistory(history []vt.HistoryRow, base int) historyPages {
+	if len(history) == 0 {
+		if !t.em.Emulator.IsAltScreen() {
+			t.renderedHistory = historyPages{}
+		}
+		return historyPages{}
+	}
+	old := t.renderedHistory
+	end := base + len(history)
+	start := base
+	if old.base <= base && old.end > base && old.end <= end {
+		start = old.end
+		if old.at(start-1).wrap != history[start-1-base].Wrap {
+			start--
+		}
+		if start == end && base == old.base {
+			return old
+		}
+	}
+	first := base / historyPageSize
+	next := historyPages{base: base, end: end, pages: make([]*historyPage, (end-1)/historyPageSize-first+1)}
+	if start > base {
+		copy(next.pages, old.pages[first-old.base/historyPageSize:])
+	}
+	for index := start; index < end; index++ {
+		page := index/historyPageSize - first
+		if index == start || index%historyPageSize == 0 {
+			fresh := new(historyPage)
+			if prior := next.pages[page]; prior != nil {
+				*fresh = *prior
+			}
+			next.pages[page] = fresh
+		}
+		row := history[index-base]
+		width := len(row.Cells)
+		if row.Wrap > 0 {
+			width = row.Wrap
+		}
+		line := t.line(width, row.Wrap > 0, func(col int) *uv.Cell { return row.Cells.At(col) })
+		next.pages[page][index%historyPageSize] = renderedRow{line: line, wrap: row.Wrap}
+	}
+	t.renderedHistory = next
+	return next
+}
+
+func (t *Term) captureScreen(history []vt.HistoryRow, base int, paged bool) *Screen {
 	em := t.em.Emulator
 	cols, rows, top := em.Width(), em.Height(), len(history)
+	pages := t.renderHistory(history, base)
+	start := top
+	if paged && top >= historyPageSize {
+		start = 0
+	}
 	pos := em.CursorPosition()
 	screen := &Screen{
-		Lines: make([]Line, top+rows), Cols: cols, Rows: rows, LineBase: base, ScreenTop: top,
+		Lines: make([]Line, start+rows), Cols: cols, Rows: rows, LineBase: base, ScreenTop: top,
 		CursorX: pos.X, CursorY: top + pos.Y, CursorHidden: em.CursorHidden(), Alt: em.IsAltScreen(), Ver: t.ver,
-		wrapped: make([]bool, top+rows), layout: t.layout,
+		wrapped: make([]bool, start+rows), layout: t.layout,
 	}
-	for index, row := range t.renderHistory(history, base) {
+	if start < top {
+		screen.history = pages
+	}
+	for index := range start {
+		row := pages.at(base + index)
 		screen.Lines[index], screen.wrapped[index] = row.line, row.wrap > 0
 	}
 	for row := range rows {
@@ -214,26 +256,67 @@ func (t *Term) captureScreen(history []vt.HistoryRow, base int) *Screen {
 		if wrap > 0 {
 			width = wrap
 		}
-		screen.Lines[top+row] = t.line(width, wrap > 0, func(col int) *uv.Cell { return em.CellAt(col, row) })
-		screen.wrapped[top+row] = wrap > 0
+		screen.Lines[start+row] = t.line(width, wrap > 0, func(col int) *uv.Cell { return em.CellAt(col, row) })
+		screen.wrapped[start+row] = wrap > 0
 	}
 	return screen
 }
 
 func (t *Term) frozenSnapshot(history int) *Screen {
 	frozen := t.frozen.screen
+	if history == viewHistory {
+		return frozen
+	}
 	if history == AllHistory || history >= frozen.ScreenTop {
+		if frozen.history.pages != nil {
+			return frozen.flatten(0)
+		}
 		return frozen
 	}
 	screen := *frozen
 	start := screen.ScreenTop - history
+	if frozen.history.pages != nil {
+		return frozen.flatten(start)
+	}
 	screen.LineBase, screen.ScreenTop = screen.LineBase+start, history
 	screen.CursorY -= start
 	screen.Lines, screen.wrapped = screen.Lines[start:], screen.wrapped[start:]
 	return &screen
 }
 
+func (s *Screen) flatten(start int) *Screen {
+	flat := *s
+	flat.history = historyPages{}
+	flat.LineBase += start
+	flat.ScreenTop -= start
+	flat.CursorY -= start
+	flat.Lines = make([]Line, s.LineCount()-start)
+	flat.wrapped = make([]bool, len(flat.Lines))
+	for i := range flat.Lines {
+		flat.Lines[i], flat.wrapped[i] = s.LineAt(i+start), s.SoftWrapped(i+start)
+	}
+	return &flat
+}
+
+func (s *Screen) LineCount() int { return len(s.Lines) + s.history.end - s.history.base }
+
+func (s *Screen) LineAt(row int) Line {
+	if s.history.pages != nil {
+		if row < s.ScreenTop {
+			return s.history.at(s.LineBase + row).line
+		}
+		row -= s.ScreenTop
+	}
+	return s.Lines[row]
+}
+
 func (s *Screen) SoftWrapped(row int) bool {
+	if s.history.pages != nil && row >= 0 {
+		if row < s.ScreenTop {
+			return s.history.at(s.LineBase+row).wrap > 0
+		}
+		row -= s.ScreenTop
+	}
 	return row >= 0 && row < len(s.wrapped) && s.wrapped[row]
 }
 

@@ -64,7 +64,8 @@ func (a *App) nerdWarning(tp *termPanel) string {
 // hasPrivateGlyphs 画面里是否有私有区字符(Nerd Font 图标的码位:BMP 私有区与补充私有区 A)。
 func hasPrivateGlyphs(tp *termPanel) bool {
 	start := max(0, tp.scr.ScreenTop-term.ViewportHistory)
-	for _, ln := range tp.scr.Lines[start:] {
+	for row := start; row < tp.scr.LineCount(); row++ {
+		ln := tp.scr.LineAt(row)
 		for _, run := range ln {
 			for _, r := range run.Text {
 				if runtime.GOOS == "windows" && isTermPowerline(r) {

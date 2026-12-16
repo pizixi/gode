@@ -297,6 +297,11 @@ func (a *App) View(c *ui.Context) {
 	}
 	focusBefore := a.focusEditor
 	a.root(c)
+	for tp := range a.ide.terminals {
+		if tp.t != nil {
+			tp.t.SetHidden(!a.visibleTerminal(tp))
+		}
+	}
 	if wait := a.autosave(); wait > 0 {
 		c.After(wait)
 	}

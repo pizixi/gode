@@ -257,10 +257,10 @@ func (a *App) termGrid(c *ui.Context, tp *termPanel, screen *term.Screen, focuse
 	colors := a.tk
 	tints := termHighlightTints(colors)
 	cache := &a.termGlyphs
-	ui.Box(c).Height(float32(len(screen.Lines)) * height).Shrink(0).Draw(func(painter *ui.Painter, bounds ui.Rect) {
+	ui.Box(c).Height(float32(screen.LineCount()) * height).Shrink(0).Draw(func(painter *ui.Painter, bounds ui.Rect) {
 		visible := painter.Visible()
 		first := max(0, int(math.Floor(float64((visible.Y-bounds.Y)/height))))
-		last := min(len(screen.Lines), int(math.Ceil(float64((visible.Y+visible.H-bounds.Y)/height))))
+		last := min(screen.LineCount(), int(math.Ceil(float64((visible.Y+visible.H-bounds.Y)/height))))
 		cols := min(screen.Cols, max(0, int(bounds.W/cellWidth)))
 		var blocks []term.CmdBlock
 		if source := tp.commandSource(); source != nil {
@@ -280,7 +280,7 @@ func (a *App) termGrid(c *ui.Context, tp *termPanel, screen *term.Screen, focuse
 				termGridMatches(matches, deco.hits)
 				rowMatches = matches
 			}
-			line := screen.Lines[row]
+			line := screen.LineAt(row)
 			paintTermGridRow(painter, cache, colors, tints, line, deco, cells, rowMatches)
 			column := screen.CursorX
 			if !showCursor || row != screen.CursorY || column < 0 || column >= cols {
