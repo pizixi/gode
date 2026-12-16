@@ -199,9 +199,9 @@ func (a *App) palCommands() (cmds []palItem, common map[int]bool) {
 			a.focusEditor = tb
 			tb.st.Run(editor.ShowCompletions)
 		})
-		addPal("cursor", "添加下一个匹配", a.shortcutDisplay("selectNext"), "在当前词上重复添加选区。", okMc, whyMc, func() { a.mcRun(tb, editor.SelectNext) })
-		addPal("cursor", "选中所有匹配", a.shortcutDisplay("selectAllMatches"), "把当前词的所有出现变成多个光标。", okMc, whyMc, func() { a.mcRun(tb, editor.SelectAllMatches) })
-		addPal("cursor", "回到单光标", "Esc", "只保留主插入点。", okMc, whyMc, func() { a.mcSingle(tb) })
+		addPal("edit", "添加下一个匹配", a.shortcutDisplay("selectNext"), "在当前词上重复添加选区。", okMc, whyMc, func() { a.mcRun(tb, editor.SelectNext) })
+		addPal("code", "选中所有匹配", a.shortcutDisplay("selectAllMatches"), "把当前词的所有出现变成多个光标。", okMc, whyMc, func() { a.mcRun(tb, editor.SelectAllMatches) })
+		addPal("edit", "回到单光标", "Esc", "只保留主插入点。", okMc, whyMc, func() { a.mcSingle(tb) })
 	}
 	common[add("search", "在项目中搜索", a.shortcutDisplay("search"), "在整个项目里搜索 / 替换文本,支持正则、全词、包含与排除。", func() { a.OpenSearch() })] = true
 	add("swap", "项目内替换", a.shortcutDisplay("projectReplace"), "打开搜索和替换栏，不会直接修改文件。", a.openProjectReplace)

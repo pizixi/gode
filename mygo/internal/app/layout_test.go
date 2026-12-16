@@ -24,7 +24,10 @@ func dragTo(tt *ui.Tester, x0, y0, x1, y1 float32) {
 }
 
 func TestResizeSideAndPersist(t *testing.T) {
-	a, tt := quickApp(t)
+	opts := Options{SessionHome: t.TempDir()}
+	a := New(opts)
+	a.SetProject(t.TempDir())
+	tt := ui.NewTester(a.View, 1280, 800)
 	tt.Advance(time.Second)
 	tt.Frame()
 	w0 := a.sideW()
@@ -35,8 +38,10 @@ func TestResizeSideAndPersist(t *testing.T) {
 	if got := a.sideW(); got < w0+40 {
 		t.Fatalf("拖动后导航栏应变宽:%v → %v", w0, got)
 	}
-	if !a.prefs.Has("layout.side") {
-		t.Fatal("松手后应写偏好")
+	a.SaveRuntimeState()
+	restored := New(opts)
+	if !restored.ApplySavedRuntime() || restored.sideW() != a.sideW() {
+		t.Fatal("松手后应随项目会话持久化侧栏宽度")
 	}
 	// 拖得太窄:夹在 180
 	tt.Advance(time.Second)

@@ -65,14 +65,12 @@ func (a *App) wsEmpty(c *ui.Context) {
 		})
 	}
 
-	kit.VScroll(c).Key("ws-empty").Grow(1).MinHeight(0).Children(func() {
-		ui.Column(c).Padding(22, 20).Gap(16).AlignItems(ui.Stretch).MaxWidth(560).MarginX(ui.Auto).Children(func() {
-			ui.Column(c).Gap(3).Children(func() {
-				ui.Text(c, "开始编辑").FontSize(theme.FsTitle).FontWeight(600).TextColor(t.Tx1)
-				ui.Text(c, "打开文件或文件夹开始编辑。").TextColor(t.Tx3).FontSize(theme.FsCap)
-			})
-			group("打开", open)
-			group("终端", terms)
+	ui.Column(c).Padding(22, 20).Gap(16).AlignItems(ui.Stretch).MaxWidth(560).MarginX(ui.Auto).Children(func() {
+		ui.Column(c).Gap(3).Children(func() {
+			ui.Text(c, "开始编辑").FontSize(theme.FsTitle).FontWeight(600).TextColor(t.Tx1)
+			ui.Text(c, "打开文件或文件夹开始编辑。").TextColor(t.Tx3).FontSize(theme.FsCap)
 		})
+		group("打开", open)
+		group("终端", terms)
 	})
 }

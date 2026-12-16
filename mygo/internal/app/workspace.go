@@ -130,12 +130,19 @@ func (a *App) workspaceBody(c *ui.Context, cur *ideTab) {
 }
 
 func (a *App) emptyEditor(c *ui.Context, pane int8) {
-	area := ui.Column(c.Key("empty-editor")).Grow(1).Basis(0).MinHeight(0).MinWidth(0).AlignSelf(ui.Stretch)
+	welcome := !a.hasEditorProject()
+	var area ui.Element
+	if welcome {
+		area = kit.ApplyNativeScroll(c, ui.Scroll(c).Key("ws-empty"), nil, false, true)
+	} else {
+		area = ui.Column(c.Key("empty-editor"))
+	}
+	area.Grow(1).Basis(0).MinHeight(0).MinWidth(0).AlignSelf(ui.Stretch)
 	if area.DoubleClicked() {
 		a.newUntitled(pane)
 		c.Invalidate()
 	}
-	if !a.hasEditorProject() {
+	if welcome {
 		area.Children(func() { a.wsEmpty(c) })
 	}
 }
