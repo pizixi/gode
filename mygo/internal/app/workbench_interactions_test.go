@@ -1,0 +1,84 @@
+package app
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
+)
+
+func TestWorkbenchRenamePreviewKeys(t *testing.T) {
+	a, tt := demoIDE(t)
+	tab := a.ide.cur()
+	tab.st.GoTo(editor.Pos{Line: 22, Col: 4})
+	a.focusEditor = tab
+	tt.Frame()
+	tt.Key(0, ui.KeyF2)
+	tt.Frame()
+	if !tt.HasText("重命名符号") {
+		t.Fatal("F2 未打开浮层")
+	}
+	tt.Command("selectAll")
+	tt.Type("canonical")
+	tt.Key(ui.Cmd, ui.KeyEnter)
+	tt.Frame()
+	if !a.pd.open || a.pd.okText != "应用修改" || strings.Contains(tab.buf.String(), "canonical") {
+		t.Fatalf("预览失败：%s，%s", a.pd.title, a.ide.ov.input)
+	}
+	if err := tt.Click("应用修改"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if strings.Count(tab.buf.String(), "canonical") != 3 || !tab.buf.Undo() {
+		t.Fatal("预览确认后应能一次撤销")
+	}
+}
+
+func TestWorkbenchNestedFilesClick(t *testing.T) {
+	a := New(Options{Demo: true})
+	a.EditorDemo("tree-nesting:closed")
+	tt := ui.NewTester(a.View, 1200, 780)
+	tt.Frame()
+	if err := tt.Click("展开关联文件"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("main_test.go") || a.ide.tab("src/main.go") != nil {
+		t.Fatal("展开关联文件应只改变树的展开状态")
+	}
+	if err := tt.Click("main_test.go"); err != nil {
+		t.Fatal(err)
+	}
+	if a.ide.cur() == nil || a.ide.cur().path != "src/main_test.go" {
+		t.Fatal("应打开对应的测试文件")
+	}
+}
+
+func TestWorkbenchBreakpointAndOutput(t *testing.T) {
+	a, tt := demoIDE(t)
+	a.ide.openFile("docs/examples/completion.go", true)
+	tab := a.ide.cur()
+	a.focusEditor = tab
+	tab.st.GoTo(editor.Pos{Line: 3})
+	tt.Frame()
+	tt.Key(0, ui.KeyF9)
+	if lines := a.breakpoints[tab.path]; len(lines) != 1 || lines[0] != 4 {
+		t.Fatalf("F9 应在第 4 行设置断点，实际 %v", lines)
+	}
+	tt.Key(0, ui.KeyF9)
+	if len(a.breakpoints) != 0 {
+		t.Fatal("F9 未移除断点")
+	}
+	a.EditorDemo("go-debug:paused")
+	tt.Frame()
+	if !tt.HasText("单步") || !tt.HasText("停止") {
+		t.Fatal("调试暂停时应提供单步和停止入口")
+	}
+	if err := tt.Click("继续"); err != nil {
+		t.Fatal(err)
+	}
+	if a.goTask != nil {
+		t.Fatal("演示运行结束后应释放调试状态")
+	}
+}
