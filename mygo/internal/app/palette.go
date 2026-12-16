@@ -223,8 +223,8 @@ func (a *App) palCommands() (cmds []palItem, common map[int]bool) {
 	add("swap", "项目内替换", a.shortcutDisplay("projectReplace"), "打开搜索和替换栏，不会直接修改文件。", a.openProjectReplace)
 	if a.wsShown() && !a.bottomPanelMaximized() {
 		if len(a.ide.paneTabs(a.ide.paneSel)) > 1 {
-			add("arrow", "下一个标签", a.shortcutDisplay("nextTab"), "按标签栏顺序切换当前分栏中的标签。", func() { a.stepEditorTab(1) })
-			add("arrowL", "上一个标签", a.shortcutDisplay("prevTab"), "按标签栏顺序切换当前分栏中的标签。", func() { a.stepEditorTab(-1) })
+			add("arrow", "下一个标签", a.shortcutDisplay("nextTab"), "按选定的顺序切换当前分栏中的标签。", func() { a.stepEditorTab(1) })
+			add("arrowL", "上一个标签", a.shortcutDisplay("prevTab"), "按选定的顺序切换当前分栏中的标签。", func() { a.stepEditorTab(-1) })
 		}
 		add("rows", "向下拆分", a.shortcutDisplay("splitDown"), "使用上下两个编辑器分栏。", func() { a.splitEditor(2) })
 	}

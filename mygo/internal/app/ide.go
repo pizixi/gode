@@ -80,6 +80,7 @@ type ideTab struct {
 	wordMarks   wordHighlights
 	inline      *inlineDiff
 	tabWidth    float32
+	visit       uint64
 	lens        *lensState
 	lensVersion uint64
 	hoverSeq    uint64
@@ -318,6 +319,8 @@ type ide struct {
 
 	filesCache    []string // allFiles 的缓存
 	recentFiles   []string
+	visitSeq      uint64
+	cycling       bool
 	filesScan     *fileListScan
 	filesEpoch    uint64
 	pickerCatalog searchCatalog
@@ -427,6 +430,7 @@ func (d *ide) useFS(fs workspace.FS, git map[string]string, head func(string) (s
 	d.listLast, d.listPend = nil, nil // 换了文件系统:上一个项目的目录列表不能当占位显示
 	d.nav, d.ni, d.refs, d.ov = nil, 0, nil, ideOv{}
 	d.recentFiles = nil
+	d.visitSeq, d.cycling = 0, false
 	d.invalidate()
 }
 

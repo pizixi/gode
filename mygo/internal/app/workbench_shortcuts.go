@@ -1,6 +1,13 @@
 package app
 
-import "github.com/egoist/mygo/ui"
+import (
+	"cmp"
+	"slices"
+
+	"github.com/egoist/mygo/ui"
+)
+
+const pRecentTabs = "editor.recentTabs"
 
 func (a *App) workbenchShortcuts(c *ui.Context) bool {
 	if !a.wsShown() || a.paletteOn || a.qp != nil || a.popup != "" || a.motionCatOpen {
@@ -79,6 +86,13 @@ func (a *App) stepEditorTab(step int) {
 		return
 	}
 	index := a.tabIndex(*d.paneActive(d.paneSel))
+	if index >= 0 && a.prefs.Bool(pRecentTabs, false) {
+		current := tabs[index]
+		tabs = slices.Clone(tabs)
+		slices.SortStableFunc(tabs, func(x, y *ideTab) int { return cmp.Compare(y.visit, x.visit) })
+		index = slices.Index(tabs, current)
+		d.cycling = true
+	}
 	if index < 0 && step < 0 {
 		index = 0
 	}

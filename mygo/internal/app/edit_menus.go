@@ -92,6 +92,9 @@ func (a *App) tabStripMenu(m *ui.Menu) {
 		}
 		a.updateSettingPrefs(map[string]any{pMdView: value}, "偏好", pMdView)
 	}
+	if recent := a.prefs.Bool(pRecentTabs, false); menuItem(m, "按最近使用顺序切换标签").Checked(recent).Disabled(!a.persistPrefs()).Chosen() {
+		a.updateSettingPrefs(map[string]any{pRecentTabs: !recent}, "标签顺序", pRecentTabs)
+	}
 	if show := a.prefs.Bool("editor.tabDirectories", false); menuItem(m, "同名标签显示目录").Checked(show).Disabled(!a.persistPrefs()).Chosen() {
 		a.updateSettingPrefs(map[string]any{"editor.tabDirectories": !show}, "标签目录", "editor.tabDirectories")
 	}

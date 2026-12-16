@@ -83,6 +83,15 @@ func (a *App) EditorDemo(spec string) {
 				a.toggleZen()
 			}
 			continue
+		case "recent-tabs":
+			if a.runDemo {
+				a.prefs.Update(map[string]any{pRecentTabs: true})
+				for _, file := range []string{"src/main.rs", "src/server.rs", "src/router.rs"} {
+					a.ide.openFile(file, true)
+					a.ide.recordFileVisit()
+				}
+			}
+			continue
 		case "go-task":
 			a.demoGoTask(arg)
 			continue

@@ -9,6 +9,10 @@ import (
 
 func (d *ide) recordFileVisit() {
 	tab := d.cur()
+	if tab != nil && (tab.visit == 0 || tab.visit != d.visitSeq) {
+		d.visitSeq++
+		tab.visit = d.visitSeq
+	}
 	if !isFileTab(tab) || tab.diff || tab.err != "" || tab.restoring || tab.textLoad != nil || workspace.IsExternalPath(tab.path) {
 		return
 	}

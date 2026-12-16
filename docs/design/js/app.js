@@ -515,6 +515,9 @@
       const format = !encoding ? 'UTF-8 · LF' : IDE.encodings.has(encoding) ? `<button ${action('encoding-menu')} aria-haspopup="menu" title="文件编码 · 以其他编码重新打开">${IDE.encodings.get(encoding)}</button> · ${encoding === 'cp1252' ? 'LF' : 'CRLF'}` : '';
       $('#vmain').innerHTML = `<div class="ide-proto-stage"><div class="ide-proto-window"><div class="ide-proto-wallpaper"></div><div class="ide-proto-content">${toolbar()}${inSettings() ? settings[state.page]() : work(state.page)}<div class="ide-proto-status">${ic('branch', 's12')} main <span class="grow"></span>${state.page === 'work' && state.treeFileOpen && format ? `<button ${action('indent-menu')} aria-haspopup="menu" aria-expanded="${state.indentMenuOpen}">${indentLabel()}</button> · ` : ''}${format}</div></div></div></div>${STATUS_BLOCK(state.page)}`;
       paint();
+      if (params.has('tab-menu') && state.page === 'work') {
+        $('.ide-proto-content').insertAdjacentHTML('beforeend', '<div class="pop fc" role="menu" style="position:absolute;right:18px;top:70px;padding:6px"><button class="row" role="menuitemcheckbox" aria-checked="true">✓ 按最近使用顺序切换标签</button><button class="row" role="menuitemcheckbox" aria-checked="false">同名标签显示目录</button></div>');
+      }
       if (state.zen) {
         $('.ide-proto-status').insertAdjacentHTML('afterbegin', '<button data-action="leave-zen">退出专注</button>');
         $('.ide-proto-rail')?.remove();

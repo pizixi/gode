@@ -88,7 +88,10 @@ func (a *App) workspace(c *ui.Context) {
 }
 
 func (a *App) workspaceEditor(c *ui.Context) {
-	a.ide.recordFileVisit()
+	if !a.ide.cycling || c.Modifiers()&ui.Ctrl == 0 {
+		a.ide.cycling = false
+		a.ide.recordFileVisit()
+	}
 	if a.ide.splitDir == 0 {
 		a.etabs(c)
 	} else {

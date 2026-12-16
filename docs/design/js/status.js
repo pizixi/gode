@@ -8,6 +8,7 @@
   const compactToolbar = ['精简工作台顶栏', '前进与后退沿用原有行为，不在按钮后重复显示项目目录；中间留空以便拖动窗口。在右侧工具组用同尺寸的放大镜打开命令面板，悬停显示用途和当前快捷键，窄窗保留该入口。目录仍可在文件树与系统窗口标题查看。预览：#page=title-menus&amp;menu=none，可加 &amp;narrow=1；演示版：GODE_ED=palette-mode:all。', '已实现 · 未实机测试'];
   const saveBefore = ['保存后关闭或切换', '关闭标签、编辑器组、窗口或切换项目时，列出需要确认的未保存文件，可取消、丢弃或保存后继续。正常退出时，可随会话恢复的未命名标签不列入确认。后台逐个保存，保存失败停在原处，显示路径和原因。预览：#page=work&amp;project-session=confirm、confirm-tab、confirm-group、confirm-saving 或 confirm-error。演示版：GODE_ED=projectsession:对应状态。', '已实现 · 未实机测试'];
   const work = [
+    ['最近使用的标签', '可在标签栏更多菜单开启「按最近使用顺序切换标签」，只在焦点组内循环，按住 Ctrl 连续切换时保持初始顺序。默认按标签栏顺序。#page=work&amp;tab-menu=1，演示 GODE_ED=recent-tabs。', '已实现 · 未实机测试'],
     ['专注模式', '命令面板进入专注模式，临时收起导航、右侧和底部面板。状态栏「退出专注」或同一命令恢复原布局，保留终端会话。#page=work&amp;zen=1，演示 GODE_ED=zen。', '已实现 · 未实机测试'],
     ['Markdown 并排预览', '从命令面板或面包屑的并排预览按钮打开共享缓冲区的只读预览。源码继续接收输入，关掉预览组即可返回。#page=work&amp;markdown=split，演示 GODE_ED=open:README.md,md:split。', '已实现 · 未实机测试'],
     ['调试器路径', '设置 → 语言服务 → Go 调试可指定本机 Delve 的绝对路径。版本不兼容时在输出面板给出下一步。#page=lsp-settings。', '已实现 · 未实机测试'],

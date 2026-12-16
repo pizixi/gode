@@ -69,6 +69,24 @@ func TestShortcutTabsStayInSelectedPane(t *testing.T) {
 	}
 }
 
+func TestRecentTabsOrder(t *testing.T) {
+	a := New(Options{Demo: true})
+	a.EditorDemo("recent-tabs")
+	first := a.ide.tabs[0]
+	a.stepEditorTab(1)
+	if a.ide.cur().path != "src/server.rs" {
+		t.Fatal("第一次切换应回到最近访问的标签")
+	}
+	a.stepEditorTab(1)
+	if a.ide.cur().path != "src/main.rs" || a.ide.tabs[0] != first {
+		t.Fatal("连续切换应遵循原有访问次序，不重排标签条")
+	}
+	a.stepEditorTab(-1)
+	if a.ide.cur().path != "src/server.rs" {
+		t.Fatal("反向切换应反向遍历访问记录")
+	}
+}
+
 func TestShortcutTerminalDoesNotCreateExtraSession(t *testing.T) {
 	app := New(Options{})
 	app.newShortcutTerminal()
