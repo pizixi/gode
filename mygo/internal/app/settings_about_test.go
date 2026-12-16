@@ -1,6 +1,9 @@
 package app
 
-import "testing"
+import (
+	"runtime"
+	"testing"
+)
 
 // 关于页:从未检查过更新时不能写「已是最新」。
 func TestAboutNotCheckedYet(t *testing.T) {
@@ -11,7 +14,14 @@ func TestAboutNotCheckedYet(t *testing.T) {
 	if tt.HasText("已是最新") {
 		t.Fatal("还没检查过更新,不应显示「已是最新」")
 	}
-	if !tt.HasText("尚未检查更新") {
-		t.Fatalf("应提示尚未检查更新,实际: %v", tt.Texts())
+	want := "尚未检查更新"
+	switch runtime.GOOS {
+	case "windows":
+		want = windowsUpdateHint
+	case "linux":
+		want = linuxUpdateHint
+	}
+	if !tt.HasText(want) {
+		t.Fatalf("应提示 %s，实际 %v", want, tt.Texts())
 	}
 }

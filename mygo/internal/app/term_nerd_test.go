@@ -1,6 +1,7 @@
 package app
 
 import (
+	"runtime"
 	"strings"
 	"testing"
 
@@ -44,7 +45,11 @@ func TestNerdWarning(t *testing.T) {
 	tp := puaPanel()
 
 	setFakeFonts(t, "Menlo.ttc")
-	if w := a.nerdWarning(tp); !strings.Contains(w, "brew install") {
+	hint := "brew install"
+	if runtime.GOOS == "windows" {
+		hint = "在 Windows 安装 Nerd Font"
+	}
+	if w := a.nerdWarning(tp); !strings.Contains(w, hint) {
 		t.Fatalf("没装 Nerd Font 应提示安装,得到 %q", w)
 	}
 

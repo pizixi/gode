@@ -21,11 +21,16 @@ func TestWorktreeNaming(t *testing.T) {
 	if got := worktreeDirName("/a/b/proj", "feat/login x"); got != "proj-feat-login-x" {
 		t.Errorf("目录名:%q", got)
 	}
-	t.Setenv("HOME", "/home/u")
-	if got := worktreeBase(""); got != "/home/u/.gode/worktrees" {
+	userDir, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dataDir := t.TempDir()
+	t.Setenv("GODE_HOME", dataDir)
+	if got := worktreeBase(""); got != filepath.Join(dataDir, "worktrees") {
 		t.Errorf("默认位置:%q", got)
 	}
-	if got := worktreeBase("~/wt"); got != "/home/u/wt" {
+	if got := worktreeBase("~/wt"); got != filepath.Join(userDir, "wt") {
 		t.Errorf("~ 展开:%q", got)
 	}
 	if got := worktreeBase("/tmp/x"); got != "/tmp/x" {

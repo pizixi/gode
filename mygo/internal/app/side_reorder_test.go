@@ -3,6 +3,7 @@ package app
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func wsNames(a *App) string {
@@ -28,6 +29,10 @@ func TestWorkspaceDragReorder(t *testing.T) {
 	if wsNames(a) != "全栈工作区,文档与素材" {
 		t.Fatalf("演示应有两个工作区:%s", wsNames(a))
 	}
+	a.SetPopup("addmenu")
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Frame()
 	from, ok1 := tt.Find("文档与素材")
 	to, ok2 := tt.Find("全栈工作区")
 	if !ok1 || !ok2 {

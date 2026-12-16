@@ -69,7 +69,7 @@ func TestSidebarFoldsMembers(t *testing.T) {
 	}
 	found := false
 	for _, p := range a.sideProjects() {
-		if p.Path == "/demo/design-assets" {
+		if p.Path == projects.Clean("/demo/design-assets") {
 			found = true
 		}
 	}

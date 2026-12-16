@@ -49,7 +49,7 @@ func TestSyncAllReposStates(t *testing.T) {
 	}
 	tt.Frame()
 	menu := strings.Join(tt.Menu(), "|")
-	for _, want := range []string{"设为活动仓库", "拉取", "推送", "同步", "切换分支…", "在图谱中查看", "储藏所有更改", "在访达中显示"} {
+	for _, want := range []string{"设为活动仓库", "拉取", "推送", "同步", "切换分支…", "在图谱中查看", "储藏所有更改", desktopLabel("在访达中显示")} {
 		if !strings.Contains(menu, want) {
 			t.Fatalf("总览行右键菜单缺 %q:%s", want, menu)
 		}
