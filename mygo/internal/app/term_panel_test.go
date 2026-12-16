@@ -1,12 +1,37 @@
 package app
 
 import (
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 )
+
+// Windows 字符格由画布绘制，直接检查与绘制相同的终端快照。
+func terminalContains(a *App, text string) bool {
+	tp := a.ide.tpc()
+	if tp.scr == nil {
+		return false
+	}
+	return strings.Contains(tp.rowsText(0, tp.scr.LineCount()), text)
+}
+
+func shellReady(a *App) bool {
+	if runtime.GOOS == "windows" {
+		return terminalContains(a, ">")
+	}
+	return terminalContains(a, "$") || terminalContains(a, "#")
+}
+
+func typeShell(tt *ui.Tester, sh, powershell string) {
+	if runtime.GOOS == "windows" {
+		tt.Type(powershell)
+	} else {
+		tt.Type(sh)
+	}
+}
 
 // 真实终端面板:IDE 里打开底部终端后起 shell,键盘输入能到达 shell,输出画回界面。
 func TestRealTerminalPanel(t *testing.T) {
@@ -29,12 +54,12 @@ func TestRealTerminalPanel(t *testing.T) {
 		t.Fatalf("等不到:%s;当前文字 %v", what, tt.Texts())
 	}
 	pump(func() bool { return a.ide.tpc().t != nil }, "终端启动")
-	pump(func() bool { return containsText(tt.Texts(), "$") }, "出现提示符")
+	pump(func() bool { return shellReady(a) }, "出现提示符")
 	settleTermLayout(tt)
 
-	tt.Type("printf 'ab%s' cd")
+	typeShell(tt, "printf 'ab%s' cd", "'ab'+'cd'")
 	tt.Key(0, ui.KeyEnter)
-	pump(func() bool { return tt.HasText("abcd") }, "命令输出 abcd")
+	pump(func() bool { return terminalContains(a, "abcd") }, "命令输出 abcd")
 
 	// 没有文字事件的打字键(只有 KeyDown / KeyUp)按美式键盘补发
 	tt.Key(0, ui.KeyE)
@@ -45,10 +70,15 @@ func TestRealTerminalPanel(t *testing.T) {
 	tt.Key(ui.Shift, ui.KeyX)
 	tt.Key(ui.Shift, ui.KeyY)
 	tt.Key(0, ui.KeyEnter)
-	pump(func() bool { return tt.HasText("XY") }, "补发的按键输出 XY")
+	pump(func() bool { return terminalContains(a, "\nXY") }, "补发的按键输出 XY")
 
 	// Ctrl-D 让 shell 退出,界面提示可重新开始
-	tt.Key(ui.Ctrl, ui.KeyD)
+	if runtime.GOOS == "windows" {
+		tt.Type("exit")
+		tt.Key(0, ui.KeyEnter)
+	} else {
+		tt.Key(ui.Ctrl, ui.KeyD)
+	}
 	pump(func() bool {
 		return tt.HasText("按回车重新开始") || containsText(tt.Texts(), "按回车重新开始")
 	}, "退出提示")
@@ -111,10 +141,10 @@ func TestRealTerminalSelectFind(t *testing.T) {
 		}
 		t.Fatalf("等不到:%s;当前文字 %v", what, tt.Texts())
 	}
-	pump(func() bool { return containsText(tt.Texts(), "$") }, "提示符")
-	tt.Type("printf 'zq%s\\n' xwvu")
+	pump(func() bool { return shellReady(a) }, "提示符")
+	typeShell(tt, "printf 'zq%s\\n' xwvu", "'zq'+'xwvu'")
 	tt.Key(0, ui.KeyEnter)
-	pump(func() bool { return tt.HasText("zqxwvu") }, "输出 zqxwvu")
+	pump(func() bool { return terminalContains(a, "zqxwvu") }, "输出 zqxwvu")
 
 	// 在真实屏幕里找到输出行,双击选词(指针坐标换算由 TestTermSelectionCopyAndWord 与手工验证覆盖)
 	tp := a.ide.tpc()
@@ -152,7 +182,7 @@ func TestRealTerminalSelectFind(t *testing.T) {
 		t.Fatalf("关闭查找后不该还有命中高亮:%v", d.hits)
 	}
 
-	before := a.prefs.Int(pTermFont, 12)
+	before := a.prefs.Int(pTermFont, termFontDefault)
 	a.termFocus = tp
 	tt.Key(ui.Cmd, ui.KeyEqual)
 	tt.Frame()
@@ -188,9 +218,9 @@ func TestTerminalSelectAndCopy(t *testing.T) {
 		t.Fatalf("等不到:%s;当前文字 %v", what, tt.Texts())
 	}
 	pump(func() bool { return a.ide.tpc().t != nil }, "终端启动")
-	pump(func() bool { return containsText(tt.Texts(), "$") }, "提示符")
+	pump(func() bool { return shellReady(a) }, "提示符")
 	settleTermLayout(tt)
-	tt.Type("printf 'copy-%s-me' target")
+	typeShell(tt, "printf 'copy-%s-me' target", "'copy-'+'target-me'")
 	tt.Key(0, ui.KeyEnter)
 	// 看屏幕快照而不是界面文字:输出与下一个提示符常在同一刷新里到达(同一行),界面文字里没有单独的 copy-target-me
 	pump(func() bool {
@@ -238,7 +268,7 @@ func TestTerminalSelectAndCopy(t *testing.T) {
 
 	// ⌘C 按键本身(没有经过系统菜单时)也应复制,而不是被吞掉
 	tt.SetClipboard("")
-	tt.Key(ui.Super, ui.KeyC)
+	tt.Key(ui.Cmd, ui.KeyC)
 	tt.Frame()
 	if got := tt.Clipboard(); got != "copy-target-me" {
 		t.Fatalf("⌘C 按键后剪贴板 %q", got)
@@ -265,10 +295,10 @@ func TestTermCommandBlockDecoration(t *testing.T) {
 		}
 		t.Fatalf("等不到:%s;当前文字 %v", what, tt.Texts())
 	}
-	pump(func() bool { return containsText(tt.Texts(), "$") }, "提示符")
-	tt.Type(`printf '\033]133;B\007blk-out-1\nblk-out-2\n\033]133;C;2\007'`)
+	pump(func() bool { return shellReady(a) }, "提示符")
+	typeShell(tt, `printf '\033]133;B\007blk-out-1\nblk-out-2\n\033]133;C;2\007'`, "[Console]::Write(([char]27+']133;B'+[char]7+'blk-out-1'+[Environment]::NewLine+'blk-out-2'+[Environment]::NewLine+[char]27+']133;C;2'+[char]7))")
 	tt.Key(0, ui.KeyEnter)
-	pump(func() bool { return tt.HasText("blk-out-2") }, "输出")
+	pump(func() bool { return terminalContains(a, "\nblk-out-2") }, "输出")
 	tp := a.ide.tpc()
 	pump(func() bool {
 		for _, b := range tp.t.CommandBlocks() {
@@ -336,6 +366,8 @@ func TestTermOverlayPassesPointer(t *testing.T) {
 func newTermHistoryTester(t *testing.T) (*App, *termPanel, *ui.Tester) {
 	t.Helper()
 	a := New(Options{Palette: "paper", Scheme: "a"})
+	a.screen = ScreenWork
+	a.ide.bottomOpen, a.ide.bottomTab = true, "term"
 	a.prefs.Set(pTermCopyOnSelect, true)
 	a.prefs.Set(pTermWheel, 3)
 	tp := a.ide.tpc()

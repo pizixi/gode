@@ -1,6 +1,7 @@
 package term
 
 import (
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -47,20 +48,41 @@ func waitForExit(test *testing.T, terminal *Term) string {
 }
 
 func start(t *testing.T) *Term {
+	return startIn(t, t.TempDir())
+}
+
+func startIn(t *testing.T, dir string) *Term {
 	t.Helper()
-	tm, err := Start(Options{Shell: "/bin/sh", Cwd: t.TempDir(), Cols: 60, Rows: 10})
+	options := Options{Shell: "/bin/sh", Cwd: dir, Cols: 60, Rows: 10}
+	if runtime.GOOS == "windows" {
+		options.Shell = DefaultShell()
+		options.ShellArgs = []string{"-NoProfile", "-NoLogo"}
+		options.Cols = 150
+	}
+	tm, err := Start(options)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(tm.Close)
+	if runtime.GOOS == "windows" {
+		waitFor(t, tm, ">")
+	}
 	return tm
+}
+
+func sendCommand(tm *Term, sh, powershell string) {
+	if runtime.GOOS == "windows" {
+		tm.SendText(powershell)
+	} else {
+		tm.SendText(sh)
+	}
+	tm.SendKey(uv.KeyEnter, "", 0)
 }
 
 // 输入命令、读到输出、颜色与退出码都正确。
 func TestTermRunsCommands(t *testing.T) {
 	tm := start(t)
-	tm.SendText("printf 'hel\\033[31mlo\\033[0m wor%s' ld")
-	tm.SendKey(uv.KeyEnter, "", 0)
+	sendCommand(tm, "printf 'hel\\033[31mlo\\033[0m wor%s' ld", "[Console]::WriteLine(('hel'+[char]27+'[31mlo'+[char]27+'[0m wor'+'ld'))")
 	s := waitFor(t, tm, "hello world")
 	var red bool
 	for _, l := range s.Lines {
@@ -84,37 +106,30 @@ func TestTermRunsCommands(t *testing.T) {
 // 工作目录、Ctrl-C 中断、改大小后 stty 能读到新尺寸。
 func TestTermCwdResizeInterrupt(t *testing.T) {
 	dir := t.TempDir()
-	tm, err := Start(Options{Shell: "/bin/sh", Cwd: dir, Cols: 60, Rows: 10})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(tm.Close)
-	tm.SendText("pwd -P")
-	tm.SendKey(uv.KeyEnter, "", 0)
-	waitFor(t, tm, strings.TrimPrefix(dir, "/private")[len(dir)-12:]) // 目录名末尾(/var 与 /private/var 都能匹配)
+	tm := startIn(t, dir)
+	sendCommand(tm, "pwd -P", "(Get-Location).Path")
+	clean := strings.TrimPrefix(dir, "/private")
+	waitFor(t, tm, clean[max(0, len(clean)-12):])
 
 	tm.Resize(100, 20)
-	tm.SendText("stty size")
-	tm.SendKey(uv.KeyEnter, "", 0)
+	sendCommand(tm, "stty size", "[Console]::WindowHeight.ToString()+' '+[Console]::WindowWidth")
 	waitFor(t, tm, "20 100")
 	if c, r := tm.Size(); c != 100 || r != 20 {
 		t.Fatalf("大小 %d×%d", c, r)
 	}
 
-	tm.SendText("sleep 30")
-	tm.SendKey(uv.KeyEnter, "", 0)
+	sendCommand(tm, "sleep 30", "Start-Sleep 30")
 	time.Sleep(300 * time.Millisecond)
 	tm.Interrupt()
-	tm.SendText("echo after-int")
-	tm.SendKey(uv.KeyEnter, "", 0)
+	time.Sleep(150 * time.Millisecond)
+	sendCommand(tm, "echo after-''int", "'after-'+'int'")
 	waitFor(t, tm, "after-int")
 }
 
 // 关闭后进程组被结束,可重复关闭。
 func TestTermClose(t *testing.T) {
 	tm := start(t)
-	tm.SendText("sleep 60")
-	tm.SendKey(uv.KeyEnter, "", 0)
+	sendCommand(tm, "sleep 60", "Start-Sleep 60")
 	time.Sleep(200 * time.Millisecond)
 	tm.Close()
 	tm.Close()
@@ -135,8 +150,7 @@ func TestSnapshotCached(t *testing.T) {
 // 反色(SGR 7)要带 Reverse 标记,渲染按「前景↔背景」交换,不能被模拟器吞掉。
 func TestReverseVideoRuns(t *testing.T) {
 	tm := start(t)
-	tm.SendText("printf 'a\\033[7mREV\\033[0mb ok%s' x")
-	tm.SendKey(uv.KeyEnter, "", 0)
+	sendCommand(tm, "printf 'a\\033[7mREV\\033[0mb ok%s' x", "[Console]::WriteLine(('a'+[char]27+'[7mREV'+[char]27+'[0mb ok'+'x'))")
 	s := waitFor(t, tm, "okx")
 	found := false
 	for _, l := range s.Lines {
