@@ -109,7 +109,7 @@ func isExec(p string) bool {
 
 // nodeVersionAt 取某个目录里 node 的版本。
 func nodeVersionAt(dir string) (string, bool) {
-	if m := nodePathVerRe.FindStringSubmatch(dir + "/"); m != nil {
+	if m := nodePathVerRe.FindStringSubmatch(filepath.ToSlash(dir) + "/"); m != nil {
 		return m[1], true
 	}
 	p := filepath.Join(dir, "node")
@@ -172,7 +172,7 @@ func ResolveNode(min string, needNPM bool) (NodeInfo, bool) {
 func nvmBins(home string) []string {
 	m, _ := filepath.Glob(filepath.Join(home, ".nvm", "versions", "node", "*", "bin"))
 	ver := func(p string) nodeVer {
-		mm := nodePathVerRe.FindStringSubmatch(p + "/")
+		mm := nodePathVerRe.FindStringSubmatch(filepath.ToSlash(p) + "/")
 		if mm == nil {
 			return nodeVer{}
 		}
@@ -385,7 +385,10 @@ func extractTarGz(r io.Reader, dest string, skip func(rel string) bool) error {
 		if err != nil {
 			return err
 		}
-		name := path.Clean(h.Name)
+		name := path.Clean(filepath.ToSlash(h.Name))
+		if !filepath.IsLocal(name) || path.IsAbs(name) {
+			return fmt.Errorf("压缩包里有越界路径:%s", h.Name)
+		}
 		i := strings.IndexByte(name, '/')
 		if i < 0 {
 			continue // 最外层目录本身
@@ -419,7 +422,7 @@ func extractTarGz(r io.Reader, dest string, skip func(rel string) bool) error {
 				return cerr
 			}
 		case tar.TypeSymlink:
-			if filepath.IsAbs(h.Linkname) || !within(dest, filepath.Join(filepath.Dir(target), h.Linkname)) {
+			if path.IsAbs(filepath.ToSlash(h.Linkname)) || filepath.VolumeName(h.Linkname) != "" || !within(dest, filepath.Join(filepath.Dir(target), h.Linkname)) {
 				return fmt.Errorf("压缩包里有越界的符号链接:%s → %s", h.Name, h.Linkname)
 			}
 			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {

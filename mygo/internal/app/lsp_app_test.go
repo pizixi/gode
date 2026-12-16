@@ -3,6 +3,7 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -187,14 +188,18 @@ func TestLSPMissingServerShowsInstall(t *testing.T) {
 	a.ide.bottomOpen, a.ide.bottomTab = true, "problems"
 	b.frames(2)
 	tt := b.tt.(interface{ HasText(string) bool })
-	if !tt.HasText("未安装 gopls") || !tt.HasText("下载安装") {
+	if runtime.GOOS == "windows" {
+		if !tt.HasText("未安装 gopls") || !tt.HasText(lspWindowsInstallHint) || tt.HasText("下载安装") {
+			t.Fatal("Windows 应提示手动安装语言服务")
+		}
+	} else if !tt.HasText("未安装 gopls") || !tt.HasText("下载安装") {
 		t.Fatal("问题面板应给出「下载安装」入口")
 	}
 	if tt.HasText("在终端安装") {
 		t.Fatal("不再提供「在终端安装」")
 	}
-	if !s.spec.Installable() {
-		t.Fatal("gopls 应能由应用后台执行安装命令")
+	if s.spec.Installable() != (runtime.GOOS != "windows") {
+		t.Fatal("自动安装能力与当前平台不符")
 	}
 	// 重新检测:丢掉会话,下一次取用重建
 	a.lspRetry(s)

@@ -50,13 +50,20 @@ func TestUTF16Columns(t *testing.T) {
 }
 
 func TestURI(t *testing.T) {
-	p := "/tmp/my proj/a.go"
+	p := filepath.FromSlash("/tmp/my proj/a.go")
 	u := PathToURI(p)
 	if !strings.HasPrefix(u, "file:///tmp/my%20proj") || URIToPath(u) != p {
 		t.Fatalf("URI 往返 %q → %q", u, URIToPath(u))
 	}
 	if URIToPath("https://x/y") != "" {
 		t.Fatal("非 file 协议应返回空")
+	}
+	if filepath.Separator == '\\' {
+		for _, p := range []string{"D:\\项目 A\\main.go", "\\\\share\\目录\\a.go"} {
+			if got := URIToPath(PathToURI(p)); got != p {
+				t.Fatalf("Windows 路径往返 %q → %q", p, got)
+			}
+		}
 	}
 }
 
