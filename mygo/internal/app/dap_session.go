@@ -51,12 +51,21 @@ type debugEvent struct {
 	reason string
 }
 
+const pDelvePath = "debug.delvePath"
+
+var errDelveVersion = errors.New("Delve 与当前 Go 版本不兼容，请在设置 → 语言服务 → Go 调试中指定匹配的 Delve")
+
 // Delve 主动连接随机分配的回环端口。协议读写、构建和等待进程都在后台完成。
-func runDelve(ctx context.Context, dir string, points map[string][]int, controls <-chan debugControl, output *goTask, notify func(debugEvent)) error {
+func runDelve(ctx context.Context, executable, dir string, points map[string][]int, controls <-chan debugControl, output *goTask, notify func(debugEvent)) error {
 	defer diag.SpanSlow("dap", "Go 调试会话", 30*time.Minute)()
-	bin, err := exec.LookPath("dlv")
+	if executable == "" {
+		executable = "dlv"
+	} else if !filepath.IsAbs(executable) {
+		return errors.New("请在设置中填写 Delve 的完整路径")
+	}
+	bin, err := exec.LookPath(executable)
 	if err != nil {
-		return errors.New("找不到 dlv，请安装 Delve 并加入 PATH 后重试")
+		return errors.New("找不到 dlv，请安装 Delve 或在设置 → 语言服务 → Go 调试中指定路径")
 	}
 	tmp, err := os.MkdirTemp("", "gode-debug-")
 	if err != nil {
@@ -85,13 +94,13 @@ func runDelve(ctx context.Context, dir string, points map[string][]int, controls
 		return err
 	}
 	diag.L("dap").Info("启动 Delve", "pid", cmd.Process.Pid)
-	finished := make(chan error, 1)
+	finished := make(chan struct{})
 	go func() {
+		defer close(finished)
+		defer listener.Close()
 		defer diag.Recover("dap.wait")
 		waitErr := cmd.Wait()
 		diag.L("dap").Info("Delve 已退出", "code", cmd.ProcessState.ExitCode(), "elapsed", time.Since(start), "err", waitErr)
-		finished <- waitErr
-		_ = listener.Close()
 	}()
 	defer func() {
 		cancel()
@@ -103,7 +112,15 @@ func runDelve(ctx context.Context, dir string, points map[string][]int, controls
 	}
 	_ = listener.Close()
 	defer conn.Close()
-	return serveDebugSession(ctx, conn, dir, program, points, controls, output, notify)
+	err = serveDebugSession(ctx, conn, dir, program, points, controls, output, notify)
+	if err == nil {
+		select {
+		case <-finished:
+		case <-ctx.Done():
+		case <-time.After(time.Second):
+		}
+	}
+	return err
 }
 
 func serveDebugSession(ctx context.Context, conn net.Conn, dir, program string, points map[string][]int, controls <-chan debugControl, output *goTask, notify func(debugEvent)) error {
@@ -177,6 +194,9 @@ func serveDebugSession(ctx context.Context, conn net.Conn, dir, program string, 
 				msg := packet.Message
 				if body.Error != nil {
 					msg = body.Error.Format
+				}
+				if strings.Contains(msg, "Version of Delve is too old") || strings.Contains(msg, "Go version") && strings.Contains(msg, "too old for this version of Delve") {
+					return errDelveVersion
 				}
 				return fmt.Errorf("%s 失败：%s", packet.Command, msg)
 			}

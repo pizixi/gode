@@ -37,7 +37,7 @@ func isSecretPrefKey(k string) bool {
 func editorBackupPrefs[Value any](raw map[string]Value) (map[string]Value, int) {
 	clean := make(map[string]Value, len(raw))
 	for key, value := range raw {
-		if isSecretPrefKey(key) || strings.EqualFold(key, kWallpaperPath) || strings.EqualFold(key, pTermEnv) {
+		if isSecretPrefKey(key) || strings.EqualFold(key, kWallpaperPath) || strings.EqualFold(key, pTermEnv) || strings.EqualFold(key, pDelvePath) {
 			continue
 		}
 		group, _, _ := strings.Cut(key, ".")

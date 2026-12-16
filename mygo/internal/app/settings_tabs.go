@@ -376,6 +376,7 @@ var settingsTabs = []setTabDef{
 			rTog("lsp.workspaceDiagGitignore", "扫描时包含被 gitignore 的文件", "开启时跳过 Git 忽略规则，仍排除隐藏项及 target、node_modules 等常见产物目录。", false),
 		}},
 		{title: "语言服务器", body: func(a *App, c *ui.Context) { a.lspBody(a, c) }},
+		{title: "Go 调试", rows: []setRow{rFld(pDelvePath, "Delve 路径", "留空时使用 PATH 中的 dlv。请选择支持当前 Go 版本的调试器。", "", 200, true, "dlv")}},
 		{title: "忽略规则", body: func(a *App, c *ui.Context) { ignoreArea(a, c) }},
 	}},
 

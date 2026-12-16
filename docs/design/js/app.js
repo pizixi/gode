@@ -352,6 +352,8 @@
     <div class="set-grp"><div class="gt">语言服务</div><div class="card">${desc('工作区扫描文件上限', '1–5,000 个候选文件，默认 2,000。下次检查生效，不限制服务器返回的全局诊断。回车应用，Esc 取消。', `<div><div class="f ai g2"><input class="inp" id="scan-limit" aria-label="工作区扫描文件上限" inputmode="numeric" style="width:84px"><button class="btn sm" ${action('scan-apply')}>应用</button>${scanLimit !== 2000 ? `<button class="btn sm ghost" ${action('scan-reset')}>恢复默认</button>` : ''}</div><div class="fs-cap" role="status" id="scan-invalid">请输入 1–5,000 的整数</div></div>`)}
     ${desc('扫描时包含被 gitignore 的文件', '开启时跳过 Git 忽略规则，仍排除隐藏项及 target、node_modules 等常见产物目录。', `<button class="tog${state.scanIgnored ? ' on' : ''}" role="switch" aria-label="扫描时包含被 gitignore 的文件" aria-checked="${state.scanIgnored}" ${action('scan-ignored')}></button>`)}</div></div></div>`;
   function syncScanLimit() {
+    const page = $('.ide-proto-settings');
+    if (page && !$('#delve-path')) page.insertAdjacentHTML('beforeend', '<div class="set-grp"><div class="gt">Go 调试</div><div class="card"><div class="row"><span class="grow">Delve 路径</span><input class="inp" id="delve-path" aria-label="Delve 路径" placeholder="dlv"></div><div class="t3 fs-cap">留空时使用 PATH 中的 dlv。请选择支持当前 Go 版本的调试器。</div></div></div>');
     const field = $('#scan-limit');
     field.value = scanDraft;
     field.setAttribute('aria-invalid', String(!validScanLimit()));

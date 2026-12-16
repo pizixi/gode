@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,7 +11,8 @@ import (
 )
 
 func TestGoDebugBreakpointAndStep(t *testing.T) {
-	if _, err := exec.LookPath("dlv"); err != nil {
+	executable, err := exec.LookPath("dlv")
+	if err != nil {
 		t.Skip("需要本机安装 Delve")
 	}
 	dir := t.TempDir()
@@ -26,7 +28,7 @@ func TestGoDebugBreakpointAndStep(t *testing.T) {
 	commands := make(chan debugControl, 4)
 	var stopped []int
 	var output goTask
-	err := runDelve(ctx, dir, map[string][]int{name: {3}}, commands, &output, func(ev debugEvent) {
+	err = runDelve(ctx, executable, dir, map[string][]int{name: {3}}, commands, &output, func(ev debugEvent) {
 		if ev.paused {
 			stopped = append(stopped, ev.frame.Line)
 			command := "continue"
@@ -36,6 +38,9 @@ func TestGoDebugBreakpointAndStep(t *testing.T) {
 			commands <- debugControl{command: command}
 		}
 	})
+	if errors.Is(err, errDelveVersion) {
+		t.Skip(err)
+	}
 	if err != nil || len(stopped) != 2 || stopped[0] != 3 || stopped[1] != 4 {
 		t.Fatalf("调试失败 %v，停靠行 %v，输出 %s", err, stopped, output.drain(true))
 	}

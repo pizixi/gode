@@ -110,9 +110,10 @@ func (a *App) startOrContinueGo() {
 	a.goTask = task
 	a.showGoOutput()
 	a.outAppend(outGo, "正在启动 Delve · "+tab.path)
+	executable := strings.TrimSpace(a.prefs.Str(pDelvePath, ""))
 	a.bg("调试 Go 包", func() func() {
 		defer cancel()
-		err := runDelve(ctx, filepath.Dir(file), points, dbg.controls, task, func(event debugEvent) {
+		err := runDelve(ctx, executable, filepath.Dir(file), points, dbg.controls, task, func(event debugEvent) {
 			a.onUI(func() {
 				if a.goTask != task {
 					return
