@@ -1,6 +1,26 @@
 package app
 
-import "strings"
+import (
+	"slices"
+	"strings"
+
+	"gode/internal/workspace"
+)
+
+func (d *ide) recordFileVisit() {
+	tab := d.cur()
+	if !isFileTab(tab) || tab.diff || tab.err != "" || tab.restoring || tab.textLoad != nil || workspace.IsExternalPath(tab.path) {
+		return
+	}
+	paths := d.recentFiles
+	if len(paths) > 0 && paths[0] == tab.path {
+		return
+	}
+	if i := slices.Index(paths, tab.path); i >= 0 {
+		paths = slices.Delete(paths, i, i+1)
+	}
+	d.recentFiles = slices.Insert(paths[:min(19, len(paths))], 0, tab.path)
+}
 
 // 命令面板「最近使用」:欢迎列表(无查询)最顶部列出最近执行过的 5 条命令,按时间倒序。
 // 记录存在偏好 palette.recent(标题以换行连接,最新在前),重启后仍在。

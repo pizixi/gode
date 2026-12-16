@@ -296,6 +296,12 @@ func (a *App) EditorDemo(spec string) {
 				case "files-line":
 					a.openPaletteMode("files")
 					a.pq.query = "router:18:5"
+				case "symbols", "workspace-symbols":
+					a.openPaletteMode("files")
+					a.pq.query = "router@match"
+					if arg == "workspace-symbols" {
+						a.pq.query = "#normalize"
+					}
 				case "commands":
 					a.openPaletteMode("commands")
 				}

@@ -8,6 +8,7 @@
   const compactToolbar = ['精简工作台顶栏', '前进与后退沿用原有行为，不在按钮后重复显示项目目录；中间留空以便拖动窗口。在右侧工具组用同尺寸的放大镜打开命令面板，悬停显示用途和当前快捷键，窄窗保留该入口。目录仍可在文件树与系统窗口标题查看。预览：#page=title-menus&amp;menu=none，可加 &amp;narrow=1；演示版：GODE_ED=palette-mode:all。', '已实现 · 未实机测试'];
   const saveBefore = ['保存后关闭或切换', '关闭标签、编辑器组、窗口或切换项目时，列出需要确认的未保存文件，可取消、丢弃或保存后继续。正常退出时，可随会话恢复的未命名标签不列入确认。后台逐个保存，保存失败停在原处，显示路径和原因。预览：#page=work&amp;project-session=confirm、confirm-tab、confirm-group、confirm-saving 或 confirm-error。演示版：GODE_ED=projectsession:对应状态。', '已实现 · 未实机测试'];
   const work = [
+    ['快速打开符号和命令', '空输入按最近访问排序，输入 @名称 定位当前文件符号、文件名@名称 定位命中文件的符号、#名称 查找工作区本地符号、>名称 执行命令。工作区最多索引 600 个源码文件、20,000 个声明。查看 #page=work&amp;palette=files&amp;palette-query=router@match，演示 GODE_ED=palette-mode:symbols 或 palette-mode:workspace-symbols。', '已实现 · 未实机测试'],
     ['分栏标签', '每组独立横向滚动，溢出时显示组内全部标签。激活标签跟随滚动，非焦点组减弱强调。默认仅显示文件名，可在标签栏更多菜单开启「同名标签显示目录」。预览 #page=work&amp;split-tabs=1，演示 GODE_ED=split-tabs。', '已实现 · 未实机测试'],
     ['Windows 子进程采样', '性能概览按需列出当前进程的子孙进程、工作集和两次采样之间的 CPU 用量，按工作集排序，首次采样的 CPU 显示横线。', '已实现 · 未实机测试'],
     ['CodeLens 与本地引用', '开启 CodeLens 后仅在视口附近统计声明的引用与测试，正文变化后后台更新。引用面板、悬停与定义跳转使用打开文件的快照。', '已实现 · 未实机测试'],

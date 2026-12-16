@@ -148,6 +148,31 @@ func TestPaletteLineWithoutFileSkipsCatalog(test *testing.T) {
 	}
 }
 
+func TestPaletteFileVisitsAndSymbols(t *testing.T) {
+	a, tt := demoIDE(t)
+	a.ide.openFile("src/main.rs", true)
+	tt.Frame()
+	a.ide.openFile("src/router.rs", true)
+	tt.Frame()
+	a.openPaletteMode("files")
+	items := a.palItems()
+	if len(items) < 2 || items[0].path != "src/router.rs" || items[1].path != "src/main.rs" {
+		t.Fatal("文件未按访问排序", items)
+	}
+	for _, query := range []string{"@normalize", "router.rs@normalize", "#normalize"} {
+		a.pq.query = query
+		items = a.palItems()
+		if len(items) == 0 || items[0].title != "normalize" {
+			t.Fatal(query, items)
+		}
+	}
+	a.pq.query = ">format"
+	items = a.palItems()
+	if len(items) == 0 || items[0].title != "格式化文档" || items[0].right != a.shortcutDisplay("format") {
+		t.Fatal(items)
+	}
+}
+
 func TestPaletteRankingStableAtLimit(test *testing.T) {
 	app := New(Options{Demo: true})
 	var paths []string
@@ -184,12 +209,12 @@ func TestPaletteMatchesDescription(t *testing.T) {
 	}
 	appearance := -1
 	for i, s := range titles {
-		if s == "设置:主题与布局" {
+		if s == "设置:外观" {
 			appearance = i
 		}
 	}
 	if appearance < 0 {
-		t.Fatalf("搜「主题」应命中「设置:主题与布局」,实际 %v", titles)
+		t.Fatalf("搜「主题」应命中「设置:外观」,实际 %v", titles)
 	}
 	if len(titles) == 0 || titles[0] != "主题:切换…" {
 		t.Fatalf("标题命中的「主题:切换…」应排第一,实际 %v", titles)

@@ -42,6 +42,7 @@ type palState struct {
 	mode           string
 	terminal       *termPanel
 	includeIgnored bool
+	symbols        *paletteSymbols
 	palAt          time.Time // 列表 stagger 起点
 }
 
@@ -79,6 +80,7 @@ func (a *App) openPalette() {
 }
 
 func (a *App) openPaletteMode(mode string) {
+	a.pq.stopSymbolSearch()
 	a.pq = palState{lastSel: -1, mode: mode, terminal: a.termFocusWithin}
 	a.paletteOn = true
 	a.pq.palAt = kit.Now()
@@ -87,6 +89,7 @@ func (a *App) openPaletteMode(mode string) {
 
 // closePalette 关闭面板;还在主题预览中就还原。
 func (a *App) closePalette() {
+	a.pq.stopSymbolSearch()
 	if a.pq.sub == "theme" && a.pq.origPal != "" && a.pal.ID != a.pq.origPal {
 		a.previewPalette(a.pq.origPal) // 取消:还原(偏好没动过,不必写)
 	}
@@ -177,30 +180,30 @@ func (a *App) palCommands() (cmds []palItem, common map[int]bool) {
 		add("code", "Markdown:切换预览 / 源码", "", "当前 Markdown 标签在渲染后直接编辑与源码之间切换,两边读写同一份文本。", a.toggleMdView)
 	}
 	if tb := a.ide.cur(); tb != nil && tb.buf != nil && tb.virt == "" && !tb.diff {
-		add("align", "格式化文档", "⇧⌥F", "有语言服务器就交给它,否则用内置格式化(Go / JSON / Markdown / 文本)。", a.formatDoc)
-		add("wrap", "切换自动换行", "⌥Z", "编辑器与差异视图共用的偏好 editor.wrap。", a.toggleWrap)
+		add("align", "格式化文档", a.shortcutDisplay("format"), "有语言服务器就交给它,否则用内置格式化(Go / JSON / Markdown / 文本)。", a.formatDoc)
+		add("wrap", "切换自动换行", a.shortcutDisplay("wrap"), "编辑器与差异视图共用的偏好 editor.wrap。", a.toggleWrap)
 		add("code", "切换高亮当前所在范围", "", "行号槽竖条标出光标所在的函数 / 方法块;再按一次关闭。", a.toggleScopeHighlight)
 		add("search", "编辑器:放大字号", "⌘+", "编辑器字号 +1(最大 24 px)。", func() { a.setEditorFont(a.prefs.Int(pEdFont, edFontDefault) + 1) })
 		add("search", "编辑器:缩小字号", "⌘-", "编辑器字号 −1(最小 9 px)。", func() { a.setEditorFont(a.prefs.Int(pEdFont, edFontDefault) - 1) })
 		add("refresh", "编辑器:重置字号", "⌘0", "把编辑器字号恢复为默认的 13 px。", a.resetEditorFont)
-		add("list", "转到行…", a.shortcutLabel("gotoLine"), "在当前文件跳到指定行,支持 行:列。", a.openGotoLine)
+		add("list", "转到行…", a.shortcutDisplay("gotoLine"), "在当前文件跳到指定行,支持 行:列。", a.openGotoLine)
 		if a.foldWhy(tb) == "" {
 			add("chevD", "折叠当前块", a.shortcutDisplay("fold"), "折叠光标所在的代码块(函数、类型、括号块、缩进块)。", func() { a.foldRun(tb, editor.Fold, "折叠") })
 			add("chevR", "展开当前块", a.shortcutDisplay("unfold"), "展开光标所在位置折叠起来的块。", func() { a.foldRun(tb, editor.Unfold, "展开") })
 			add("chevD", "全部折叠", "⌘K ⌘0", "把文件里所有可折叠的块折起来。", func() { a.foldRun(tb, editor.FoldAll, "全部折叠") })
 			add("chevR", "全部展开", "⌘K ⌘J", "展开文件里所有折叠的块。", func() { a.foldRun(tb, editor.UnfoldAll, "全部展开") })
 		}
-		add("layers", "块注释", a.shortcutLabel("blockComment"), "用块注释包裹选区;无块注释时改用行注释。", a.toggleBlockComment)
+		add("layers", "块注释", a.shortcutDisplay("blockComment"), "用块注释包裹选区;无块注释时改用行注释。", a.toggleBlockComment)
 		okMc, whyMc := a.tbCodeEditable(tb)
 		addPal("code", "触发代码补全", "Ctrl+Space", "在光标处请求候选；接受时一并应用语言服务器返回的导入编辑。", okMc, whyMc, func() {
 			a.focusEditor = tb
 			tb.st.Run(editor.ShowCompletions)
 		})
-		addPal("cursor", "添加下一个匹配", a.shortcutLabel("selectNext"), "在当前词上重复添加选区。", okMc, whyMc, func() { a.mcRun(tb, editor.SelectNext) })
-		addPal("cursor", "选中所有匹配", a.shortcutLabel("selectAllMatches"), "把当前词的所有出现变成多个光标。", okMc, whyMc, func() { a.mcRun(tb, editor.SelectAllMatches) })
+		addPal("cursor", "添加下一个匹配", a.shortcutDisplay("selectNext"), "在当前词上重复添加选区。", okMc, whyMc, func() { a.mcRun(tb, editor.SelectNext) })
+		addPal("cursor", "选中所有匹配", a.shortcutDisplay("selectAllMatches"), "把当前词的所有出现变成多个光标。", okMc, whyMc, func() { a.mcRun(tb, editor.SelectAllMatches) })
 		addPal("cursor", "回到单光标", "Esc", "只保留主插入点。", okMc, whyMc, func() { a.mcSingle(tb) })
 	}
-	common[add("search", "在项目中搜索", "⇧⌘F", "在整个项目里搜索 / 替换文本,支持正则、全词、包含与排除。", func() { a.OpenSearch() })] = true
+	common[add("search", "在项目中搜索", a.shortcutDisplay("search"), "在整个项目里搜索 / 替换文本,支持正则、全词、包含与排除。", func() { a.OpenSearch() })] = true
 	add("swap", "项目内替换", a.shortcutDisplay("projectReplace"), "打开搜索和替换栏，不会直接修改文件。", a.openProjectReplace)
 	if a.wsShown() && !a.bottomPanelMaximized() {
 		if len(a.ide.paneTabs(a.ide.paneSel)) > 1 {
@@ -209,10 +212,10 @@ func (a *App) palCommands() (cmds []palItem, common map[int]bool) {
 		}
 		add("rows", "向下拆分", a.shortcutDisplay("splitDown"), "使用上下两个编辑器分栏。", func() { a.splitEditor(2) })
 	}
-	common[add("branch", "源代码管理", "⌃⇧G", "查看改动、暂存与提交,浏览提交图谱。", func() { a.OpenSCM() })] = true
+	common[add("branch", "源代码管理", a.shortcutDisplay("scm"), "查看改动、暂存与提交,浏览提交图谱。", func() { a.OpenSCM() })] = true
 	common[add("branch", "Git:切换分支…", "", "搜索本地与远程分支并切换;输入新名字可创建并切换。", func() { a.OpenQuick("branch", "") })] = true
 	common[add("folder", "添加项目…", "", "打开一个项目文件夹。", a.openAddProject)] = true
-	common[add("sliders", "设置:外观", a.shortcutLabel("settings"), "打开设置的「外观」。", func() { a.openSettings("appearance") })] = true
+	common[add("sliders", "设置:外观", a.shortcutDisplay("settings"), "选择主题、布局和强调色，调整壁纸与窗口。", func() { a.openSettings("appearance") })] = true
 	common[add("gear", "设置:通用", "", "打开设置的「通用」。", func() { a.openSettings("general") })] = true
 	for _, tab := range settingsTabs {
 		if tab.id == "appearance" || tab.id == "general" {
@@ -225,11 +228,11 @@ func (a *App) palCommands() (cmds []palItem, common map[int]bool) {
 		}
 		common[add(tab.icon, "设置:"+tab.title, "", desc, func() { a.openSettings(tab.id) })] = true
 	}
-	common[add("panelL", "显示 / 隐藏导航栏", "⌘B", "收起或展开左侧导航栏。", func() { a.sideOpen = !a.sideOpen })] = true
+	common[add("panelL", "显示 / 隐藏导航栏", a.shortcutDisplay("nav"), "收起或展开左侧导航栏。", func() { a.sideOpen = !a.sideOpen })] = true
 	if !a.secondary {
-		add("win", "新建窗口", "⇧⌘N", "用独立窗口打开编辑器。", func() { a.SpawnNewWindow(a.proj) })
+		add("win", "新建窗口", a.shortcutDisplay("newWin"), "用独立窗口打开编辑器。", func() { a.SpawnNewWindow(a.proj) })
 	}
-	add("terminal", "显示 / 隐藏底部面板", "⌘J", "终端、问题、输出所在的底部面板。", func() { a.ide.bottomOpen = !a.ide.bottomOpen })
+	add("terminal", "显示 / 隐藏底部面板", a.shortcutDisplay("panel"), "终端、问题、输出所在的底部面板。", func() { a.ide.bottomOpen = !a.ide.bottomOpen })
 	add("panelB", "最大化 / 还原底部面板", a.shortcutDisplay("panelMax"), "扩大底部面板，或回到原来的高度。", a.togglePanelMax)
 	add("alert", "显示 / 隐藏问题面板", a.shortcutDisplay("problems"), "切换底部的诊断列表。", func() { a.toggleShortcutPanel("problems") })
 	add("terminal", "显示 / 隐藏底部终端", a.shortcutDisplay("toggleTerminal"), "切换底部终端，不关闭已有会话。", func() { a.toggleShortcutPanel("term") })
@@ -247,7 +250,7 @@ func (a *App) palCommands() (cmds []palItem, common map[int]bool) {
 			a.moveToTerminalCommand(tp, act.step, act.failed)
 		})
 	}
-	add("download", "保存当前文件", "⌘S", "把当前编辑器标签写回磁盘。", a.saveCurrent)
+	add("download", "保存当前文件", a.shortcutDisplay("save"), "把当前编辑器标签写回磁盘。", a.saveCurrent)
 	for _, s := range theme.Schemes {
 		s := s
 		add("cols", "布局:"+s.Name, "", "把整个窗口切到「"+s.Name+"」布局方案。", func() { a.setScheme(s.ID) })
@@ -282,8 +285,18 @@ func (a *App) palItems() []palItem {
 		}
 		return out
 	}
+	commands := a.pq.mode == "commands" || strings.HasPrefix(q, ">")
+	if commands {
+		q = strings.TrimSpace(strings.TrimPrefix(q, ">"))
+		if strings.EqualFold(q, "format") {
+			q = "格式化文档"
+		}
+	} else if items, ok := a.paletteSymbolItems(q); ok {
+		return items
+	}
+	a.pq.stopSymbolSearch()
 	fileQuery := q
-	if a.pq.mode != "commands" {
+	if !commands {
 		if prefix, line, col, ok := parsePathLine(q); ok {
 			if prefix == "" {
 				return []palItem{{group: "命令", icon: "list", title: "转到第 " + itoa(line+1) + " 行",
@@ -295,13 +308,13 @@ func (a *App) palItems() []palItem {
 	}
 	var cmds []palItem
 	var common map[int]bool
-	if a.pq.mode != "files" && fileQuery == q {
+	if (commands || a.pq.mode != "files") && fileQuery == q {
 		cmds, common = a.palCommands()
 	}
 	var cs, fs []scored
 	var recent []palItem // 无查询时置顶的「最近使用」(最近执行的命令,新→旧)
 	var recentUsed map[int]bool
-	if q == "" && a.pq.mode != "files" {
+	if q == "" && (commands || a.pq.mode != "files") {
 		recent, recentUsed = a.palRecentItems(cmds)
 	}
 	for i, cm := range cmds {
@@ -318,23 +331,31 @@ func (a *App) palItems() []palItem {
 			cs = append(cs, scored{cm, -1000, i})
 		}
 	}
-	if a.pq.mode == "commands" {
+	if commands {
 		// 命令模式直接使用已匹配的命令。
 	} else if q == "" {
 		seen := map[string]bool{}
-		paths := []string(nil)
+		paths := make([]string, 0, 20)
+		for _, p := range a.ide.recentFiles {
+			seen[p] = true
+			paths = append(paths, p)
+		}
 		for _, tb := range a.allFileTabs() {
-			if tb.diff || seen[tb.path] {
+			if !isFileTab(tb) || tb.diff || seen[tb.path] {
 				continue
 			}
 			seen[tb.path] = true
 			paths = append(paths, tb.path)
 		}
 		for i, p := range paths {
-			if i >= 6 {
+			if i >= 20 {
 				break
 			}
-			fs = append(fs, scored{a.fileItem(p), 0, i})
+			item := a.fileItem(p)
+			if i < len(a.ide.recentFiles) {
+				item.group = "最近访问"
+			}
+			fs = append(fs, scored{item, 0, i})
 		}
 	} else if candidate, explicit := a.paletteAbsFile(fileQuery); explicit {
 		if candidate != nil {
@@ -607,7 +628,7 @@ func (a *App) palList(c *ui.Context, items []palItem, run func(int)) {
 					}
 				})
 			}
-			if len(items) == 0 && a.pq.fileHint != paletteScanningHint {
+			if len(items) == 0 && a.pq.fileHint != paletteScanningHint && (a.pq.symbols == nil || a.pq.symbols.done) {
 				ui.Row(c).Height(60).Justify(ui.Center).AlignItems(ui.Center).TextColor(t.Tx3).Children(func() { ui.Text(c, "没有匹配的项") })
 			}
 		})

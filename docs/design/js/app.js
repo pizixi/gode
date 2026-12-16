@@ -446,6 +446,13 @@
     $('.ib[data-action="palette-open"]')?.focus();
   }
   function paletteFileRows(query) {
+    if (!query.trim()) return '<div class="t3 fs-cap">最近访问</div><div class="row">router.rs　<small>src</small></div><div class="row">main.rs　<small>src</small></div>';
+    if (query.startsWith('>')) return '<div class="row">格式化文档</div>';
+    if (query.startsWith('#') || query.includes('@')) {
+      const needle = query.split(/[#@]/).pop().toLowerCase();
+      const rows = [['match_path', 17], ['normalize', 23]].filter(([name]) => name.includes(needle));
+      return '<div class="t3 fs-cap">' + (query.startsWith('#') ? '工作区符号' : '文件符号') + '</div>' + (rows.map(([name, line]) => '<div class="row"><strong class="grow">' + name + '</strong>src/router.rs:' + line + '</div>').join('') || '没有匹配的项');
+    }
     const position = query.trim().match(/^(.*?):([1-9]\d*)(?::([1-9]\d*))?$/);
     if (position && !position[1]) return `<div class="row"><span class="grow">转到第 ${position[2]} 行</span><span class="t3">当前文件</span></div>`;
     const needle = (position ? position[1] : query).trim().replaceAll('\\', '/').toLowerCase();

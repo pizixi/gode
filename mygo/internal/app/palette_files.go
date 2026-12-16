@@ -111,6 +111,9 @@ func (a *App) rankedPaletteFiles(q string) []scored {
 }
 
 func paletteItemKey(it palItem) string {
+	if it.group == "文件符号" || it.group == "工作区符号" {
+		return it.group + "\x00" + it.title + "\x00" + it.right
+	}
 	if it.path != "" {
 		return it.path
 	}

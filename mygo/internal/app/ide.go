@@ -314,6 +314,7 @@ type ide struct {
 	indexOpen      map[string]editor.Snapshot // 后台索引专用的只读快照。
 
 	filesCache    []string // allFiles 的缓存
+	recentFiles   []string
 	filesScan     *fileListScan
 	filesEpoch    uint64
 	pickerCatalog searchCatalog
@@ -421,6 +422,7 @@ func (d *ide) useFS(fs workspace.FS, git map[string]string, head func(string) (s
 	d.dropLists()
 	d.listLast, d.listPend = nil, nil // 换了文件系统:上一个项目的目录列表不能当占位显示
 	d.nav, d.ni, d.refs, d.ov = nil, 0, nil, ideOv{}
+	d.recentFiles = nil
 	d.invalidate()
 }
 
