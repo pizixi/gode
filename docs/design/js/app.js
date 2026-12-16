@@ -274,6 +274,7 @@
     const groups = [
       ['工作台', [['项目内替换', `${cmd} ${shift} H`], ['显示 / 隐藏问题面板', `${cmd} ${shift} M`], ['最大化 / 还原底部面板', `${cmd} ${shift} J`]]],
       ['编辑器', [
+        ['Go 调试或继续', 'F5'], ['切换 Go 断点', 'F9'],
         ['当前文件查找', `${cmd} F`], ['当前文件替换', mac ? '⌘ ⌥ F' : 'Ctrl H'],
         ['下一个标签', 'Ctrl Tab'], ['上一个标签', `Ctrl ${shift} Tab`], ['向右拆分', `${cmd} \\`], ['向下拆分', `${cmd} ${alt} \\`],
         ['选中当前行', `${cmd} L`], ['向上移动行', `${alt} ↑`], ['向下移动行', `${alt} ↓`],
@@ -507,6 +508,16 @@
       const format = !encoding ? 'UTF-8 · LF' : IDE.encodings.has(encoding) ? `<button ${action('encoding-menu')} aria-haspopup="menu" title="文件编码 · 以其他编码重新打开">${IDE.encodings.get(encoding)}</button> · ${encoding === 'cp1252' ? 'LF' : 'CRLF'}` : '';
       $('#vmain').innerHTML = `<div class="ide-proto-stage"><div class="ide-proto-window"><div class="ide-proto-wallpaper"></div><div class="ide-proto-content">${toolbar()}${inSettings() ? settings[state.page]() : work(state.page)}<div class="ide-proto-status">${ic('branch', 's12')} main <span class="grow"></span>${state.page === 'work' && state.treeFileOpen && format ? `<button ${action('indent-menu')} aria-haspopup="menu" aria-expanded="${state.indentMenuOpen}">${indentLabel()}</button> · ` : ''}${format}</div></div></div></div>${STATUS_BLOCK(state.page)}`;
       paint();
+      if (state.page === 'work' && params.has('go-debug')) {
+        const mode = params.get('go-debug');
+        const paused = mode === 'paused';
+        const actions = paused ? ['继续', '单步', '进入', '跳出', '停止'] : mode === 'running' ? ['暂停', '停止'] : ['调试'];
+        const panel = $('.bpanel');
+        if (panel) panel.innerHTML = '<div class="tabs"><span class="tab">终端</span><span class="tab">问题</span><span class="tab on">输出</span></div><div class="row"><span class="chip on">Go 任务</span>' + actions.map(name => '<button class="btn sm">' + name + '</button>').join('') + '</div><div class="term">' + (paused ? '断点 · main.go:17 · main.main' : mode === 'running' ? '调试中…' : mode === 'error' ? '找不到 dlv，请安装 Delve 后重试' : '调试结束') + '</div>';
+        const gutter = document.querySelector('.gut .ln:nth-child(17)');
+        if (gutter) gutter.style.borderLeft = '5px solid var(--err)';
+        if (paused) document.querySelector('.src .ln:nth-child(17)')?.classList.add('cur');
+      }
       if (state.page === 'work' && params.has('go-task')) {
         const mode = params.get('go-task');
         const status = { running: '正在构建…', success: '构建完成 · 1.4s', failure: '构建失败 · 退出码 1', canceled: '已停止', empty: '请选择 Go 构建或测试' }[mode];

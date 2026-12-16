@@ -113,6 +113,7 @@ func (a *App) showProjectWorkbench() { a.screen = ScreenWork }
 func (a *App) switchProjectFS(fs workspace.FS, git map[string]string, head func(string) (string, bool)) {
 	a.stopGoTask()
 	a.goTask = nil
+	a.breakpoints = nil
 	delete(a.out.lines, outGo)
 	if task := a.sr.replaceTask; task != nil {
 		task.cancel()

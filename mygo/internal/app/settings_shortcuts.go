@@ -50,6 +50,8 @@ var shortcutTable = []shortcutSpec{
 	{id: "codeAction", title: "源代码操作", group: "编辑器", def: "⌘ ."},
 	{id: "goDef", title: "转到定义", group: "编辑器", def: "F12", command: editor.GoToDefinition, application: true},
 	{id: "findRefs", title: "查找所有引用", group: "编辑器", def: "⇧ F12"},
+	{id: "goDebug", title: "Go 调试或继续", group: "编辑器", def: "F5", newDefault: true},
+	{id: "goBreakpoint", title: "切换 Go 断点", group: "编辑器", def: "F9", newDefault: true},
 	{id: "wrap", title: "切换自动换行", group: "编辑器", def: "⌥ Z", command: editor.ToggleSoftWrap, application: true},
 	{id: "gotoLine", title: "转到行", group: "编辑器", def: "⌃ G", command: editor.GoToLine, application: true},
 	{id: "blockComment", title: "块注释", group: "编辑器", def: "⌥ ⇧ A", command: editor.ToggleBlockComment, application: true},

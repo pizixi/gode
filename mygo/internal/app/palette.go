@@ -173,6 +173,10 @@ func (a *App) palCommands() (cmds []palItem, common map[int]bool) {
 		}
 	})] = true
 	cmds[0].keep = true
+	add("code", "Go：切换当前行断点", a.shortcutDisplay("goBreakpoint"), "在当前 Go 源文件添加或移除行断点。", a.toggleGoBreakpoint)
+	if a.goTask == nil || a.goTask.debug != nil {
+		add("code", "Go：调试或继续", a.shortcutDisplay("goDebug"), "通过本机 Delve 调试当前 Go 包，使用已保存的文件。", a.startOrContinueGo)
+	}
 	if a.goTask == nil {
 		add("code", "Go：构建项目", "", "在当前模块执行 go build ./...，使用已保存的文件。", func() { a.startGoTask("build") })
 		add("code", "Go：测试项目", "", "在当前模块执行 go test ./...，使用已保存的文件。", func() { a.startGoTask("test") })

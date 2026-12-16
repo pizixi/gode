@@ -134,6 +134,7 @@ func (a *App) codeView(c *ui.Context, tb *ideTab) {
 				ui.Box(c).Key("code-inline-overlays").Absolute().Left(0).Right(0).Top(0).Bottom(0).PassThrough().
 					HandleInput(func(ui.InputEvent) bool { return false }).Children(func() {
 					a.scopeOverlay(c, tb, ev)
+					a.breakpointGutter(c, tb)
 					a.stickyScroll(c, tb)
 				})
 				a.completionOverlay(c, tb, ev)
@@ -257,6 +258,10 @@ func (a *App) decorate(tb *ideTab) time.Duration {
 	}
 	tbs = a.appendSearchHighlight(tb, tbs)
 	var lbs []editor.LineBackground
+	if task := a.goTask; task != nil && task.debug != nil && task.debug.paused && task.debug.path == tb.path {
+		line := task.debug.line
+		lbs = append(lbs, editor.LineBackground{First: line, Last: line, Color: t.Warn.Alpha(.2)})
+	}
 	if g := a.ide.gotoLn; g.open && g.tab == tb && g.preview > 0 {
 		lbs = append(lbs, editor.LineBackground{First: g.preview - 1, Last: g.preview - 1, Color: t.Ac.Alpha(.15)})
 	}
@@ -519,6 +524,14 @@ func (a *App) editorShortcuts(c *ui.Context) bool {
 		a.goDef()
 	case a.shortcutHit(c, "findRefs"):
 		a.showRefs(a.cursorWord())
+	case a.shortcutHit(c, "goBreakpoint"):
+		if !c.ShortcutRepeated() {
+			a.toggleGoBreakpoint()
+		}
+	case a.shortcutHit(c, "goDebug"):
+		if !c.ShortcutRepeated() {
+			a.startOrContinueGo()
+		}
 	case c.Shortcut(ui.Alt, ui.KeyF12):
 		a.openPeek()
 	case c.Shortcut(0, ui.KeyF2):

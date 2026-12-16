@@ -81,6 +81,11 @@ func (a *App) EditorDemo(spec string) {
 		case "go-task":
 			a.demoGoTask(arg)
 			continue
+		case "go-debug":
+			if a.runDemo {
+				a.demoGoDebug(arg)
+			}
+			continue
 		case "inline-diff":
 			if a.runDemo {
 				a.ide.openFile("src/router.rs", true)

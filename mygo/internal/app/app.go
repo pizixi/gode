@@ -94,6 +94,7 @@ type App struct {
 	history                                              *fileHistory
 	projectOptions                                       map[string]string
 	goTask                                               *goTask
+	breakpoints                                          map[string][]int
 	graphTab                                             graphTabState
 	gi                                                   map[string]*gitInfo
 	lspH                                                 lspHub

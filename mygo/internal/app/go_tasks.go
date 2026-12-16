@@ -21,6 +21,7 @@ import (
 const outGo = "Go 任务"
 
 type goTask struct {
+	debug  *goDebugger
 	cancel context.CancelFunc
 	mu     sync.Mutex
 	output []byte
@@ -163,8 +164,13 @@ func (a *App) goTaskBar(c *ui.Context) {
 		c.After(150 * time.Millisecond)
 	}
 	ui.Row(c).PaddingX(8).Height(26).Gap(5).AlignItems(ui.Center).Children(func() {
-		kit.Btn(c, "构建", kit.BtnOpt{Small: true, Disabled: a.goTask != nil}).OnClick(func() { a.startGoTask("build") })
-		kit.Btn(c, "测试", kit.BtnOpt{Small: true, Disabled: a.goTask != nil}).OnClick(func() { a.startGoTask("test") })
+		if a.goTask == nil {
+			kit.Btn(c, "构建", kit.BtnOpt{Small: true}).OnClick(func() { a.startGoTask("build") })
+			kit.Btn(c, "测试", kit.BtnOpt{Small: true}).OnClick(func() { a.startGoTask("test") })
+			kit.Btn(c, "调试", kit.BtnOpt{Small: true, Tip: a.shortcutTip("调试当前 Go 包", "goDebug")}).OnClick(a.startOrContinueGo)
+		} else if a.goTask.debug != nil {
+			a.goDebugButtons(c, a.goTask.debug)
+		}
 		if a.goTask != nil {
 			kit.Btn(c, "停止", kit.BtnOpt{Small: true}).OnClick(a.stopGoTask)
 		}
