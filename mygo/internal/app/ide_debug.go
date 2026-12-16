@@ -349,6 +349,14 @@ func (a *App) EditorDemo(spec string) {
 				a.confirmCloseWindow(func() {})
 			}
 			continue
+		case "project-options":
+			if a.runDemo {
+				a.bindProjectOptions()
+				a.prefs.Update(map[string]any{a.projectOptions[pEdAutosave]: 1})
+				a.openSettings("editor")
+				a.jumpSettingRow("editor", setRow{title: "记录本地历史"})
+			}
+			continue
 		case "format-save":
 			if a.runDemo && (arg == "on" || arg == "python-off" || arg == "selected" || arg == "none" || arg == "off" || arg == "error") {
 				a.openSettings("editor")

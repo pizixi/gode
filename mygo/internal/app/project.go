@@ -129,6 +129,7 @@ func (a *App) switchProjectFS(fs workspace.FS, git map[string]string, head func(
 	a.termRen = termRen{}
 	a.ide.termTabSt, a.ide.termTabIx, a.ide.termTabW = ui.ScrollState{}, -1, nil
 	a.ide.useFS(fs, git, head)
+	a.bindProjectOptions()
 	a.ide.termLines = nil
 	a.lspReset()
 }

@@ -177,7 +177,7 @@ func (a *App) treeLineAt(c *ui.Context, ln treeLine, row int, fileDir string) {
 
 const pFileNesting = "explorer.fileNesting"
 
-func (a *App) fileNesting() bool { return a.prefs != nil && a.prefs.Bool(pFileNesting, false) }
+func (a *App) fileNesting() bool { return a.prefs != nil && a.projectBool(pFileNesting, false) }
 
 // 只处理同一目录的可见项，避免改变文件的真实路径和文件操作目标。
 func nestEntries(entries []workspace.Entry) (map[string][]workspace.Entry, map[string]bool) {

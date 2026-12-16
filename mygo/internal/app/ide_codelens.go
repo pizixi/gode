@@ -133,7 +133,7 @@ func (a *App) codeLens(c *ui.Context, tb *ideTab) {
 	if tb == nil || tb.st == nil || tb.buf == nil || tb.diff || tb.virt != "" {
 		return
 	}
-	if !a.prefs.Bool("editor.codelens", false) {
+	if !a.projectBool("editor.codelens", false) {
 		tb.stopLens()
 		return
 	}

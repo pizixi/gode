@@ -163,7 +163,7 @@ func (a *App) saveNextBeforeLeaving(save *leaveSave) {
 		eol = detectEOL(diffBase)
 	}
 	fs := d.fs
-	history := a.history
+	history := a.historyWriter()
 	a.bg("离开前保存", func() func() {
 		end := diag.SpanSlow("ide", "离开前保存", sessionCheck, "path", p)
 		defer end()

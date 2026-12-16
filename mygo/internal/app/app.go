@@ -92,6 +92,7 @@ type App struct {
 	cf                                                   map[string]*confState
 	headC                                                headCache
 	history                                              *fileHistory
+	projectOptions                                       map[string]string
 	graphTab                                             graphTabState
 	gi                                                   map[string]*gitInfo
 	lspH                                                 lspHub
@@ -300,7 +301,7 @@ func (a *App) View(c *ui.Context) {
 		c.After(wait)
 	}
 	focusBefore := a.focusEditor
-	if a.prefs.Bool("editor.codelens", false) {
+	if a.projectBool("editor.codelens", false) {
 		for _, group := range [][]*ideTab{a.ide.tabs, a.ide.tabs2} {
 			for _, tab := range group {
 				if tab.buf != nil && tab.lensVersion != tab.buf.Version()+1 {

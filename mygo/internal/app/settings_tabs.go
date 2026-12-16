@@ -363,6 +363,8 @@ var settingsTabs = []setTabDef{
 			rTog("editor.blameInline", "行内追溯", "光标行末尾显示作者与时间", true),
 			rTog("editor.blameGutter", "追溯栏", "行号左侧逐行显示提交", false),
 		}},
+		{title: "本地历史", rows: []setRow{rTog(pLocalHistory, "记录本地历史", "保存和批量替换时保留旧文本，每文件最多 20 版，每版最多 2 MiB，共 64 MiB。", true)}},
+		{title: "当前项目", body: projectOptionsBody},
 	}},
 
 	{id: "lsp", title: "语言服务", icon: "brain", desc: "语言服务器(LSP)与工作区诊断、忽略规则。", groups: []setGroup{

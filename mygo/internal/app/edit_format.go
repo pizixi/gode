@@ -199,7 +199,7 @@ func (a *App) rulesForSave(tab *ideTab, destination string) saveTextRules {
 		return rules
 	}
 	rules.trim = a.prefs.Bool(pTrimSave, false)
-	rules.format = a.prefs.Bool(pFmtSave, false) && a.formatTypeEnabled(formatTypeForFile(destination))
+	rules.format = a.projectBool(pFmtSave, false) && a.formatTypeEnabled(formatTypeForFile(destination))
 	if rules.format {
 		rules.indent = a.formatIndent(tab)
 	}

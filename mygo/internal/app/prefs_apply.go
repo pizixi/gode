@@ -152,7 +152,7 @@ func (a *App) autosave() time.Duration {
 		return 0
 	}
 	d := a.ide
-	mode := a.prefs.Int(pEdAutosave, 1)
+	mode := a.autosaveMode()
 	cur := d.cur()
 	if prev := d.lastActive; mode == 2 && d.canAutosave(prev) && (cur == nil || cur.id != prev.id) {
 		if (slices.Contains(d.tabs, prev) || slices.Contains(d.tabs2, prev)) && prev.dirty() {

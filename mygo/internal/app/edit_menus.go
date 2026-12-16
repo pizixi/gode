@@ -350,7 +350,11 @@ func (a *App) treeViewItems(m *ui.Menu) {
 		a.setTreeHidden(!showHidden)
 	}
 	if enabled := a.fileNesting(); menuItem(m, "嵌套关联文件").Checked(enabled).Disabled(!a.persistPrefs()).Chosen() {
-		a.updateSettingPrefs(map[string]any{pFileNesting: !enabled}, "文件树", pFileNesting)
+		key := pFileNesting
+		if local := a.projectOptions[key]; local != "" && a.prefs.Has(local) {
+			key = local
+		}
+		a.updateSettingPrefs(map[string]any{key: !enabled}, "文件树", pFileNesting)
 		a.ide.revealed = ""
 	}
 	m.Separator()

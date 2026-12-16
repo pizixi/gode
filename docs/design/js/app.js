@@ -244,6 +244,8 @@
   let formatSave = ['on', 'python-off', 'selected', 'none', 'error'].includes(formatPreview);
   let formatSaveError = formatPreview === 'error';
   let indentSaveError = params.get('indent') === 'error';
+  const projectChoices = [params.has('project-options') ? 2 : 0, 0, 0, 0, 0];
+  const projectOptions = () => ['项目自动保存', '保存时格式化', 'CodeLens', '嵌套关联文件', '记录本地历史'].map((title, index) => desc(title, '', U.seg(index ? ['跟随全局', '关', '开'] : ['跟随全局', '关', '延时', '失焦'], projectChoices[index], '', 'project-choice-' + index))).join('');
   const formatSettings = () => {
     const toggle = (id, label, on, disabled = false) => `<button class="tog${on ? ' on' : ''}" type="button" role="switch" aria-label="${label}" aria-checked="${on}" ${action(id)} ${disabled ? 'disabled' : ''}></button>`;
     return `<div class="set-grp"><div class="gt">Markdown 与格式化</div><div class="card">
@@ -257,6 +259,7 @@
   const editorSettings = () => `<div class="ide-proto-settings"><div class="f ai jb g2"><h2>编辑器</h2><button class="btn" ${action('work')}>关闭</button></div>
     <div class="set-grp"><div class="gt">字号与缩进</div><div class="card">${desc('缩进', '自动检测文件缩进，无法判断时跟随语言；项目 .editorconfig 优先。', `<select data-pick="indent" aria-label="缩进">${IDE.indentOptions.map(([value, label]) => `<option value="${value}" ${value === state.indent ? 'selected' : ''}>${label}</option>`).join('')}</select>`)}${desc('自动保存', '', U.seg(['关', '延时', '失焦'], state.autosave, '', 'editor-autosave'))}</div></div>
     ${formatSettings()}
+    <div class="set-grp"><div class="gt">当前项目 · router-demo</div><div class="card">${projectOptions()}</div></div>
     <div class="set-grp"><div class="gt">文件树</div><div class="card">
     ${desc(filePreviewLabel, '开启时单击预览、双击保留；关闭时单击直接保留。修改预览文件时会自动保留标签。', `<button type="button" class="tog${state.filePreview ? ' on' : ''}" role="switch" aria-label="${filePreviewLabel}" aria-checked="${state.filePreview}" ${action('toggle-file-preview')}></button>`)}
     </div></div></div>`;
@@ -698,6 +701,11 @@
     openTreeContext(anchor, event.clientX || bounds.left, event.clientY || bounds.bottom);
   });
   document.addEventListener('click', event => {
+    const projectChoice = event.target.closest('[data-act^="project-choice-"]');
+    if (projectChoice) {
+      projectChoices[Number(projectChoice.dataset.act.slice(15))] = Number(projectChoice.dataset.i);
+      return render();
+    }
     const chooser = event.target.closest('[data-choose-root]');
     if (chooser && treeContext) return openTreeContext(treeContext.anchor, treeContext.x, treeContext.y, chooser.dataset.chooseRoot);
     const contextPath = event.target.closest('.tree-context') ? event.target.closest('[data-root]')?.dataset.root ?? treeContext?.path : undefined;
