@@ -78,6 +78,7 @@ type ideTab struct {
 	mmInit          bool      // mmY 已初始化(打开标签时恢复的滚动位置不算「滚动」)
 
 	wordMarks   wordHighlights
+	tabWidth    float32
 	lens        *lensState
 	lensVersion uint64
 	hoverSeq    uint64
@@ -291,15 +292,13 @@ type ide struct {
 	tlMore      map[string]int  // 时间线:按文件多加载的条数上限
 	tlIx        int             // 时间线键盘焦点行(-1 = 无)
 
-	tabSt          ui.ScrollState     // 标签条的横向滚动
-	tabSeen        string             // 已滚动到可见的标签
-	midDown        string             // 鼠标中键按下时所在的标签 id(抬起仍在同一标签才关闭)
-	tabW           map[string]float32 // 各标签上一帧的宽度
-	nav            []navPos           // 导航历史(位置栈)
-	ni             int                // 历史里当前项的下标
-	refs           *refsState         // 底部「引用」分段的内容
-	ov             ideOv              // 代码区浮层
-	gotoLn         gotoLineUI         // 转到行浮条(ide_goto.go)
+	strips         [2]editorStrip
+	midDown        string     // 鼠标中键按下时所在的标签 id(抬起仍在同一标签才关闭)
+	nav            []navPos   // 导航历史(位置栈)
+	ni             int        // 历史里当前项的下标
+	refs           *refsState // 底部「引用」分段的内容
+	ov             ideOv      // 代码区浮层
+	gotoLn         gotoLineUI // 转到行浮条(ide_goto.go)
 	blameLine      int
 	blameHoverAt   time.Time           // 悬停追溯文字的起始时刻(满 300ms 才出卡)
 	edViewH        float32             // 上一帧编辑区的高度(浮层判断下方放不放得下)
@@ -414,8 +413,8 @@ func (d *ide) useFS(fs workspace.FS, git map[string]string, head func(string) (s
 	d.treeLineKey, d.treeOpenSet = treeLineKey{}, nil
 	d.fltOpen, d.flt, d.fltResult = false, "", treeFilterResult{}
 	d.revealed, d.revealTo = "", ""
-	d.treeSt, d.treeList, d.tabSt = ui.ScrollState{}, ui.ListState{}, ui.ScrollState{}
-	d.tabSeen, d.tabW, d.midDown = "", nil, ""
+	d.treeSt, d.treeList = ui.ScrollState{}, ui.ListState{}
+	d.strips, d.midDown = [2]editorStrip{}, ""
 	d.tlMore, d.diskSnaps, d.extmodLast = nil, nil, time.Time{}
 	d.extmodBusy, d.extmodFocus, d.extmodAlert, d.extmodStates = false, false, nil, nil
 	d.cz, d.gotoLn, d.linkMemo, d.linkProbe = zoneTrack{}, gotoLineUI{}, linkMemo{}, ""

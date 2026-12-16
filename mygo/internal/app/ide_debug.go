@@ -102,6 +102,14 @@ func (a *App) EditorDemo(spec string) {
 			}
 			a.ensureWorkspace()
 			continue
+		case "split-tabs":
+			if a.runDemo {
+				a.splitEditor(1)
+				for _, file := range []string{"src/main.rs", "src/router.rs", "src/server.rs", "tests/router_test.rs", "README.md", "Cargo.toml"} {
+					a.openSide(file, false)
+				}
+			}
+			continue
 		case "rename-syntax":
 			a.demoRenameSyntax(arg)
 			continue

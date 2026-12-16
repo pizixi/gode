@@ -89,7 +89,7 @@ func (a *App) workspace(c *ui.Context) {
 
 func (a *App) workspaceEditor(c *ui.Context) {
 	if a.ide.splitDir == 0 {
-		a.etabs(c)
+		a.etabs(c, 0)
 	} else {
 		a.etabsSplitBar(c)
 	}
@@ -141,9 +141,30 @@ func (a *App) emptyEditor(c *ui.Context, pane int8) {
 
 // ───────── 标签条 ─────────
 
-func (a *App) etabs(c *ui.Context) {
+type editorStrip struct {
+	scroll                ui.ScrollState
+	active                string
+	width, left, tabWidth float32
+}
+
+func (strip *editorStrip) measure(tabs []*ideTab, active string, width float32) float32 {
+	var total, left, span float32
+	for _, tab := range tabs {
+		if tab.id == active {
+			left, span = total, tab.tabWidth
+		}
+		total += tab.tabWidth
+	}
+	if width > 0 && span > 0 && (active != strip.active || width != strip.width || span != strip.tabWidth || left != strip.left) {
+		strip.scroll.X = clampF(strip.scroll.X, max(0, left+min(span, width)-width), left)
+		strip.active, strip.width, strip.left, strip.tabWidth = active, width, left, span
+	}
+	return total
+}
+
+func (a *App) etabs(c *ui.Context, pane int8) {
 	t := a.tk
-	bar := ui.Row(c).Height(theme.HTab).Shrink(0).AlignItems(ui.Stretch)
+	bar := ui.Row(c).Key("etabs-pane-" + itoa(int(pane))).Height(theme.HTab).Shrink(0).AlignItems(ui.Stretch)
 	switch t.Scheme.ID {
 	case "a":
 		bar.Background(t.Chrome).BorderWidth(0, 0, 1, 0).BorderColor(t.Bd2)
@@ -154,53 +175,40 @@ func (a *App) etabs(c *ui.Context) {
 	}
 	bar.Children(func() {
 		d := a.ide
+		tabs, active := d.paneTabs(pane), *d.paneActive(pane)
+		state := &d.strips[pane]
+		var names map[string]string
+		if a.prefs.Bool("editor.tabDirectories", false) {
+			names = d.tabDirectories()
+		}
 		// 标签条永远没有滚动条(设计稿 scroll-spec「标签条」):放不下就横向滚动(滚轮 / Shift + 滚轮 / 触控板),
 		// 被遮住的一侧边缘渐隐,溢出时工具区多一个「全部标签」菜单;所以这里不接 kit 的滚动条策略。
 		holder := ui.Row(c).Key("etabs-holder").Grow(1).MinWidth(0).AlignItems(ui.Stretch)
 		var over, fadeL, fadeR bool
 		holder.Children(func() {
-			strip := ui.ScrollHorizontal(c).Key("etabs-scroll").TrackScroll(&d.tabSt).Shrink(1).MinWidth(0).AlignItems(ui.Stretch).Scrollbars(false)
+			strip := ui.ScrollHorizontal(c).Key("etabs-scroll").TrackScroll(&state.scroll).Shrink(1).MinWidth(0).AlignItems(ui.Stretch).Scrollbars(false)
 			w := strip.Bounds().W
-			if w > 0 && d.tabSeen != d.active { // 当前标签变了:滚到可见(用上一帧量到的位置)
-				var left, wid float32
-				for _, tb := range d.tabs {
-					if tb.id == d.active {
-						wid = d.tabW[tb.id]
-						break
-					}
-					left += d.tabW[tb.id]
-				}
-				switch {
-				case wid == 0:
-				case left < d.tabSt.X:
-					d.tabSt.X = left
-				case left+wid > d.tabSt.X+w:
-					d.tabSt.X = left + wid - w
-				}
-				if wid > 0 {
-					d.tabSeen = d.active
-				}
-			}
-			var total float32
-			for _, tb := range d.tabs {
-				total += d.tabW[tb.id]
-			}
+			total := state.measure(tabs, active, w)
 			over = w > 0 && total > w+1
-			fadeL = over && d.tabSt.X > 1
-			fadeR = over && d.tabSt.X < total-w-1
+			fadeL = over && state.scroll.X > 1
+			fadeR = over && state.scroll.X < total-w-1
 			strip.Children(func() {
 				ui.Row(c).AlignItems(ui.Stretch).Children(func() {
-					for _, tb := range d.tabs {
-						a.etabPane(c, tb, 0)
+					for _, tb := range tabs {
+						a.etabPane(c, tb, pane, names[tb.path])
 					}
 				})
 			})
 			a.etabFades(c, fadeL, fadeR)
-			a.etabBlank(c, 0)
+			a.etabBlank(c, pane)
 		})
 		ui.Row(c).Gap(1).PaddingX(6).AlignItems(ui.Center).Shrink(0).Children(func() {
 			if over {
-				a.etabListBtn(c)
+				a.etabListBtn(c, pane)
+			}
+			if d.splitDir != 0 {
+				kit.Ib(c, "x", kit.IbOpt{Small: true, Tip: "关闭这个编辑器组(合并拆分)"}).OnClick(func() { a.closePane(pane) })
+				return
 			}
 			kit.Ib(c, "cols", kit.IbOpt{Small: true, Tip: a.shortcutTip("向右拆分", "splitRight")}).OnClick(func() { a.splitEditor(1) })
 			kit.Ib(c, "rows", kit.IbOpt{Small: true, Tip: a.shortcutTip("向下拆分", "splitDown")}).OnClick(func() { a.splitEditor(2) })
@@ -234,7 +242,24 @@ func (a *App) etabFades(c *ui.Context, left, right bool) {
 	}
 }
 
-func (a *App) etab(c *ui.Context, tb *ideTab) { a.etabPane(c, tb, 0) }
+func (d *ide) tabDirectories() map[string]string {
+	first := make(map[string]string)
+	dirs := make(map[string]string)
+	for _, tabs := range [][]*ideTab{d.tabs, d.tabs2} {
+		for _, tab := range tabs {
+			if !isFileTab(tab) || tab.diff {
+				continue
+			}
+			name := baseName(tab.path)
+			if previous := first[name]; previous != "" && previous != tab.path {
+				dirs[previous], dirs[tab.path] = tabListDir(previous), tabListDir(tab.path)
+			} else {
+				first[name] = tab.path
+			}
+		}
+	}
+	return dirs
+}
 
 func (a *App) tabPathTooltip(c *ui.Context, tab ui.Element, path string) {
 	if path == "" {
@@ -265,12 +290,12 @@ func (a *App) wrappedTooltip(c *ui.Context, anchor ui.Element, text func() strin
 	})
 }
 
-func (a *App) etabPane(c *ui.Context, tb *ideTab, pane int8) {
+func (a *App) etabPane(c *ui.Context, tb *ideTab, pane int8, directory string) {
 	tb.keepEditedPreview()
 	t := a.tk
 	d := a.ide
 	on := tb.id == *d.paneActive(pane)
-	el := ui.ButtonBase(c).Key("etab-" + tb.id).PaddingX(10).Gap(6).AlignItems(ui.Center).Shrink(0).
+	el := ui.ButtonBase(c).Key("etab-" + tb.id).MaxWidth(200).PaddingX(10).Gap(6).AlignItems(ui.Center).Shrink(0).
 		TextColor(t.Tx3).Cursor(ui.CursorDefault).Transition(kit.Fade)
 	narrowWs := a.wsNarrow() // 窄档(<520):标签收紧到 130,非当前标签只留 70px 标题
 	if narrowWs {
@@ -301,6 +326,9 @@ func (a *App) etabPane(c *ui.Context, tb *ideTab, pane int8) {
 	if on || hov {
 		el.TextColor(t.Tx1)
 	}
+	if on && pane != d.paneSel && !hov {
+		el.TextColor(t.Tx2).Opacity(.74)
+	}
 	switch t.Scheme.ID {
 	case "a":
 		el.BorderWidth(0, 1, 0, 0).BorderColor(t.Bd1)
@@ -313,11 +341,9 @@ func (a *App) etabPane(c *ui.Context, tb *ideTab, pane int8) {
 			el.Background(t.Fill2)
 		}
 	}
-	if w := el.Bounds().W; w > 0 {
-		if a.ide.tabW == nil {
-			a.ide.tabW = map[string]float32{}
-		}
-		a.ide.tabW[tb.id] = w
+	if w := el.Bounds().W; w > 0 && tb.tabWidth != w {
+		tb.tabWidth = w
+		a.frameSoon()
 	}
 	if el.Clicked() {
 		*d.paneActive(pane) = tb.id
@@ -345,12 +371,15 @@ func (a *App) etabPane(c *ui.Context, tb *ideTab, pane int8) {
 		}
 		showName := !tb.pinned || on
 		if showName {
-			nm := ui.Text(c, a.tabTitle(tb)).SingleLine()
+			nm := ui.Text(c, a.tabTitle(tb)).SingleLine().Shrink(1).MinWidth(0)
 			if narrowWs && !on {
 				nm.MaxWidth(70)
 			}
 			if tb.preview {
 				nm.Italic()
+			}
+			if directory != "" && !tb.diff {
+				ui.Text(c, directory).FontSize(theme.FsMicro).TextColor(t.Tx3).SingleLine().TruncateMiddle().MaxWidth(68).MinWidth(0)
 			}
 			if !tb.diff && tb.virt == "" && d.extmodStates[tb.path] == extDeleted {
 				nm.TextColor(t.Tx4).Strikethrough()

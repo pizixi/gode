@@ -31,25 +31,29 @@ func tabListDir(p string) string {
 }
 
 // etabListBtn 是标签条工具区的「全部标签」按钮,点击弹出 etabListPopup。
-func (a *App) etabListBtn(c *ui.Context) {
+func (a *App) etabListBtn(c *ui.Context, pane int8) {
 	d := a.ide
-	btn := kit.Ib(c, "chevD", kit.IbOpt{Small: true, Tip: "全部标签(" + itoa(len(d.tabs)) + ")", On: a.popup == etabListKey})
-	btn.OnClick(func() { a.togglePop(etabListKey) })
-	a.etabListPopup(c, btn)
+	key := etabListKey
+	if pane == 1 {
+		key += "-second"
+	}
+	btn := kit.Ib(c, "chevD", kit.IbOpt{Small: true, Tip: "全部标签(" + itoa(len(d.paneTabs(pane))) + ")", On: a.popup == key})
+	btn.OnClick(func() { a.togglePop(key) })
+	a.etabListPopup(c, btn, pane, key)
 }
 
 // etabListPopup 在按钮下方右对齐弹出全部标签。
-func (a *App) etabListPopup(c *ui.Context, anchor ui.Element) {
+func (a *App) etabListPopup(c *ui.Context, anchor ui.Element, pane int8, key string) {
 	t := a.tk
 	d := a.ide
-	a.popOpen(etabListKey, func(open *bool) {
+	a.popOpen(key, func(open *bool) {
 		ui.PopoverBase(c, anchor, open, func(panel ui.Element) {
 			a.popPanel(panel, 320).AttachTo(anchor, ui.AnchorBottomRight, ui.AnchorTopRight).Margin(6, 0, 0, 0)
 			kit.VScroll(c).Key("etab-list-scroll").MaxHeight(360).Children(func() {
 				ui.Column(c).Children(func() {
-					for _, tb := range d.tabs {
+					for _, tb := range d.paneTabs(pane) {
 						tb := tb
-						on := tb.id == d.active
+						on := tb.id == *d.paneActive(pane)
 						row := ui.ButtonBase(c).Key("etab-list-" + tb.id).Height(theme.Px(28)).PaddingX(8).Gap(8).Radius(t.RSm()).
 							AlignItems(ui.Center).Justify(ui.Start).Cursor(ui.CursorDefault).Transition(kit.Fade)
 						switch {
@@ -82,11 +86,11 @@ func (a *App) etabListPopup(c *ui.Context, anchor ui.Element) {
 							})
 						})
 						if row.Clicked() {
-							d.active, d.paneSel = tb.id, 0
+							*d.paneActive(pane), d.paneSel = tb.id, pane
 							if tb.path != "" {
 								d.sel = tb.path
 							}
-							d.tabSeen = "" // 让标签条把它滚进可见区
+							d.strips[pane].active = ""
 							a.popup = ""
 						}
 					}

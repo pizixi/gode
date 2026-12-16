@@ -98,3 +98,16 @@ func TestTabStripOverflowList(t *testing.T) {
 		t.Fatalf("放不下时应有「%s」入口", tip)
 	}
 }
+
+func TestIndependentEditorStrips(t *testing.T) {
+	d := &ide{tabs: []*ideTab{{id: "a/main.go", path: "a/main.go", tabWidth: 125}, {id: "b/main.go", path: "b/main.go", tabWidth: 130}}}
+	d.strips[0].measure(d.tabs, "b/main.go", 150)
+	d.strips[1].measure(d.tabs, "a/main.go", 150)
+	if d.strips[0].scroll.X != 105 || d.strips[1].scroll.X != 0 {
+		t.Fatal("滚动状态跨分栏")
+	}
+	d.strips[0].measure(d.tabs, "b/main.go", 130)
+	if d.strips[0].scroll.X != 125 || d.tabDirectories()["b/main.go"] != "b" {
+		t.Fatal("缩窗后应显示当前标签和对应目录")
+	}
+}

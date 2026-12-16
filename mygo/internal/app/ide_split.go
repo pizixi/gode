@@ -121,7 +121,7 @@ func (a *App) wsSplit(c *ui.Context, cur *ideTab) {
 		}
 	}
 	child := func(pane int8) {
-		a.etabsPane(c, pane)
+		a.etabs(c, pane)
 		pcur := d.curOn(pane)
 		if pcur == nil {
 			a.emptyEditor(c, pane)
@@ -240,30 +240,6 @@ func (a *App) etabsSplitBar(c *ui.Context) {
 	})
 }
 
-// etabsPane 在拆分模式下为某一组画标签条:标签 + 右侧「关闭此组」。条自己是 Shrink(0) 的固定高度,
-// 横向放不下时裁切(不再溢出盖住下面的内容)。
-func (a *App) etabsPane(c *ui.Context, pane int8) {
-	t := a.tk
-	d := a.ide
-	tabs := d.paneTabs(pane)
-	bar := ui.Row(c).Key("etabs-pane-" + itoa(int(pane))).Height(theme.HTab).Shrink(0).Gap(1).PaddingX(4).AlignItems(ui.Center).Clip()
-	if t.Scheme.ID == "a" {
-		bar.Background(t.Chrome).BorderWidth(0, 0, 1, 0).BorderColor(t.Bd2)
-	}
-	bar.Children(func() {
-		// 注意:这里不能因为「这是该组的当前标签」就改 d.paneSel——两个组各有一个当前标签,
-		// 每帧后画的次组都会把焦点组抢成 1,保存 / ⌘W / 状态栏 / 搜索定位全落到次组上。
-		// 焦点组只由点击标签、点击组里的任意位置(wsSplit 的 ObserveInput)和键盘输入决定。
-		ui.Row(c).Gap(1).AlignItems(ui.Center).AlignSelf(ui.Stretch).Grow(1).MinWidth(0).Clip().Children(func() {
-			for _, tb := range tabs {
-				a.etabPane(c, tb, pane)
-			}
-			a.etabBlank(c, pane)
-		})
-		kit.Ib(c, "x", kit.IbOpt{Small: true, Tip: "关闭这个编辑器组(合并拆分)"}).OnClick(func() { a.closePane(pane) })
-	})
-}
-
 // closePane 关掉一个编辑器组:留下另一组。关闭的组里有只在这里开着、带未保存修改的标签时先确认。
 func (a *App) closePane(pane int8) {
 	d := a.ide
@@ -275,6 +251,7 @@ func (a *App) closePane(pane int8) {
 				d.releaseTab(tab)
 			}
 			d.tabs, d.active = d.tabs2, d.active2
+			d.strips[0] = d.strips[1]
 			d.tabs2 = nil
 		}
 		a.mergeSplit()

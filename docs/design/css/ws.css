@@ -61,6 +61,7 @@
 /* ───────── 工作区标签条(预览 / 固定 / 虚拟标签) ───────── */
 .etabs { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; } .etabs::-webkit-scrollbar { display: none; }
 .etab { flex: none; max-width: 200px; cursor: default; }
+.split-tabs [data-active="false"] .etab.on { color: var(--tx-2); opacity: .74; }
 .etab .nm { overflow: hidden; text-overflow: ellipsis; }
 .etab-path-tip { position: absolute; z-index: 90; width: max-content; max-width: min(480px, calc(100% - 16px)); padding: var(--sp-2) var(--sp-4); border: 1px solid var(--bd-2); border-radius: var(--r-sm); background: var(--bg-raised); color: var(--tx-1); box-shadow: var(--sh-1); font: var(--fs-cap)/1.4 var(--font-ui); white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: none; }
 :where([data-theme^="glow"]:not([data-reduced-transparency])) .etab-path-tip { background: color-mix(in srgb, var(--bg-raised) 84%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }

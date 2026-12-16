@@ -190,7 +190,7 @@ func (a *App) finishUntitledSave(tab *ideTab, dest, text, eol string, version ui
 			*active = dest
 		}
 	}
-	delete(d.tabW, oldID)
+	tab.tabWidth = 0
 	tab.syncFileLanguage()
 	if isMarkdownFile(dest) {
 		tab.mdMode = mdSource

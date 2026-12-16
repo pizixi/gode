@@ -201,6 +201,10 @@
     if (state.page === 'work' && state.markdown && !untitled) return IDE.markdownView(state, tree.opened, THEMES.find(theme => theme.id === state.theme)?.dark);
     if (state.page === 'work' && state.tablePreview) return IDE.tablePreview(state);
     if (state.page === 'work' && state.completion) return IDE.completionExample(state.completion, state.completionChoice);
+    if (params.has('split-tabs')) return '<div class="rename-example split-tabs">' + ['api', 'web'].map((dir, i) => {
+      const tabs = WS.tabStrip({}).replace('router.rs</span>', 'router.rs <small class="t3">' + dir + '</small></span>');
+      return '<div class="ws-in" data-active="' + (i === 0) + '">' + tabs + '<div class="ws-body">' + IDE.fileView({ file: 'router.rs' }) + '</div></div>';
+    }).join('') + '</div>';
     if (tree.items.get(tree.opened)?.renameExample && !untitled) return WS.renameExample(tree.opened);
     if (tree.opened && !untitled) return IDE.editor({ empty: !state.treeFileOpen, createdFile: tree.opened, readOnly: tree.opened === externalTab, roots: tree.roots, untitledTabs });
     if (state.page === 'work' && treeClosePreview) {
@@ -485,6 +489,9 @@
       const format = !encoding ? 'UTF-8 · LF' : IDE.encodings.has(encoding) ? `<button ${action('encoding-menu')} aria-haspopup="menu" title="文件编码 · 以其他编码重新打开">${IDE.encodings.get(encoding)}</button> · ${encoding === 'cp1252' ? 'LF' : 'CRLF'}` : '';
       $('#vmain').innerHTML = `<div class="ide-proto-stage"><div class="ide-proto-window"><div class="ide-proto-wallpaper"></div><div class="ide-proto-content">${toolbar()}${inSettings() ? settings[state.page]() : work(state.page)}<div class="ide-proto-status">${ic('branch', 's12')} main <span class="grow"></span>${state.page === 'work' && state.treeFileOpen && format ? `<button ${action('indent-menu')} aria-haspopup="menu" aria-expanded="${state.indentMenuOpen}">${indentLabel()}</button> · ` : ''}${format}</div></div></div></div>${STATUS_BLOCK(state.page)}`;
       paint();
+      document.querySelectorAll('.split-tabs .ws-in').forEach(pane => pane.addEventListener('pointerdown', () => {
+        document.querySelectorAll('.split-tabs .ws-in').forEach(other => { other.dataset.active = String(other === pane); });
+      }));
       if (state.nav === 'search' && $('.search-fields')) {
         const button = document.createElement('button');
         button.className = 'btn sm ' + (state.searchOpened ? 'on' : 'ghost');

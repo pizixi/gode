@@ -92,7 +92,10 @@ func (a *App) tabStripMenu(m *ui.Menu) {
 		}
 		a.updateSettingPrefs(map[string]any{pMdView: value}, "偏好", pMdView)
 	}
-	if menuItem(m, "自动换行").Trailing("⌥Z").Checked(a.prefs.Bool(pEdWrap, false)).Chosen() {
+	if show := a.prefs.Bool("editor.tabDirectories", false); menuItem(m, "同名标签显示目录").Checked(show).Disabled(!a.persistPrefs()).Chosen() {
+		a.updateSettingPrefs(map[string]any{"editor.tabDirectories": !show}, "标签目录", "editor.tabDirectories")
+	}
+	if menuItem(m, "自动换行").Trailing(a.shortcutDisplay("wrap")).Checked(a.prefs.Bool(pEdWrap, false)).Chosen() {
 		a.toggleWrap()
 	}
 	a.minimapMenuItem(m)
