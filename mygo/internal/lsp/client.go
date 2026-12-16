@@ -683,15 +683,22 @@ func (c *Client) Formatting(uri string, tabSize int, spaces bool) ([]TextEdit, e
 	return edits, err
 }
 
-// Rename 请求重命名,返回各文件(URI)要应用的编辑。
-func (c *Client) Rename(uri string, p Position, newName string) (map[string][]TextEdit, error) {
+// RenameEdits 的版本号对应 didOpen / didChange，普通 changes 不带版本号。
+type RenameEdits struct {
+	Version *int
+	Edits   []TextEdit
+}
+
+// Rename 请求重命名，按文件 URI 返回待应用的编辑和对应的文档版本。
+func (c *Client) Rename(uri string, p Position, newName string) (map[string]RenameEdits, error) {
 	params := docPos(uri, p)
 	params["newName"] = newName
 	var raw struct {
 		Changes         map[string][]TextEdit `json:"changes"`
 		DocumentChanges []struct {
 			TextDocument struct {
-				URI string `json:"uri"`
+				URI     string `json:"uri"`
+				Version *int   `json:"version"`
 			} `json:"textDocument"`
 			Edits []TextEdit `json:"edits"`
 		} `json:"documentChanges"`
@@ -699,15 +706,18 @@ func (c *Client) Rename(uri string, p Position, newName string) (map[string][]Te
 	if err := c.Call("textDocument/rename", params, &raw, 20*time.Second); err != nil {
 		return nil, err
 	}
-	out := raw.Changes
-	if out == nil {
-		out = map[string][]TextEdit{}
+	out := make(map[string]RenameEdits, len(raw.Changes)+len(raw.DocumentChanges))
+	for uri, edits := range raw.Changes {
+		out[uri] = RenameEdits{Edits: edits}
 	}
 	for _, dc := range raw.DocumentChanges {
 		if dc.TextDocument.URI == "" {
 			return nil, errors.New("重命名包含尚未支持的文件操作")
 		}
-		out[dc.TextDocument.URI] = append(out[dc.TextDocument.URI], dc.Edits...)
+		if _, found := out[dc.TextDocument.URI]; found {
+			return nil, errors.New("重命名包含同一文档的多组修改")
+		}
+		out[dc.TextDocument.URI] = RenameEdits{Version: dc.TextDocument.Version, Edits: dc.Edits}
 	}
 	return out, nil
 }

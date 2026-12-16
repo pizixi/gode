@@ -153,6 +153,8 @@ func TestClientWithFakeServer(t *testing.T) {
 				_ = WriteFrame(sw, note)
 			case m.Method == "textDocument/hover":
 				reply(map[string]any{"contents": map[string]any{"kind": "markdown", "value": "hi"}})
+			case m.Method == "textDocument/rename":
+				reply(json.RawMessage(`{"documentChanges":[{"textDocument":{"uri":"file:///a.go","version":7},"edits":[{"newText":"Hello"}]},{"textDocument":{"uri":"file:///b.go","version":null},"edits":[{"newText":"Hello"}]}]}`))
 			case m.Method == "textDocument/completion":
 				if strings.Contains(string(m.Params), `"triggerKind":2`) && strings.Contains(string(m.Params), `"triggerCharacter":"."`) {
 					reply(json.RawMessage(`{"items":[{"label":"Println","data":{"id":9007199254740993},"vendorExtra":true}]}`))
@@ -196,6 +198,11 @@ func TestClientWithFakeServer(t *testing.T) {
 	}
 	if s, err := c.Hover("file:///a.go", Position{}); err != nil || s != "hi" {
 		t.Fatalf("悬停 %q %v", s, err)
+	}
+	changes, err := c.Rename("file:///a.go", Position{}, "Hello")
+	first, second := changes["file:///a.go"], changes["file:///b.go"]
+	if err != nil || first.Version == nil || *first.Version != 7 || second.Version != nil || len(second.Edits) != 1 {
+		t.Fatalf("重命名应区分有版本的文档和磁盘文件：%v %v", changes, err)
 	}
 	items, err := c.CompleteAt(t.Context(), "file:///a.go", Position{Line: 3}, ".")
 	if err != nil || len(items) != 1 || !items[0].NeedsResolve() {
@@ -276,12 +283,12 @@ func TestRealGopls(t *testing.T) {
 	if err != nil || len(items) == 0 {
 		t.Fatalf("补全应有结果:%d %v", len(items), err)
 	}
-	// 重命名 Greet → Hello:两处
+	// 重命名 Greet → Hello，包含文档注释。
 	changes, err := c.Rename(uri, Position{Line: 5, Character: 6}, "Hello")
-	if err != nil || len(changes[uri]) != 3 {
+	if err != nil || len(changes[uri].Edits) != 3 {
 		t.Fatalf("重命名应在 3 处改(含文档注释):%v %v", changes, err)
 	}
-	renamed, err := ApplyEdits(src, changes[uri])
+	renamed, err := ApplyEdits(src, changes[uri].Edits)
 	if err != nil || strings.Count(renamed, "Hello") != 3 || strings.Contains(renamed, "Greet(") {
 		t.Fatalf("应用重命名结果不对:%q %v", renamed, err)
 	}

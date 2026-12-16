@@ -218,7 +218,7 @@ type ide struct {
 
 	untitledSeq int
 	renameSeq   uint64
-	renameUndo  map[string]uint64
+	renameUndo  map[string]renamedBuffer
 
 	tabs      []*ideTab
 	linkMemo  linkMemo         // ⌘ 悬停可跳转的判定缓存(ide_link.go)

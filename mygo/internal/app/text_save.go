@@ -87,7 +87,7 @@ func (a *App) prepareTextSave(tab *ideTab, overwrite bool) func() func() {
 	base, diskEOL := tab.saved, tab.eolSaved()
 	history := a.historyWriter()
 	source := "保存前"
-	if version, ok := d.renameUndo[path]; ok && version == snapshot.Version() {
+	if d.renameUndo[path].matches(buffer) {
 		source = "重命名前"
 	}
 	return func() func() {

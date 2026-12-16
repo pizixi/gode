@@ -210,6 +210,55 @@ func TestLSPMissingServerShowsInstall(t *testing.T) {
 	}
 }
 
+func TestRenameDocumentVersions(t *testing.T) {
+	a, _, s, out := workspaceTestSession(t)
+	fs := a.ide.fs
+	for _, path := range []string{"helper.go", "main.go"} {
+		if err := fs.Write(path, "package main\n"); err != nil {
+			t.Fatal(err)
+		}
+		a.ide.openFile(path, true)
+		if !s.syncBufferNow(a.ide.cur(), lsp.PathToURI(fs.Abs(path))) {
+			t.Fatal("初次同步失败", path)
+		}
+	}
+	helper := a.ide.tab("helper.go")
+	helper.buf.Set("package main\nvar draft = 1\n")
+	opened := a.renameDocuments(s)
+	if !s.barrier() || !strings.Contains(out.String(), "var draft = 1") {
+		t.Fatal("重命名前必须同步已切走的草稿")
+	}
+	uri := lsp.PathToURI(fs.Abs(helper.path))
+	version := 1
+	edit := lsp.TextEdit{Range: lsp.Range{Start: lsp.Position{Line: 1, Character: 4}, End: lsp.Position{Line: 1, Character: 9}}, NewText: "next"}
+	changes := map[string]lsp.RenameEdits{uri: {Version: &version, Edits: []lsp.TextEdit{edit}}}
+	if _, err := prepareRename(fs, a.lspPaths(), opened, changes); err == nil {
+		t.Fatal("应拒绝旧版本的位置")
+	}
+	version = 2
+	plan, err := prepareRename(fs, a.lspPaths(), opened, changes)
+	if err != nil || len(plan) != 1 || plan[0].buffer != helper.buf {
+		t.Fatalf("应基于已同步的草稿重命名：%v", err)
+	}
+	if runtime.GOOS == "windows" {
+		alias := lsp.PathToURI(fs.Abs("HELPER.go"))
+		changes[alias] = changes[uri]
+		if _, err := prepareRename(fs, a.lspPaths(), opened, changes); err == nil {
+			t.Fatal("不能对同一文件的不同大小写路径重复应用修改")
+		}
+		delete(changes, uri)
+		plan, err = prepareRename(fs, a.lspPaths(), opened, changes)
+		if err != nil || len(plan) != 1 || plan[0].path != helper.path || plan[0].buffer != helper.buf {
+			t.Fatalf("应沿用原有标签路径与缓冲区：%v", err)
+		}
+	}
+	s.closeDocument(helper.path)
+	changes = map[string]lsp.RenameEdits{uri: {Edits: []lsp.TextEdit{edit}}}
+	if _, err := prepareRename(fs, a.lspPaths(), a.renameDocuments(s), changes); err == nil {
+		t.Fatal("不能对未同步的草稿应用基于磁盘的修改")
+	}
+}
+
 // 重命名(含文档注释共 3 处)与格式化走服务器,结果落到缓冲区且可撤销。
 func TestLSPRenameAndFormat(t *testing.T) {
 	if _, ok := lsp.ForFile("a.go").Find(); !ok {

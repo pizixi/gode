@@ -150,6 +150,13 @@ func TestRenameGroupUndo(t *testing.T) {
 	if !a.applyRenamePlan(plan) || !a.ide.canUndoRename() {
 		t.Fatal("跨文件修改未能成组")
 	}
+	tab := a.ide.tab(plan[1].path)
+	tab.buf = editor.NewBuffer("另一份草稿")
+	tab.buf.Edit(editor.Edit{Text: "// 独立修改"})
+	if tab.buf.Version() != plan[1].buffer.Version() || a.ide.canUndoRename() {
+		t.Fatal("替换缓冲区后，即使版本号相同也不能成组撤销")
+	}
+	tab.buf = plan[1].buffer
 	a.undoRename()
 	for _, f := range plan {
 		if f.buffer.String() != f.before.String() {

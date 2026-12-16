@@ -4,9 +4,11 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
+	"weak"
 
 	"github.com/egoist/mygo/ui/editor"
 	"gode/internal/demo"
@@ -17,11 +19,22 @@ import (
 
 // 重命名在内存中整批提交。预览期间关闭文件、替换缓冲区或编辑都会使计划失效。
 type renameFile struct {
-	path   string
-	buffer *editor.Buffer
-	before editor.Snapshot
-	loaded *ideTab
-	edits  []editor.Edit
+	path       string
+	buffer     *editor.Buffer
+	before     editor.Snapshot
+	loaded     *ideTab
+	edits      []editor.Edit
+	lspVersion int
+	saved      string // 未由本会话同步的文件，仅在命中后于后台核对草稿。
+}
+
+type renamedBuffer struct {
+	buffer  weak.Pointer[editor.Buffer]
+	version uint64
+}
+
+func (r renamedBuffer) matches(buffer *editor.Buffer) bool {
+	return buffer != nil && r.buffer.Value() == buffer && r.version == buffer.Version()
 }
 
 func (a *App) renameUnavailable(word, to, reason string) {
@@ -48,13 +61,7 @@ func (a *App) requestRename(word, to string, preview bool) {
 	}
 	d.renameSeq++
 	seq, fs := d.renameSeq, d.fs
-	opened := make(map[string]renameFile)
-	for _, t := range a.allFileTabs() {
-		if isFileTab(t) && !t.diff && t.buf != nil {
-			opened[t.path] = renameFile{path: t.path, buffer: t.buf, before: t.buf.Snapshot()}
-		}
-	}
-	origin := opened[tab.path]
+	origin := renameFile{path: tab.path, buffer: tab.buf, before: tab.buf.Snapshot()}
 	current := func() bool {
 		return a.ide == d && d.fs == fs && seq == d.renameSeq && d.cur() == tab && tab.path == origin.path && tab.buf == origin.buffer && tab.buf.Version() == origin.before.Version()
 	}
@@ -72,11 +79,16 @@ func (a *App) requestRename(word, to string, preview bool) {
 		}
 	}
 	s := a.lspReadyFor(tab.path)
-	uri := lsp.PathToURI(a.absPath(tab.path))
-	if s == nil || !s.syncBufferNow(tab, uri) {
+	if s == nil {
 		a.renameUnavailable(word, to, "语言服务尚未就绪")
 		return
 	}
+	opened := a.renameDocuments(s)
+	if opened[renameKey(fs, tab.path)].lspVersion == 0 {
+		a.renameUnavailable(word, to, "无法同步文档")
+		return
+	}
+	uri := lsp.PathToURI(a.absPath(tab.path))
 	pos, paths, client := lspPos(tab, tab.st.Cursor()), a.lspPaths(), s.c
 	ideLog.Info("请求符号重命名", "path", tab.path)
 	a.bg("准备符号重命名", func() func() {
@@ -84,7 +96,7 @@ func (a *App) requestRename(word, to string, preview bool) {
 		var plan []renameFile
 		err := errors.New("无法同步文档")
 		if s.barrier() {
-			var changes map[string][]lsp.TextEdit
+			var changes map[string]lsp.RenameEdits
 			changes, err = client.Rename(uri, pos, to)
 			if err == nil {
 				plan, err = prepareRename(fs, paths, opened, changes)
@@ -104,19 +116,68 @@ func (a *App) requestRename(word, to string, preview bool) {
 	})
 }
 
-func prepareRename(fs workspace.FS, paths lspPaths, opened map[string]renameFile, changes map[string][]lsp.TextEdit) ([]renameFile, error) {
+func renameKey(fs workspace.FS, path string) string {
+	if runtime.GOOS == "windows" {
+		return strings.ToLower(fs.Abs(path))
+	}
+	return path
+}
+
+// 切换标签时，前一份草稿可能还在等 250 毫秒的同步间隔。重命名前先送出同一会话的所有改动。
+func (a *App) renameDocuments(s *lspSess) map[string]renameFile {
+	opened := make(map[string]renameFile)
+	for _, tab := range a.allFileTabs() {
+		if !isFileTab(tab) || tab.diff || tab.buf == nil {
+			continue
+		}
+		key := renameKey(a.ide.fs, tab.path)
+		if previous, ok := opened[key]; ok {
+			if previous.buffer != tab.buf {
+				return nil
+			}
+			continue
+		}
+		file := renameFile{path: tab.path, buffer: tab.buf, before: tab.buf.Snapshot()}
+		if s.tracks(tab.path) {
+			if !s.syncBufferNow(tab, lsp.PathToURI(a.absPath(tab.path))) {
+				return nil
+			}
+			s.docsMu.Lock()
+			if doc := s.docs[tab.path]; doc != nil && doc.buffer.Value() == tab.buf && doc.bufVer == file.before.Version() {
+				file.lspVersion = doc.ver
+			}
+			s.docsMu.Unlock()
+			if file.lspVersion == 0 {
+				return nil
+			}
+		} else {
+			file.saved = tab.saved
+		}
+		opened[key] = file
+	}
+	return opened
+}
+
+func prepareRename(fs workspace.FS, paths lspPaths, opened map[string]renameFile, changes map[string]lsp.RenameEdits) ([]renameFile, error) {
 	var plan []renameFile
 	seen := make(map[string]bool)
-	for uri, edits := range changes {
-		if len(edits) == 0 {
+	for uri, changeSet := range changes {
+		if len(changeSet.Edits) == 0 {
 			continue
 		}
 		path, local := paths.resolve(lsp.URIToPath(uri))
-		if !local || seen[path] {
+		key := renameKey(fs, path)
+		if !local || seen[key] {
 			return nil, errors.New("重命名包含项目外文件或重复目标")
 		}
-		seen[path] = true
-		file, open := opened[path]
+		seen[key] = true
+		file, open := opened[key]
+		if changeSet.Version != nil && *changeSet.Version != file.lspVersion {
+			return nil, errors.New("重命名所用的文档版本与当前草稿不一致")
+		}
+		if open && file.lspVersion == 0 && file.before.String() != file.saved {
+			return nil, errors.New("重命名包含尚未同步的草稿")
+		}
 		if !open {
 			raw, err := workspace.ReadLimit(fs, path, workspace.MaxRead)
 			if err != nil {
@@ -130,7 +191,7 @@ func prepareRename(fs workspace.FS, paths lspPaths, opened map[string]renameFile
 			}
 			file = renameFile{path: path, buffer: tab.buf, before: tab.buf.Snapshot(), loaded: tab}
 		}
-		for _, change := range edits {
+		for _, change := range changeSet.Edits {
 			edit, valid := completionRange(file.before, change.Range)
 			if !valid {
 				return nil, errors.New("重命名位置无效")
@@ -190,13 +251,13 @@ func (a *App) applyRenamePlan(plan []renameFile) bool {
 			return false
 		}
 	}
-	d.renameUndo = make(map[string]uint64)
+	d.renameUndo = make(map[string]renamedBuffer, len(plan))
 	for _, f := range plan {
 		if f.loaded != nil {
 			d.tabs = append(d.tabs, f.loaded)
 		}
 		f.buffer.Edit(f.edits...)
-		d.renameUndo[f.path] = f.buffer.Version()
+		d.renameUndo[f.path] = renamedBuffer{buffer: weak.Make(f.buffer), version: f.buffer.Version()}
 		delete(d.symCache, f.path)
 	}
 	d.symEpoch++
@@ -207,9 +268,9 @@ func (d *ide) canUndoRename() bool {
 	if len(d.renameUndo) < 2 {
 		return false
 	}
-	for path, version := range d.renameUndo {
+	for path, renamed := range d.renameUndo {
 		t := d.tab(path)
-		if t == nil || t.buf == nil || t.diskRO || t.buf.Version() != version || !t.buf.CanUndo() {
+		if t == nil || t.diskRO || !renamed.matches(t.buf) || !t.buf.CanUndo() {
 			return false
 		}
 	}
