@@ -22,16 +22,23 @@ func text(s *Screen) string {
 
 func waitFor(t *testing.T, tm *Term, want string) *Screen {
 	t.Helper()
-	deadline := time.Now().Add(8 * time.Second)
-	for time.Now().Before(deadline) {
+	return waitForText(t, tm, want, 8*time.Second)
+}
+
+func waitForText(t *testing.T, tm *Term, want string, timeout time.Duration) *Screen {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for {
 		s := tm.Snapshot(100)
-		if strings.Contains(text(s), want) {
+		frame := text(s)
+		if strings.Contains(frame, want) {
 			return s
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("等待 %q 超时，最后画面：\n%s", want, frame)
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	t.Fatalf("等不到 %q,画面:\n%s", want, text(tm.Snapshot(100)))
-	return nil
 }
 
 func waitForExit(test *testing.T, terminal *Term) string {
@@ -48,6 +55,7 @@ func waitForExit(test *testing.T, terminal *Term) string {
 }
 
 func start(t *testing.T) *Term {
+	t.Helper()
 	return startIn(t, t.TempDir())
 }
 
@@ -65,7 +73,8 @@ func startIn(t *testing.T, dir string) *Term {
 	}
 	t.Cleanup(tm.Close)
 	if runtime.GOOS == "windows" {
-		waitFor(t, tm, ">")
+		// 并行编译时 PowerShell 冷启动较慢。等提示符出现后才开始计命令耗时。
+		waitForText(t, tm, ">", 20*time.Second)
 	}
 	return tm
 }
