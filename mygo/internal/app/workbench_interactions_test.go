@@ -55,6 +55,29 @@ func TestWorkbenchNestedFilesClick(t *testing.T) {
 	}
 }
 
+func TestWorkbenchMarkdownSplit(t *testing.T) {
+	a, tt := demoIDE(t)
+	a.ide.openFile("README.md", true)
+	tt.Frame()
+	if err := tt.Click("并排预览 Markdown"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	source, preview := a.ide.curOn(0), a.ide.curOn(1)
+	if a.ide.paneSel != 0 || preview == nil || source == preview || source.buf != preview.buf || !a.mdSource(source) || !a.mdPreviewReadOnly(preview) {
+		t.Fatal("两个分栏应共享正文，焦点仍在源码")
+	}
+	source.buf.Set("# 标题\n\n实时预览测试")
+	tt.Frame()
+	if preview.md.ver != source.buf.Version() || preview.md.reader == nil || !strings.Contains(preview.md.reader.body, "实时预览测试") {
+		t.Fatal("预览没有刷新")
+	}
+	a.closePane(1)
+	if a.ide.cur() != source || !source.dirty() {
+		t.Fatal("关闭预览不应关闭草稿")
+	}
+}
+
 func TestWorkbenchBreakpointAndOutput(t *testing.T) {
 	a, tt := demoIDE(t)
 	a.ide.openFile("docs/examples/completion.go", true)

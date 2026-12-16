@@ -202,6 +202,9 @@
   state.backupIssue = params.get('backup');
   state.settingSaveError = params.get('settings-save') === 'error';
   const sessionEditor = () => {
+    if (state.page === 'work' && state.markdown === 'split') {
+      return '<div class="rename-example">' + [true, false].map(mdSource => '<div class="ws-in">' + IDE.markdownView({markdown: 'lines', mdSource}, '交接记录.md', false) + '</div>').join('') + '</div>';
+    }
     if (state.page === 'work' && ['loading', 'error'].includes(state.openText)) {
       const loading = state.openText === 'loading';
       return `<div class="ws-in">${WS.tabStrip({ empty: true, createdFile: 'src/router.rs' })}<div class="ide-proto-empty" role="status"><p>${loading ? '正在打开文件…' : '无法打开:找不到文件'}</p><div class="f g2">${loading ? U.btn('取消打开', 'sm ghost', '', action('file-open-cancel')) : U.btn('重试', 'sm', '', action('file-open-retry')) + U.btn('在资源管理器中显示', 'sm ghost', '', action('file-open-cancel')) + U.btn('用默认应用打开', 'sm ghost', '', action('file-open-cancel'))}</div></div></div>`;

@@ -693,6 +693,10 @@ func (a *App) EditorDemo(spec string) {
 			continue
 		case "md": // md:src / md:wysiwyg:当前 Markdown 标签的视图
 			if tb != nil && tb.buf != nil {
+				if arg == "split" {
+					a.splitMarkdown(tb)
+					continue
+				}
 				a.setMdMode(tb, arg == "src")
 				if arg == "loading" && a.runDemo && isMarkdownFile(tb.path) {
 					a.mdEnsure(tb).demoReady = a.now().Add(2 * time.Second)

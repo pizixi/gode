@@ -67,6 +67,9 @@ func (a *App) crumbTools(c *ui.Context, tb *ideTab) {
 			ui.Box(c).Size(6, 1)
 		}
 		if md {
+			if src && kit.Ib(c, "cols", kit.IbOpt{Small: true, Tip: "并排预览 Markdown"}).Clicked() {
+				a.splitMarkdown(tb)
+			}
 			a.mdModeSeg(c, tb) // 在换行 / 格式化图标右边、语言 / 编码左边:右侧文字固定,图标增减只改变分段左边,分段不会跳
 			ui.Box(c).Size(6, 1)
 		}

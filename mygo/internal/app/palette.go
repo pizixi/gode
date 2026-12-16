@@ -187,6 +187,7 @@ func (a *App) palCommands() (cmds []palItem, common map[int]bool) {
 		add("edit", "撤销跨文件重命名", "", "一起撤销上一次符号重命名涉及的所有文件。", a.undoRename)
 	}
 	if tb := a.ide.cur(); tb != nil && tb.buf != nil && isMarkdownFile(tb.path) {
+		add("cols", "Markdown：并排预览", "", "在另一分栏实时预览当前文件，继续编辑源码。", func() { a.splitMarkdown(tb) })
 		add("code", "Markdown:切换预览 / 源码", "", "当前 Markdown 标签在渲染后直接编辑与源码之间切换,两边读写同一份文本。", a.toggleMdView)
 	}
 	if tb := a.ide.cur(); tb != nil && tb.buf != nil && tb.virt == "" && !tb.diff {

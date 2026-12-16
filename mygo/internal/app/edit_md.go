@@ -60,6 +60,40 @@ type mdState struct {
 	tblEdit  string   // 正处于编辑态(显示输入框)的表格单元格键;其余单元格是渲染态(edit_md_cell.go)
 	tblHad   bool     // 编辑态的输入框已经拿到过焦点(之后失焦才退回渲染态)
 	readOnly bool     // 用户手动开启的只读预览(与 mdUnsafe 自动只读共用渲染路径)
+	live     bool
+	observed uint64
+	due      time.Time
+}
+
+func (a *App) splitMarkdown(tab *ideTab) {
+	if !isFileTab(tab) || tab.buf == nil || tab.diff || !isMarkdownFile(tab.path) {
+		return
+	}
+	d := a.ide
+	pane := int8(0)
+	if d.tabOn(tab.id, d.tabs2) == tab {
+		pane = 1
+	}
+	if other := d.tabOn(tab.id, d.paneTabs(1-pane)); d.splitDir != 0 && other != nil && other.buf != tab.buf {
+		a.toast = "另一分栏的文件尚未就绪"
+		return
+	}
+	if d.splitDir == 0 {
+		a.splitEditor(1)
+	}
+	a.openSharedInPane(1-pane, tab)
+	preview := d.curOn(1 - pane)
+	if preview == nil || preview.buf != tab.buf {
+		return
+	}
+	tab.preview, preview.preview = false, false
+	a.setMdMode(tab, true)
+	preview.mdMode = mdWysiwyg
+	preview.md = &mdState{readOnly: true, live: true}
+	preview.reveal = nil
+	d.paneSel, *d.paneActive(pane), d.sel = pane, tab.id, tab.path
+	a.focusEditor = tab
+	uxLog.Info("并排预览 Markdown", "path", tab.path)
 }
 
 // mdSource 此刻该标签是否显示源码:标签上的选择优先,否则看偏好 editor.mdView。
@@ -79,6 +113,9 @@ func (a *App) mdDefaultSource() bool {
 
 // setMdMode 手动切换视图(切到源码时顺便把光标交还编辑器)。
 func (a *App) setMdMode(tb *ideTab, src bool) {
+	if tb.md != nil && tb.md.live {
+		tb.md = nil
+	}
 	if tb.md != nil && tb.md.doc != nil {
 		tb.md.doc.BreakUndoCoalescing()
 	}
@@ -111,6 +148,10 @@ func (a *App) toggleMdReadOnly(tb *ideTab) {
 		return
 	}
 	md := a.mdEnsure(tb)
+	if md.live {
+		tb.md = nil
+		return
+	}
 	md.readOnly = !md.readOnly
 	md.reader = nil
 	uxLog.Info("Markdown 只读预览", "path", tb.path, "on", md.readOnly)
@@ -231,13 +272,21 @@ func (a *App) mdEnsure(tb *ideTab) *mdState {
 	if md.loaded && md.ver == version {
 		return md
 	}
-	if buffer.Len() > 64<<10 && a.win != nil {
-		md.loaded = false
+	if (md.live || buffer.Len() > 64<<10) && a.win != nil {
+		if !md.live {
+			md.loaded = false
+		}
 		if !a.mdParsing {
 			a.mdParsing = true
-			src, filename, project := buffer.String(), tb.path, a.ide.fs
+			snapshot, filename, project, live := buffer.Snapshot(), tb.path, a.ide.fs, md.live
 			a.bg("排版 Markdown", func() func() {
+				src := snapshot.String()
 				prepared := prepareMdState(filename, src, version)
+				if live && prepared.reader == nil && !prepared.failed {
+					_, body := mdSplitFront(src)
+					prepared.reader = mdManualReader(body, prepared.largeTable)
+					prepared.failed = prepared.reader == nil
+				}
 				return func() {
 					a.mdParsing = false
 					if a.ide.fs == project && tb.md == md && tb.buf == buffer && buffer.Version() == version {
@@ -254,6 +303,7 @@ func (a *App) mdEnsure(tb *ideTab) *mdState {
 
 func (md *mdState) install(prepared *mdState) {
 	prepared.readOnly = md.readOnly
+	prepared.live = md.live
 	prepared.demoReady = md.demoReady
 	prepared.pictureReady = md.pictureReady
 	*md = *prepared
@@ -388,7 +438,20 @@ func (a *App) rtSpans(p int, st richtext.ParagraphStyle, spans []ui.Span) []ui.S
 // mdView 是 Markdown 标签的所见即所得内容(顶部已有面包屑条)。
 func (a *App) mdView(c *ui.Context, tb *ideTab) {
 	defer a.tableCellDialog(c, tb)
-	md := a.mdEnsure(tb)
+	md := tb.md
+	if md != nil && md.live && md.loaded && a.win != nil && md.ver != tb.buf.Version() {
+		if md.observed != tb.buf.Version() || md.due.IsZero() {
+			md.observed = tb.buf.Version()
+			md.due = a.now().Add(150 * time.Millisecond)
+		}
+		if wait := md.due.Sub(a.now()); wait > 0 {
+			c.After(wait)
+		} else {
+			md = a.mdEnsure(tb)
+		}
+	} else {
+		md = a.mdEnsure(tb)
+	}
 	pane := ui.Column(c).Grow(1).MinWidth(0).MinHeight(0)
 	gutter := clamp(pane.Bounds().W*.025, theme.Px(12), theme.Px(32))
 	pane.Children(func() {
