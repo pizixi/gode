@@ -100,7 +100,7 @@ func (a *App) blameCardOverlay(c *ui.Context, tb *ideTab) {
 	}
 	_, y := cursorXY(tb, line, 0)
 	rowH := monoLH * edScale
-	right := a.codeRight(tb)
+	right := a.mmWidth(tb)
 	hit := ui.ButtonBase(c).Key("blame-hover").Absolute().Right(right + 12).Top(y).Height(rowH).MinWidth(120).
 		Cursor(ui.CursorPointer).Opacity(0.01)
 	if hit.Hovered() {

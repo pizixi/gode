@@ -70,7 +70,7 @@ func (a *App) codeView(c *ui.Context, tb *ideTab) {
 	st.Font = codeUIFont(12)
 	st.LineHeight = 20.0 / 12.0
 	a.attachEditor(tb)
-	if st.RenderFindBar == nil { // 记下查找词,迷你地图 / 标尺据此画命中刻度
+	if st.RenderFindBar == nil { // 记下查找词，迷你地图据此标出命中行
 		st.RenderFindBar = func(c *ui.Context, bar ui.Element, f *editor.FindBar) {
 			tb.fq, tb.fcs = f.Query(), f.CaseSensitive()
 			a.findBar(c, tb, bar.ZIndex(1), f)
@@ -111,11 +111,7 @@ func (a *App) codeView(c *ui.Context, tb *ideTab) {
 		a.untitledBanner(c, tb)
 		a.blockCmtBanner(c, tb)
 		a.extmodBanner(c, tb)
-		row := ui.Row(c).Grow(1).MinHeight(0).Clip()
-		if kit.ScrollbarMode() == kit.ScrollbarFollowSystem {
-			st.KeepScrollbars = row.Hovered()
-		}
-		row.Children(func() {
+		ui.Row(c).Grow(1).MinHeight(0).Clip().Children(func() {
 			tb.fq, tb.fcs = nil, nil // 查找条打开时由 RenderFindBar 填回，关闭后立即清掉刻度
 			ev := a.editorWithDefinitionLink(c, tb)
 			if a.focusEditor == tb {
@@ -511,7 +507,7 @@ func (a *App) peekPanel(c *ui.Context, tb *ideTab, y float32) {
 	ov.peekSt.Theme = a.editorTheme()
 	ov.peekSt.Font = codeUIFont(12)
 	ov.peekSt.LineHeight = 20.0 / 12.0
-	el := ui.Column(c).Key("ov-peek").Absolute().Left(16).Right(a.codeRight(tb)+14).Top(y+4).Height(180).Background(t.BG).Radius(t.RLg()).Border(1, t.Ac).Clip()
+	el := ui.Column(c).Key("ov-peek").Absolute().Left(16).Right(a.mmWidth(tb)+14).Top(y+4).Height(180).Background(t.BG).Radius(t.RLg()).Border(1, t.Ac).Clip()
 	for _, s := range t.Shadow2() {
 		el.Shadow(s.X, s.Y, s.Blur, s.Spread, s.Color)
 	}

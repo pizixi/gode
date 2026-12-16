@@ -128,7 +128,7 @@ func (a *App) blameRoom(tb *ideTab, line int) int {
 		return 0
 	}
 	cw := edChar * edScale
-	cols := int((tb.codeWidth - a.codeRight(tb) - edGutterW(tb) - edTextPad - 6) / cw)
+	cols := int((tb.codeWidth - a.mmWidth(tb) - edGutterW(tb) - edTextPad - 6) / cw)
 	if cols <= 0 {
 		return 0
 	}

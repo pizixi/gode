@@ -69,10 +69,10 @@ type ideTab struct {
 	diagGen         int       // 已铺到编辑器的语言服务诊断代数(+1)
 	fq              *string   // 编辑器查找条的查询词(迷你地图画命中刻度)
 	fcs             *bool     // 查找是否区分大小写
-	codeWidth       float32   // 当前分栏的代码区宽度，包含迷你地图和标尺
+	codeWidth       float32   // 当前分栏的代码区宽度，包含迷你地图
 	mm              *mmInfo   // 迷你地图叠加数据缓存
 	mmY             float64   // 上次看到的滚动位置(变了 = 正在滚动)
-	mmAt            time.Time // 最近一次滚动或离开标尺的时刻
+	mmAt            time.Time // 最近一次滚动的时刻，控制迷你地图的视口底色
 	mmInit          bool      // mmY 已初始化(打开标签时恢复的滚动位置不算「滚动」)
 
 	wordMarks wordHighlights

@@ -154,7 +154,11 @@ func (a *App) editorWithDefinitionLink(c *ui.Context, tb *ideTab) ui.Element {
 		st.NoScrollbars = st.SoftWrap
 		st.Scrollbar = ui.ScrollbarStyle{}
 		if !st.SoftWrap {
-			st.Scrollbar = a.editorScrollbarStyle(10)
+			ink := a.tk.Tx1
+			st.Scrollbar = ui.ScrollbarStyle{
+				TrackWidth: 10, ThumbWidth: 10, MinLength: 20, Square: true, Flush: true,
+				Thumb: ink.Alpha(.18), Hover: ink.Alpha(.29), Active: ink.Alpha(.40),
+			}
 		}
 		view = editor.View(c.Key("ed-"+tb.id), st).Absolute().Left(0).Right(-st.Scrollbar.TrackWidth).Top(0).Bottom(0)
 	})

@@ -1,9 +1,6 @@
 package app
 
-import (
-	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/editor"
-)
+import "github.com/egoist/mygo/ui/editor"
 
 // 迷你地图的几何,按 VS Code / Monaco 的做法:
 //   - 地图按固定行高(mmRowH)把整篇画出来,内容总高 hc = 行数 × 行高;
@@ -79,17 +76,28 @@ func mmLineAt(st *editor.State, n int, y float64) float32 {
 	return float32(lo) + float32((y-top)/(next-top))
 }
 
-// mmGeometry 把标尺在末行后的留白也折成地图行数，拖到文末时两边一起到底。
-func mmGeometry(st *editor.State, n int, bar ui.Scrollbar) mmGeom {
+// mmGeometry 返回地图布局和可滚动内容总高。允许把末行滚到顶时，地图也计入末行后的留白。
+func mmGeometry(st *editor.State, n int, view float32) (mmGeom, float32) {
 	scroll := st.ScrollY()
 	first := mmLineAt(st, n, scroll)
-	last := mmLineAt(st, n, scroll+float64(bar.View))
+	last := mmLineAt(st, n, scroll+float64(view))
 	lines := float32(n)
 	end := float32(st.LineTop(n))
-	padding := bar.Content - end
-	if row := bar.View - padding; padding > 0 && row > 0 {
-		lines += padding / row
-		last += max(0, bar.Offset+bar.View-end) / row
+	total := end
+	if !st.NoScrollPastEnd {
+		row := float32(st.LineTop(1))
+		if st.SoftWrap && view > 0 {
+			// 逻辑行可能折成多行，从可见行取实际行高。
+			line, _ := st.VisibleLines()
+			if caret, ok := st.Rect(st.Buffer.Offset(editor.Pos{Line: line})); ok {
+				row = caret.H
+			}
+		}
+		total = max(0, end-row) + view
+		if view > row && row > 0 {
+			lines += (view - row) / row
+			last += max(0, float32(scroll)+view-end) / row
+		}
 	}
-	return mmLayout(lines, bar.Box.H, bar.Offset, bar.View, bar.Content, first, last)
+	return mmLayout(lines, view, float32(scroll), view, total, first, last), total
 }

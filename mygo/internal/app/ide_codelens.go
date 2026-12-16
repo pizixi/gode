@@ -19,7 +19,7 @@ func (a *App) codeLens(c *ui.Context, tb *ideTab) {
 	}
 	stickyRows := a.stickyRows(tb, first)
 	codelensTop := 8 + float32(stickyRows)*24*edScale
-	right := a.codeRight(tb) + 24
+	right := a.mmWidth(tb) + 24
 	syms := a.ide.fileSyms(tb.path)
 	t := a.tk
 	for _, s := range syms {

@@ -11,17 +11,16 @@ import (
 	"gode/internal/symbols"
 )
 
-// 迷你地图显示缩略代码、视口和 Git 改动。右缘标尺同时负责纵向滚动与整篇定位。
+// 迷你地图贴齐分栏右缘，视口和各类标记直接画在缩略代码上。
 
 const (
-	mmRulW  = 14 // 概览标尺与纵向滑块共用整条命中区
 	mmRowH  = float32(3.5)
 	mmChar  = float32(0.6)
 	mmMaxPx = float32(52)
 
 	mmSampleBytes = 104
 
-	mmThumbIdle = 3 * time.Second // 停止滚动或离开标尺后再显示多久
+	mmThumbIdle = 3 * time.Second // 停止滚动后视口底色的保留时间
 )
 
 // run 是一行里的一段同色文字(列按字节)。
@@ -177,16 +176,103 @@ func (a *App) mmWidth(tb *ideTab) float32 {
 	}
 }
 
-// codeRight 供正文外的浮层避让当前分栏的地图和标尺。
-func (a *App) codeRight(tb *ideTab) float32 {
-	return a.mmWidth(tb) + mmRulW
+func (a *App) mmGitColor(kind byte) ui.Color {
+	switch kind {
+	case '~':
+		return a.tk.Info
+	case '-':
+		return a.tk.Err
+	default:
+		return a.tk.Ok
+	}
 }
 
-// minimap 在分栏最右侧画一条可滚动的概览标尺，宽度足够时在它左侧画地图。
+// 按下时锁定拖动行程，软换行或折叠改变视口覆盖的行数时仍保持抓取点。
+type mmPointer struct {
+	dragging bool
+	grab     float32
+	start    mmGeom
+	view     float32
+	total    float32
+}
+
+func (p *mmPointer) input(tb *ideTab, ev ui.InputEvent) bool {
+	st := tb.st
+	switch ev.Kind {
+	case ui.InputScroll:
+		if ev.DY == 0 || ev.Mods&ui.Shift != 0 {
+			return false
+		}
+		before := st.ScrollY()
+		st.SetScrollY(before + float64(ev.DY))
+		return st.ScrollY() != before
+	case ui.InputPointerDown:
+		if ev.Button != 0 || st.ViewportHeight() <= 0 {
+			return false
+		}
+		p.view = float32(st.ViewportHeight())
+		n := tb.buf.LineCount()
+		p.start, p.total = mmGeometry(st, n, p.view)
+		if p.total <= p.view {
+			return false
+		}
+		y := ev.Y - mmPad
+		g := p.start
+		if y < g.top || y > g.top+g.h {
+			line := max(0, int((y+g.off)/mmRowH))
+			if line >= n {
+				st.SetScrollY(float64(p.total - p.view))
+			} else {
+				if query, _ := tb.findQuery(); query != "" {
+					unfoldLineForNav(tb, line)
+				}
+				st.SetScrollY(st.LineTop(line) - float64(p.view)/2)
+			}
+		}
+		p.grab = y - float32(st.ScrollY())/(p.total-p.view)*(g.visH-g.h)
+		p.dragging = true
+		return true
+	case ui.InputPointerMove:
+		if p.dragging {
+			st.SetScrollY(float64(p.start.scrollFor(ev.Y-mmPad-p.grab, p.total, p.view)))
+			return true
+		}
+	case ui.InputPointerUp:
+		if ev.Button == 0 && p.dragging {
+			p.dragging = false
+			return true
+		}
+	}
+	return false
+}
+
+func (a *App) mmViewportOpacity(c *ui.Context, tb *ideTab, hover, drag bool) float32 {
+	now := a.now()
+	y := tb.st.ScrollY()
+	if tb.mmInit && y != tb.mmY {
+		tb.mmAt = now
+	}
+	tb.mmY, tb.mmInit = y, true
+	switch {
+	case drag:
+		return .18
+	case hover || a.prefs.Int(pMmSlider, 0) == 1:
+		return .10
+	}
+	if remaining := tb.mmAt.Add(mmThumbIdle).Sub(now); !tb.mmAt.IsZero() && remaining > 0 {
+		c.After(remaining)
+		return .05
+	}
+	return 0
+}
+
 func (a *App) minimap(c *ui.Context, tb *ideTab) {
+	mmW := a.mmWidth(tb)
+	if mmW == 0 {
+		return
+	}
 	t := a.tk
 	st := tb.st
-	mmW := a.mmWidth(tb)
 	n := tb.buf.LineCount()
 	info := a.overlayInfo(tb)
 	wordLines := tb.currentWordHighlights().lines
@@ -194,36 +280,19 @@ func (a *App) minimap(c *ui.Context, tb *ideTab) {
 	if !a.prefs.Bool(pMmGit, true) {
 		git = nil
 	}
-	box := ui.Box(c).Key("mm-" + tb.id).Width(mmW + mmRulW).FillHeight().Shrink(0).Clip().KeepFocus()
+	box := ui.Box(c).Key("mm-" + tb.id).Width(mmW).FillHeight().Shrink(0).Clip().KeepFocus()
 	pointer := ui.Local(box, "pointer", func() mmPointer { return mmPointer{} })
-	box.HandleInput(func(ev ui.InputEvent) bool { return pointer.input(a, tb, mmW, ev) })
-	x, y, over := box.PointerPosition()
-	over = box.Hovered() && over
-	dragMap := pointer.dragging && !pointer.ruler
-	barState := ui.ScrollbarState{Hovered: over && x >= mmW && !dragMap, Dragging: pointer.dragging && pointer.ruler}
-	showBar := a.showEditorScrollbar(c, tb, pointer, barState.Hovered || barState.Dragging)
-	hoverMap := over && x < mmW && !barState.Dragging
-	showMap := a.prefs.Int(pMmSlider, 0) == 1 || hoverMap || dragMap
+	box.HandleInput(func(ev ui.InputEvent) bool { return pointer.input(tb, ev) })
+	_, y, over := box.PointerPosition()
+	hoverMap := box.Hovered() && over
+	opacity := a.mmViewportOpacity(c, tb, hoverMap, pointer.dragging)
 	box.Draw(func(p *ui.Painter, r ui.Rect) {
-		bar := a.editorScrollbar(st)
-		bar.Box = r
-		a.drawEditorMarks(p, tb, bar, git, info.found, wordLines)
-		if showBar {
-			p.ScrollbarThumb(bar, barState)
-		}
-		if mmW == 0 {
-			return
-		}
-		g := mmGeometry(st, n, bar)
+		g, total := mmGeometry(st, n, r.H)
 		y0 := r.Y + mmPad - g.off // 内容比框高时,地图内容随滚动比例上移
 		first := max(int(g.off/mmRowH)-1, 0)
 		last := min(int((g.off+g.visH)/mmRowH)+2, n) // 只画框里看得见的行
-		if showMap && bar.Scrolls() {
-			shade := t.Tx1.Alpha(.10)
-			if dragMap {
-				shade = t.Tx1.Alpha(.18)
-			}
-			p.Fill(ui.Rect{X: r.X, Y: r.Y + mmPad + g.top, W: mmW, H: g.h}, shade, 0)
+		if opacity > 0 && total > r.H {
+			p.Fill(ui.Rect{X: r.X, Y: r.Y + mmPad + g.top, W: mmW, H: g.h}, t.Tx1.Alpha(opacity), 0)
 		}
 		hoverLine := int((y - mmPad + g.off) / mmRowH)
 		if hoverMap && y >= mmPad && hoverLine >= 0 && hoverLine < n {
@@ -285,6 +354,14 @@ func (a *App) minimap(c *ui.Context, tb *ideTab) {
 				}
 				w := float32(rn.b-rn.a) * mmChar
 				p.Fill(ui.Rect{X: r.X + x, Y: y0 + float32(i)*mmRowH, W: min(w, right-x), H: 2}, col, 1)
+			}
+		}
+		if line := st.CursorPos().Line; line >= first && line < last {
+			p.Fill(ui.Rect{X: r.X, Y: y0 + float32(line)*mmRowH, W: mmW, H: 1}, t.Ac.Alpha(.8), 0)
+		}
+		for _, d := range st.Diagnostics() {
+			if line := text.LineOf(d.Start); line >= first && line < last {
+				p.Fill(ui.Rect{X: r.X + mmW - 4, Y: y0 + float32(line)*mmRowH, W: 4, H: 2}, st.Theme.SeverityColor(d.Severity), 0)
 			}
 		}
 	})
