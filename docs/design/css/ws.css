@@ -82,7 +82,7 @@
 /* ───────── 代码区:折叠、Git 竖条、断点、CodeLens、粘性滚动、同词高亮 ───────── */
 .code { position: relative; }
 .code .gut { width: 54px; }
-.code .gut .ln, .code .src .ln { height: 20px; white-space: pre; position: relative; }
+.code .gut .ln, .code .src .ln { position: relative; }
 .code .gut .ln { padding-right: 12px; display: block; }
 .code .gut .ln.cur { color: var(--tx-1); }
 .code .gut .ln.ga { box-shadow: inset -3px 0 var(--ok); } .code .gut .ln.gm { box-shadow: inset -3px 0 var(--info); } .code .gut .ln.gd::after { content: ""; position: absolute; right: 0; bottom: -2px; border: 4px solid transparent; border-left-color: var(--err); }
@@ -165,7 +165,7 @@
 .dvr .dvc.del .tx mark.wd, .uni .del mark.wd { background: color-mix(in srgb, var(--err) 32%, transparent); }
 .dv-hunk { height: 22px; display: flex; align-items: center; gap: 2px; padding: 0 6px 0 10px; color: var(--tx-3); font: 11px var(--font-ui); background: var(--bg-sunken); box-shadow: inset 0 1px var(--bd-1), inset 0 -1px var(--bd-1); }
 .dv-hunk .btn { height: 18px; padding: 0 6px; font-size: var(--fs-ctl); } .dv-hunk .st { color: var(--ac-tx); }
-.uni .ur { display: flex; font: 12px/20px var(--font-mono); white-space: pre; }
+.uni .ur { display: flex; white-space: pre; }
 .uni .ur .no { width: 42px; text-align: right; padding-right: 8px; color: var(--tx-4); flex: none; } .uni .ur .no2 { width: 42px; }
 .uni .ur .sg { width: 14px; text-align: center; color: var(--tx-4); flex: none; } .uni .ur .tx { flex: 1; min-width: 0; overflow: hidden; }
 .uni .ur.add { background: var(--diff-add); } .uni .ur.del { background: var(--diff-del); } .uni .ur.add .sg { color: var(--ok); } .uni .ur.del .sg { color: var(--err); }

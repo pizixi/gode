@@ -169,7 +169,7 @@ func (a *App) diffTab(c *ui.Context, tb *ideTab) {
 	a.syncDiffAnns(tb)
 	dv.Theme = a.editorTheme()
 	dv.Bindings = a.editorBindings
-	dv.Font = codeUIFont(12)
+	dv.Font, dv.LineHeight = a.editorTypography()
 	dv.Wrap = a.prefs.Bool(pEdWrap, false) // 与编辑器同一个「自动换行」偏好
 	narrow := a.wsNarrow()
 	dv.Layout = a.diffLayout(tb, narrow)

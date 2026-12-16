@@ -50,10 +50,10 @@
 /* ───────── IDE:差异 / 搜索 / 图谱 / 问题 ───────── */
 .dv-bar { height: 30px; padding: 0 8px 0 12px; display: flex; align-items: center; gap: 7px; flex: none; box-shadow: inset 0 -1px var(--bd-1); }
 .dv-wrap { flex: 1; min-height: 0; display: flex; overflow: hidden; }
-.dv { flex: 1; min-width: 0; overflow: hidden; font: 12px/20px var(--font-mono); }
+.dv { flex: 1; min-width: 0; overflow: hidden; }
 .dv-head { display: grid; grid-template-columns: 1fr 1fr; height: 22px; align-items: center; font: var(--fs-cap)/1 var(--font-ui); color: var(--tx-3); box-shadow: inset 0 -1px var(--bd-1); }
 .dv-head span { padding: 0 12px; } .dv-head span + span, .dvr .dvc + .dvc { border-left: 1px solid var(--bd-1); }
-.dvr { display: grid; grid-template-columns: 1fr 1fr; } .dvc { height: 20px; display: flex; white-space: pre; min-width: 0; overflow: hidden; }
+.dvr { display: grid; grid-template-columns: 1fr 1fr; } .dvc { height: var(--editor-line-height, 20px); display: flex; white-space: pre; min-width: 0; overflow: hidden; }
 .dvc .no { width: 36px; text-align: right; padding-right: 9px; color: var(--tx-4); flex: none; } .dvc .tx { flex: 1; min-width: 0; overflow: hidden; }
 .dvc.add { background: var(--diff-add); box-shadow: inset 2px 0 var(--ok); } .dvc.del { background: var(--diff-del); box-shadow: inset 2px 0 var(--err); }
 .dvc.e { background: repeating-linear-gradient(135deg, transparent 0 4px, var(--fill-1) 4px 5px); }

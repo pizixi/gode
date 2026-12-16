@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"gode/internal/prefs"
 	"gode/internal/workspace"
@@ -48,6 +49,41 @@ func TestHunkStageAndRevert(t *testing.T) {
 		if p := a.hunkPatch(tb, hs[0]); !strings.HasPrefix(p, "--- a/src/router.rs") || !strings.Contains(p, "@@") {
 			t.Fatalf("补丁格式不对:%q", p)
 		}
+	}
+}
+
+func TestDiffFollowsEditorFont(t *testing.T) {
+	a, tt := demoIDE(t)
+	source := a.ide.cur()
+	a.setEditorFont(18)
+	t.Cleanup(a.resetEditorFont)
+	a.openInlineDiff(source, 17)
+	tt.Frame()
+	if source.inline == nil || source.inline.change == nil {
+		t.Fatal("未打开行内差异")
+	}
+	inline := source.inline.change.dv
+	if source.st.Font.Size != 18 || inline.Font != source.st.Font || inline.LineHeight != source.st.LineHeight {
+		t.Fatal("行内差异应沿用当前编辑器的字体与行高")
+	}
+	source.closeInline()
+	a.openDiffKind(dkWork, source.path, true)
+	tab := a.ide.cur()
+	a.focusEditor = tab
+	tt.Frame()
+	if tab.dv == nil || tab.dv.Font != source.st.Font || tab.dv.LineHeight != source.st.LineHeight {
+		t.Fatal("打开工作区差异时应使用编辑器的字体与行高")
+	}
+	tab.lay = 2
+	a.setEditorFont(21)
+	tt.Frame()
+	if tab.dv.Layout != editor.DiffUnified || tab.dv.Font.Size != 21 {
+		t.Fatal("已打开的统一差异应跟随字号修改")
+	}
+	tt.Key(ui.Cmd, ui.Key0)
+	tt.Frame()
+	if tab.dv.Font.Size != edFontDefault || a.prefs.Has(pEdFont) {
+		t.Fatal("在差异视图重置字号应同步恢复编辑器默认值")
 	}
 }
 

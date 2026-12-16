@@ -30,6 +30,16 @@ func codeUIFont(size float32) ui.Font {
 	return ui.Font{Family: theme.CodeFont(), Size: size, Features: theme.CodeFeatures()}
 }
 
+// 正文和文本差异共用字号、字体链、连字及相对行高。
+func (a *App) editorTypography() (ui.Font, float32) {
+	size := a.prefs.Int(pEdFont, edFontDefault)
+	return codeUIFont(float32(size)), edLineH / 12
+}
+
+func (t *ideTab) canZoomCode() bool {
+	return t != nil && (t.st != nil || t.dv != nil && t.imgd == nil)
+}
+
 // codeFamilyForTerm 返回终端「没单独选过字体」时跟随的字体链(= 编辑器代码字体链,不含末尾系统等宽兜底)。
 func (a *App) codeFamilyForTerm() string {
 	if p := a.codeFamilyPref(); p != "" {

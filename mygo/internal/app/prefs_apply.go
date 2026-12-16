@@ -97,9 +97,7 @@ func (a *App) applyEditorPrefs(tb *ideTab) {
 	if st == nil {
 		return
 	}
-	size := a.prefs.Int(pEdFont, edFontDefault)
-	// 没改过字号时也要显式写成默认值,不依赖库自带的默认
-	st.Font = codeUIFont(float32(size))
+	st.Font, st.LineHeight = a.editorTypography()
 	a.ensureProjectRules(tb)
 	indent := a.editorIndent(tb)
 	st.Indent, st.TabSize = indent.Style, indent.Width

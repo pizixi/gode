@@ -195,13 +195,15 @@ func (a *App) palCommands() (cmds []palItem, common map[int]bool) {
 		add("cols", "Markdown：并排预览", "", "在另一分栏实时预览当前文件，继续编辑源码。", func() { a.splitMarkdown(tb) })
 		add("code", "Markdown:切换预览 / 源码", "", "当前 Markdown 标签在渲染后直接编辑与源码之间切换,两边读写同一份文本。", a.toggleMdView)
 	}
+	if a.ide.cur().canZoomCode() {
+		add("search", "编辑器:放大字号", "⌘+", "编辑器字号 +1(最大 24 px)。", func() { a.setEditorFont(a.prefs.Int(pEdFont, edFontDefault) + 1) })
+		add("search", "编辑器:缩小字号", "⌘-", "编辑器字号 −1(最小 9 px)。", func() { a.setEditorFont(a.prefs.Int(pEdFont, edFontDefault) - 1) })
+		add("refresh", "编辑器:重置字号", "⌘0", "把编辑器字号恢复为默认的 13 px。", a.resetEditorFont)
+	}
 	if tb := a.ide.cur(); tb != nil && tb.buf != nil && tb.virt == "" && !tb.diff {
 		add("align", "格式化文档", a.shortcutDisplay("format"), "有语言服务器就交给它,否则用内置格式化(Go / JSON / Markdown / 文本)。", a.formatDoc)
 		add("wrap", "切换自动换行", a.shortcutDisplay("wrap"), "编辑器与差异视图共用的偏好 editor.wrap。", a.toggleWrap)
 		add("code", "切换高亮当前所在范围", "", "行号槽竖条标出光标所在的函数 / 方法块;再按一次关闭。", a.toggleScopeHighlight)
-		add("search", "编辑器:放大字号", "⌘+", "编辑器字号 +1(最大 24 px)。", func() { a.setEditorFont(a.prefs.Int(pEdFont, edFontDefault) + 1) })
-		add("search", "编辑器:缩小字号", "⌘-", "编辑器字号 −1(最小 9 px)。", func() { a.setEditorFont(a.prefs.Int(pEdFont, edFontDefault) - 1) })
-		add("refresh", "编辑器:重置字号", "⌘0", "把编辑器字号恢复为默认的 13 px。", a.resetEditorFont)
 		add("list", "转到行…", a.shortcutDisplay("gotoLine"), "在当前文件跳到指定行,支持 行:列。", a.openGotoLine)
 		if a.foldWhy(tb) == "" {
 			add("chevD", "折叠当前块", a.shortcutDisplay("fold"), "折叠光标所在的代码块(函数、类型、括号块、缩进块)。", func() { a.foldRun(tb, editor.Fold, "折叠") })

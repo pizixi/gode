@@ -43,9 +43,10 @@
 #table-cell-detail { max-width: min(560px, 90vw); max-height: 72vh; overflow: auto; }
 
 /* 代码区 */
-.code { display: flex; flex: 1; min-height: 0; overflow: hidden; font: 12px/20px var(--font-mono); }
+.code, .dv, .diff-line { font: var(--editor-size, 12px)/var(--editor-line-height, 20px) var(--font-mono); }
+.code { display: flex; flex: 1; min-height: 0; overflow: hidden; }
 .code .gut { width: 46px; text-align: right; color: var(--tx-4); flex: none; user-select: none; position: relative; }
-.code .gut div, .code .src div { height: 20px; white-space: pre; }
+.code .gut div, .code .src div { height: var(--editor-line-height, 20px); white-space: pre; }
 .code .gut div { padding-right: 12px; }
 .code .gut .cur { color: var(--tx-1); }
 .code .gut .ga { box-shadow: inset -3px 0 var(--ok); } .code .gut .gm { box-shadow: inset -3px 0 var(--info); }

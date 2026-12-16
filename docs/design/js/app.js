@@ -197,6 +197,9 @@
   state.completionChoice = 0;
   state.commandNavigation = params.get('term') === 'commands' || params.get('right') === 'commands';
   state.diffOperation = params.get('operation');
+  const requestedSize = Number(params.get('editor-size'));
+  const editorSize = Number.isInteger(requestedSize) && requestedSize >= 9 && requestedSize <= 24 ? requestedSize : 13;
+  IDE.lineHeight = editorSize * 20 / 12;
   state.paletteLoad = params.get('palette');
   state.paletteQuery = params.get('palette-query') || '';
   state.paletteIgnored = params.get('palette-ignored') === '1';
@@ -234,7 +237,7 @@
       : state.session === 'draft' ? '<div class="draft-note" role="status">已恢复未保存草稿。保存后写入磁盘。</div>' : '';
     return banner + IDE.externalChange(state.external) + (state.session === 'draft-compare' || state.external === 'diff' ? IDE.diffView() : IDE.editor({ ...editorPreview, untitledTabs }));
   };
-  const work = (page) => `<div class="ide-proto-body">${state.scheme === 'c' ? `<aside class="ide-proto-rail">${buttons()}</aside>` : ''}${state.side ? sidebar(page) : ''}<section class="ide-proto-main"><div class="ide-proto-editor-row" style="--right-width:${state.rightWidth}px"><div class="ide-proto-editor">${isEmptyPage(page) ? empty(page) : page === 'merge' ? WS.conflict() : page === 'diff' ? IDE.diffView({ operation: state.diffOperation, sel: !!state.diffOperation }) : ['work', 'search'].includes(page) ? sessionEditor() : IDE.editor({})}</div>${state.rightOpen ? rightPanel(page) : ''}</div>${state.panel || page === 'problems' ? (page === 'welcome' ? `<div class="bpanel"><div class="tabs"><span class="tab on">终端</span>${ib('x', 'sm', '关闭面板', action('panel'))}</div><div class="row t3">打开项目文件夹后可启动终端 ${U.btn('打开文件夹…', 'sm ghost', '', action('empty'))}</div></div>` : IDE.bpanel(page === 'problems' ? 'problems' : 'term', { history: page === 'terminal', reflow: page === 'terminal' && params.get('term') === 'reflow' })) : ''}</section></div>`;
+  const work = (page) => `<div class="ide-proto-body">${state.scheme === 'c' ? `<aside class="ide-proto-rail">${buttons()}</aside>` : ''}${state.side ? sidebar(page) : ''}<section class="ide-proto-main"><div class="ide-proto-editor-row" style="--right-width:${state.rightWidth}px"><div class="ide-proto-editor">${isEmptyPage(page) ? empty(page) : page === 'merge' ? WS.conflict() : page === 'diff' ? IDE.diffView({ operation: state.diffOperation, sel: !!state.diffOperation, unified: params.get('diff-layout') === 'unified' }) : ['work', 'search'].includes(page) ? sessionEditor() : IDE.editor({})}</div>${state.rightOpen ? rightPanel(page) : ''}</div>${state.panel || page === 'problems' ? (page === 'welcome' ? `<div class="bpanel"><div class="tabs"><span class="tab on">终端</span>${ib('x', 'sm', '关闭面板', action('panel'))}</div><div class="row t3">打开项目文件夹后可启动终端 ${U.btn('打开文件夹…', 'sm ghost', '', action('empty'))}</div></div>` : IDE.bpanel(page === 'problems' ? 'problems' : 'term', { history: page === 'terminal', reflow: page === 'terminal' && params.get('term') === 'reflow' })) : ''}</section></div>`;
   const desc = (title, detail, control) => `<div class="set-row"><div class="grow"><div class="m">${title}</div><div class="d">${detail}</div></div>${control}</div>`;
   const restoreLabel = '恢复上次的项目与布局';
   const general = () => `<div class="ide-proto-settings"><div class="f ai jb g2"><h2>通用</h2><button class="btn" ${action('work')}>关闭</button></div><div class="set-grp"><div class="gt">启动与窗口</div><div class="card">
@@ -376,6 +379,8 @@
   function paint() {
     const preview = $('.ide-proto-window');
     const wallpaper = $('.ide-proto-wallpaper');
+    preview.style.setProperty('--editor-size', editorSize + 'px');
+    preview.style.setProperty('--editor-line-height', IDE.lineHeight + 'px');
     preview.style.setProperty('--window-opacity', state.platform === 'opaque' || state.platform === 'win' && state.frostAtLaunch ? 1 : state.opacity / 100);
     preview.classList.toggle('frost', !state.wallpaper && state.frost && (state.platform === 'mac' || state.platform === 'win' && state.frostAtLaunch));
     preview.classList.toggle('has-wallpaper', !!state.wallpaper);
@@ -540,7 +545,7 @@
       }
       if (state.page === 'work' && params.has('inline-diff')) {
         const mode = params.get('inline-diff');
-        const body = mode === 'loading' ? '正在加载差异…' : mode === 'error' ? '无法加载差异，请重试' : '<div class="mono c-err">− self.routes.get(path)</div><div class="mono c-ok">+ self.routes.get(&amp;key)</div>';
+        const body = mode === 'loading' ? '正在加载差异…' : mode === 'error' ? '无法加载差异，请重试' : '<div class="diff-line c-err">− self.routes.get(path)</div><div class="diff-line c-ok">+ self.routes.get(&amp;key)</div>';
         $('.src-wrap')?.insertAdjacentHTML('beforeend', '<div class="ov pop" style="top:145px;left:12px;right:24px;padding:8px"><div class="row"><b class="grow">行内差异</b><button class="btn sm">暂存此块</button><button class="btn sm">还原此块</button><button data-page="diff">查看全部</button><button data-action="hide-inline">关闭</button></div>' + body + '</div>');
       }
       if (state.page === 'work' && state.nav === 'files') {

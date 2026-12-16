@@ -67,8 +67,6 @@ func (a *App) codeView(c *ui.Context, tb *ideTab) {
 	st.Bindings = a.editorBindings
 	st.Theme = a.editorTheme()
 	a.syncBracketLang(tb) // 括号按深度染字色;适用时把 st.Theme 换成带括号色的那份
-	st.Font = codeUIFont(12)
-	st.LineHeight = 20.0 / 12.0
 	a.attachEditor(tb)
 	if st.RenderFindBar == nil { // 记下查找词，迷你地图据此标出命中行
 		st.RenderFindBar = func(c *ui.Context, bar ui.Element, f *editor.FindBar) {
@@ -512,7 +510,7 @@ func (a *App) editorShortcuts(c *ui.Context) bool {
 	if z.focusKnown && z.focus == zoneEditor {
 		a.filesFocus = false
 	}
-	if a.screen != ScreenWork || tb == nil || tb.st == nil || z.focusKnown && z.focus != zoneEditor || a.visibleTerminal(a.termFocusWithin) {
+	if a.screen != ScreenWork || !tb.canZoomCode() || z.focusKnown && z.focus != zoneEditor || a.visibleTerminal(a.termFocusWithin) {
 		if a.ide.ov.kind != "" && c.Shortcut(0, ui.KeyEscape) {
 			a.closeOv()
 			return true
@@ -520,6 +518,14 @@ func (a *App) editorShortcuts(c *ui.Context) bool {
 		return false
 	}
 	switch {
+	case c.Shortcut(ui.Cmd, ui.KeyEqual), c.Shortcut(ui.Cmd|ui.Shift, ui.KeyEqual):
+		a.setEditorFont(a.prefs.Int(pEdFont, edFontDefault) + 1)
+	case c.Shortcut(ui.Cmd, ui.KeyMinus):
+		a.setEditorFont(a.prefs.Int(pEdFont, edFontDefault) - 1)
+	case c.Shortcut(ui.Cmd, ui.Key0):
+		a.resetEditorFont()
+	case tb.st == nil: // 文本差异只共用字号快捷键。
+		return false
 	case a.shortcutHit(c, "goDef"):
 		a.goDef()
 	case a.shortcutHit(c, "findRefs"):
@@ -542,12 +548,6 @@ func (a *App) editorShortcuts(c *ui.Context) bool {
 		}
 	case a.shortcutHit(c, "format"):
 		a.formatDoc()
-	case c.Shortcut(ui.Cmd, ui.KeyEqual), c.Shortcut(ui.Cmd|ui.Shift, ui.KeyEqual):
-		a.setEditorFont(a.prefs.Int(pEdFont, edFontDefault) + 1)
-	case c.Shortcut(ui.Cmd, ui.KeyMinus):
-		a.setEditorFont(a.prefs.Int(pEdFont, edFontDefault) - 1)
-	case c.Shortcut(ui.Cmd, ui.Key0):
-		a.resetEditorFont()
 	case a.shortcutHit(c, "wrap"):
 		a.toggleWrap()
 	case a.shortcutHit(c, "codeAction"):

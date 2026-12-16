@@ -124,6 +124,7 @@
     ['单击打开预览标签', '设置 → 编辑器 → 文件树。默认开启：单击未打开的文件复用预览位，双击保留；关闭时单击直接打开为普通标签。设置立即生效并自动保存，不改变其他入口。预览：#page=editor-settings；关闭态：#page=editor-settings&amp;file-preview=0。开发版：GODE_SCREEN=settings GODE_TAB=editor；演示关闭态：GODE_ED=filepreview:off。', '已实现 · 未实机测试'],
   ];
   const diff = [
+    ['差异字号跟随编辑器', '源代码管理的左右、统一、行内差异共用编辑器字号与行高。调整字号后已打开的差异同步更新，聚焦文本差异时可从命令面板或用 Ctrl/⌘ 加 +、− 或 0 放大、缩小或恢复默认 13 px。预览 #page=diff&amp;editor-size=18，可加 &amp;diff-layout=unified。行内预览 #page=work&amp;inline-diff=show&amp;editor-size=18。演示版 GODE_ED=scm,diff:src/router.rs。', '已实现 · 未测试'],
     ['关闭差异', '关闭或替换差异标签时清除它的行选择引用，未完成的差异读取可取消，不影响已经开始的写入。', '已实现 · 未测试'],
     ['后台加载差异', '先打开标签，最多并行读取两个差异；只定期刷新可见差异，复用未变化的差异注解。两侧各最多读取 8 MiB，项目切换可取消 Git 读取。设置中的大小上限提供继续入口，加载失败提供重试。预览：#page=diff&amp;operation=loading、large 或 load-error；演示版：GODE_ED=diff-load:loading、large 或 error。', '已实现 · 未实机测试'],
     ['按块与按行操作', '在后台校验暂存区和工作区，再写入选中的差异。显示进行中、版本过期或写入失败，失败时保留选区。预览：#page=diff&amp;operation=busy、stale 或 error；演示版：GODE_ED=diff-operation:对应状态。', '已实现 · 未实机测试'],

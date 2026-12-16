@@ -119,7 +119,7 @@ fn normalize(path: &str) -> String {
   const mark = (html, word, cls) => html.split(/(<[^>]+>)/).map(s => s[0] === '<' ? s : s.replace(new RegExp('\\b' + word + '\\b', 'g'), `<span class="${cls}">${word}</span>`)).join('');
   const hl = (s) => s.replace(/match_path/g, '<mark class="hit">match_path</mark>');
   /** 第 n 行(1 起)顶边的像素:CodeLens 占 16px,出现在它所属行的上方 */
-  const ytop = (n) => (n - 1) * 20 + (IDE.lens ? Object.keys(LENS).filter(k => +k <= n).length * 16 : 0);
+  const ytop = (n) => (n - 1) * IDE.lineHeight + (IDE.lens ? Object.keys(LENS).filter(k => +k <= n).length * 16 : 0);
   const tgl = (t, on, tip) => `<span class="tgl ${on ? 'on' : ''}" ${tip ? `data-tip="${tip}"` : ''}>${t}</span>`;
 
   /* ───────── 差异数据:两个改动块,行内词级高亮 ───────── */
@@ -177,7 +177,8 @@ fn normalize(path: &str) -> String {
     const code = map.parentElement, viewport = map.querySelector('.vp');
     const src = code.querySelector('.src'), gutter = code.querySelector('.gut > div');
     if (preview === 'compact') map.hidden = true;
-    const maxY = Math.max(0, src.offsetHeight - 20);
+    const lineHeight = IDE.lineHeight;
+    const maxY = Math.max(0, src.offsetHeight - lineHeight);
     let y = -parseFloat(src.style.marginTop || 0), timer;
     const reveal = () => {
       map.classList.add('scrolling');
@@ -187,8 +188,8 @@ fn normalize(path: &str) -> String {
     const position = offset => {
       y = Math.max(0, Math.min(maxY, offset));
       src.style.transform = gutter.style.transform = 'translateY(' + -y + 'px)';
-      viewport.style.top = 4 + y / 20 * 3.5 + 'px';
-      viewport.style.height = code.clientHeight / 20 * 3.5 + 'px';
+      viewport.style.top = 4 + y / lineHeight * 3.5 + 'px';
+      viewport.style.height = code.clientHeight / lineHeight * 3.5 + 'px';
     };
     const active = preview === 'active' || preview === 'compact';
     src.style.marginTop = gutter.style.marginTop = '0';
@@ -196,7 +197,7 @@ fn normalize(path: &str) -> String {
     if (active) reveal();
     code.addEventListener('wheel', event => {
       if (event.ctrlKey || event.shiftKey || !event.deltaY) return;
-      const next = y + event.deltaY * (event.deltaMode === 1 ? 20 : 1);
+      const next = y + event.deltaY * (event.deltaMode === 1 ? lineHeight : 1);
       if (next < 0 && !y || next > maxY && y === maxY) return;
       event.preventDefault();
       position(next);
@@ -205,13 +206,13 @@ fn normalize(path: &str) -> String {
     map.onpointerdown = event => {
       if (event.button !== 0) return;
       map.setPointerCapture(event.pointerId);
-      const target = (event.clientY - map.getBoundingClientRect().top - 4) / 3.5 * 20;
+      const target = (event.clientY - map.getBoundingClientRect().top - 4) / 3.5 * lineHeight;
       if (target < y || target > y + code.clientHeight) {
         position(target < src.offsetHeight ? target - code.clientHeight / 2 : maxY);
       }
       const start = y;
       map.onpointermove = ev => {
-        position(start + (ev.clientY - event.clientY) / 3.5 * 20);
+        position(start + (ev.clientY - event.clientY) / 3.5 * lineHeight);
         reveal();
       };
       map.onlostpointercapture = () => { map.onpointermove = null; reveal(); };

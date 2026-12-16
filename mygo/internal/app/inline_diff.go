@@ -194,7 +194,7 @@ func (a *App) inlineDiffView(c *ui.Context, tab *ideTab) {
 			return
 		}
 		change.dv.Theme = a.editorTheme()
-		change.dv.Font = codeUIFont(12)
+		change.dv.Font, change.dv.LineHeight = st.Font, st.LineHeight
 		editor.DiffView(c.Key("inline-compare"), change.dv).Grow(1).MinHeight(0).FillWidth()
 	})
 }
