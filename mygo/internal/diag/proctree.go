@@ -2,10 +2,12 @@ package diag
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -28,7 +30,7 @@ var (
 	procList []ChildProc
 )
 
-// ChildProcs 返回最近一次采样的子进程(最新在前)。
+// ChildProcs 返回最近一次采样的子进程，按常驻内存从高到低排列。
 func ChildProcs() []ChildProc {
 	procMu.Lock()
 	defer procMu.Unlock()
@@ -37,6 +39,18 @@ func ChildProcs() []ChildProc {
 
 func RefreshChildProcs() {
 	defer SpanSlow("diag", "查询子进程", 500*time.Millisecond)()
+	out, err := platformChildProcs()
+	if err != nil {
+		L("diag").Warn("查询子进程失败", "err", err)
+		return
+	}
+	slices.SortFunc(out, func(a, b ChildProc) int { return cmp.Or(cmp.Compare(b.RSS, a.RSS), cmp.Compare(a.PID, b.PID)) })
+	procMu.Lock()
+	procList = out
+	procMu.Unlock()
+}
+
+func psChildProcs() ([]ChildProc, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "ps", "-ax", "-o", "pid=,ppid=,pcpu=,rss=,command=")
@@ -47,7 +61,7 @@ func RefreshChildProcs() {
 	raw, err := cmd.Output()
 	logger.Debug("子进程查询结束", "退出码", cmd.ProcessState.ExitCode(), "耗时", time.Since(startedAt), "错误", err)
 	if err != nil {
-		return
+		return nil, err
 	}
 	type row struct {
 		pid, ppid int
@@ -101,9 +115,7 @@ func RefreshChildProcs() {
 			Cmd:  trimCmd(r.cmd),
 		})
 	}
-	procMu.Lock()
-	procList = out
-	procMu.Unlock()
+	return out, nil
 }
 
 func classifyCmd(cmd string) string {
