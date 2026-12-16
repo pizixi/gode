@@ -1,6 +1,8 @@
 package app
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"gode/internal/diag"
@@ -20,6 +22,45 @@ type gitInfo struct {
 	err   error
 	blame []vcs.BlameLine
 	log   []vcs.Commit
+	used  time.Time
+	limit int
+	bytes int
+}
+
+// 为两个正在显示的分栏保留追溯，其余按访问时间淘汰。估算包括每行结构和去重前的字符串。
+func (a *App) trimGitInfo() {
+	var total int
+	for _, info := range a.gi {
+		total += info.bytes
+	}
+	for len(a.gi) > 64 || total > 16<<20 {
+		var oldest *gitInfo
+		var victim string
+		for path, g := range a.gi {
+			if g.busy || path == a.ide.active || path == a.ide.active2 {
+				continue
+			}
+			if oldest == nil || g.used.Before(oldest.used) {
+				oldest, victim = g, path
+			}
+		}
+		if oldest == nil {
+			return
+		}
+		total -= oldest.bytes
+		delete(a.gi, victim)
+	}
+}
+
+func gitInfoBytes(lines []vcs.BlameLine, log []vcs.Commit) int {
+	total := cap(lines)*72 + cap(log)*112
+	for _, line := range lines {
+		total += len(line.Hash) + len(line.Author) + len(line.When) + len(line.Summary)
+	}
+	for _, commit := range log {
+		total += len(commit.Hash) + len(commit.Author) + len(commit.When) + len(commit.Subject)
+	}
+	return total
 }
 
 func (a *App) headKey() string {
@@ -41,27 +82,49 @@ func (a *App) gitInfoFor(p string) *gitInfo {
 	if a.gi == nil {
 		a.gi = map[string]*gitInfo{}
 	}
-	lim := a.gitInfoLimit(p)
-	key := p + "@" + a.headKey() + "#" + itoa(lim)
-	g := a.gi[p]
-	if g != nil && (g.key == key || g.busy) {
-		return g
+	lim := 0
+	if a.ide.sections["时间线"] && a.timelineSubject() == p {
+		lim = a.gitInfoLimit(p)
 	}
+	key := a.headKey()
+	g := a.gi[p]
 	if g == nil {
 		g = &gitInfo{}
 		a.gi[p] = g
+	} else if g.busy || g.key == key && g.limit >= lim {
+		g.used = a.now()
+		return g
 	}
+	prior := g.blame
+	if g.key != key {
+		prior = nil
+	}
+	g.used = a.now()
 	g.key, g.busy = key, true
 	a.bg("git.file", func() func() {
-		lg, lerr := repo.FileLog(rel, lim)
-		bl, err := repo.Blame(rel)
+		defer diag.SpanSlow("vcs", "查看文件追溯", 300*time.Millisecond)()
+		bl := prior
+		if bl == nil {
+			bl, _ = repo.Blame(rel)
+		}
+		var lg []vcs.Commit
+		var lerr error
+		if lim > 0 || len(bl) == 0 {
+			lim = max(lim, 1)
+			lg, lerr = repo.FileLog(rel, lim)
+		}
+		bytes := gitInfoBytes(bl, lg)
 		return func() {
+			if a.gi[p] != g {
+				return
+			}
 			g.busy, g.err = false, lerr
-			g.log = lg
-			if err != nil || len(bl) == 0 {
+			g.log, g.limit, g.bytes = lg, lim, bytes
+			if len(bl) == 0 {
 				bl = nil // 没有追溯数据(演示仓库):由 blameLine 用历史兜底
 			}
 			g.blame = bl
+			a.trimGitInfo()
 		}
 	})
 	return g

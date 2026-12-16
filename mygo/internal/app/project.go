@@ -124,6 +124,7 @@ func (a *App) switchProjectFS(fs workspace.FS, git map[string]string, head func(
 	}
 	a.filesFocus, a.treeClip, a.fo = false, fileTreeClip{}, fileOp{}
 	a.headC.reset()
+	a.gi = nil
 	a.closeTerm()
 	a.termRen = termRen{}
 	a.ide.termTabSt, a.ide.termTabIx, a.ide.termTabW = ui.ScrollState{}, -1, nil
@@ -141,7 +142,12 @@ func (a *App) headOfRepo(p string) (string, bool) {
 	if r == nil {
 		return "", false
 	}
-	return a.headShow(p, func() (string, bool) { return r.Show("HEAD", rel) })
+	return a.headShow(p, func() (string, bool) {
+		if cli, ok := r.(*vcs.CLI); ok {
+			return cli.HeadText(rel, workspace.MaxRead)
+		}
+		return r.Show("HEAD", rel)
+	})
 }
 
 // isCurProject 侧栏的某个项目是不是当前项目(演示按沙盒名,真实按目录)。

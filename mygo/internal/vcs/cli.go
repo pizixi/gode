@@ -98,6 +98,12 @@ func (r *CLI) gitRunBounded(parent context.Context, quiet bool, timeout time.Dur
 	return out.data.String(), nil
 }
 
+// HeadText 获取行号槽基线，区分空文件和缺少文件。
+func (r *CLI) HeadText(path string, limit int) (string, bool) {
+	out, err := r.gitRunBounded(context.Background(), true, 5*time.Second, limit, "show", "HEAD:"+path)
+	return out, err == nil
+}
+
 // ReadBlob 读指定树或暂存区中的文件，超限或取消时终止读取。
 func (r *CLI) ReadBlob(ctx context.Context, rev, path string, limit int) (string, error) {
 	out, err := r.gitRunBounded(ctx, true, 5*time.Second, limit, "show", rev+":"+path)

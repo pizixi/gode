@@ -82,7 +82,7 @@ func (r *CLI) FileLog(p string, n int) ([]Commit, error) {
 }
 
 func (r *CLI) Blame(p string) ([]BlameLine, error) {
-	out, err := r.gitRaw(15*time.Second, "blame", "--porcelain", "-w", "--", p)
+	out, err := r.gitRunBounded(context.Background(), false, 15*time.Second, 16<<20, "blame", "--porcelain", "-w", "--", p)
 	if err != nil {
 		return nil, err
 	}
@@ -94,18 +94,18 @@ func parseBlame(out string) []BlameLine {
 	info := map[string]BlameLine{}
 	var lines []BlameLine
 	var cur BlameLine
-	for _, ln := range strings.Split(out, "\n") {
+	for ln := range strings.SplitSeq(out, "\n") {
 		switch {
 		case strings.HasPrefix(ln, "\t"):
 			lines = append(lines, cur)
 		case strings.HasPrefix(ln, "author "):
-			cur.Author = strings.TrimPrefix(ln, "author ")
+			cur.Author = strings.Clone(strings.TrimPrefix(ln, "author "))
 		case strings.HasPrefix(ln, "author-time "):
 			if sec, err := strconv.ParseInt(strings.TrimPrefix(ln, "author-time "), 10, 64); err == nil {
 				cur.When = zhRelative(relativeFrom(time.Unix(sec, 0)))
 			}
 		case strings.HasPrefix(ln, "summary "):
-			cur.Summary = strings.TrimPrefix(ln, "summary ")
+			cur.Summary = strings.Clone(strings.TrimPrefix(ln, "summary "))
 			info[cur.Hash] = cur
 		default:
 			f := strings.Fields(ln)
@@ -113,7 +113,7 @@ func parseBlame(out string) []BlameLine {
 				if known, ok := info[f[0]]; ok {
 					cur = known
 				} else {
-					cur = BlameLine{Hash: f[0], Uncommitted: strings.Trim(f[0], "0") == ""}
+					cur = BlameLine{Hash: strings.Clone(f[0]), Uncommitted: strings.Trim(f[0], "0") == ""}
 				}
 			}
 		}

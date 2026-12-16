@@ -15,8 +15,9 @@ import (
 //   - 切项目 / 切活动仓库 / 换文件系统时清空;
 //   - 再加一个 TTL 兜底,多根时非活动仓库的 HEAD 变化也会在 TTL 内被发现。
 const (
-	headCacheTTL = 10 * time.Second
-	headCacheMax = 256 // 条目上限,超过就整体清空(只缓存打开过的文件,正常用不到)
+	headCacheTTL   = 10 * time.Second
+	headCacheMax   = 256
+	headCacheBytes = 16 << 20
 )
 
 type headEntry struct {
@@ -30,6 +31,9 @@ type headCache struct {
 	tip        string
 	entries    map[string]headEntry
 	pending    map[string]bool
+	used       map[string]uint64
+	stamp      uint64
+	bytes      int
 }
 
 func (h *headCache) lookup(key, tip string, now time.Time) (headEntry, bool) {
@@ -38,6 +42,10 @@ func (h *headCache) lookup(key, tip string, now time.Time) (headEntry, bool) {
 		h.tip = tip
 	}
 	entry, found := h.entries[key]
+	if found {
+		h.stamp++
+		h.used[key] = h.stamp
+	}
 	if found && now.Sub(entry.at) <= headCacheTTL || h.pending[key] {
 		return entry, false
 	}
@@ -58,10 +66,28 @@ func (h *headCache) finish(key, tip string, generation uint64, entry headEntry) 
 		return false
 	}
 	delete(h.pending, key)
-	if _, found := h.entries[key]; h.entries == nil || !found && len(h.entries) >= headCacheMax {
+	if h.entries == nil {
 		h.entries = make(map[string]headEntry)
+		h.used = make(map[string]uint64)
 	}
+	if len(entry.content) > headCacheBytes {
+		entry.content, entry.ok = "", false
+	}
+	h.bytes += len(entry.content) - len(h.entries[key].content)
 	h.entries[key] = entry
+	h.stamp++
+	h.used[key] = h.stamp
+	for len(h.entries) > headCacheMax || h.bytes > headCacheBytes {
+		oldest := key
+		for k, stamp := range h.used {
+			if stamp < h.used[oldest] {
+				oldest = k
+			}
+		}
+		h.bytes -= len(h.entries[oldest].content)
+		delete(h.entries, oldest)
+		delete(h.used, oldest)
+	}
 	return true
 }
 
@@ -69,6 +95,7 @@ func (h *headCache) finish(key, tip string, generation uint64, entry headEntry) 
 func (h *headCache) reset() {
 	h.generation++
 	h.tip, h.entries, h.pending = "", nil, nil
+	h.bytes, h.used = 0, nil
 }
 
 // headTip 活动仓库当前已知的最新提交哈希;仓库状态还没读完时为空。

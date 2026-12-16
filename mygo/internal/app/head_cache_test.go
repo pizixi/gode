@@ -1,9 +1,30 @@
 package app
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
+
+func TestHeadCacheBudget(t *testing.T) {
+	var cache headCache
+	now := time.Now()
+	store := func(key string) {
+		cache.lookup(key, "head", now)
+		cache.finish(key, "head", cache.generation, headEntry{content: strings.Repeat("x", headCacheBytes/2), at: now, ok: true})
+	}
+	store("a")
+	store("b")
+	cache.lookup("a", "head", now)
+	store("c")
+	if !cache.entries["a"].ok || cache.entries["b"].ok || cache.bytes > headCacheBytes {
+		t.Fatal("应按访问顺序淘汰基线")
+	}
+	cache.reset()
+	if cache.bytes != 0 || len(cache.used) != 0 {
+		t.Fatal("切换仓库应释放预算")
+	}
+}
 
 func TestHeadCacheRefreshAndProjectSwitch(t *testing.T) {
 	var cache headCache

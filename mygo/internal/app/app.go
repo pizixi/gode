@@ -235,6 +235,7 @@ func (a *App) retheme() {
 
 func (a *App) SetRepo(repo vcs.Repo) {
 	a.headC.reset()
+	a.gi = nil
 	a.repo, a.branch = repo, ""
 	if repo != nil {
 		a.branch = repo.Current()
