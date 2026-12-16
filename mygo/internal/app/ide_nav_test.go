@@ -101,13 +101,14 @@ func TestRefsAndRename(t *testing.T) {
 		t.Fatalf("引用面板没有打开 / 数量不对:%q %+v", d.bottomTab, d.refs)
 	}
 	readme, _ := d.fs.Read("README.md")
+	original := d.cur().buf.String()
 	a.requestRename("normalize", "canonical", true)
 	if !a.pd.open || a.pd.ok == nil || strings.Contains(d.cur().buf.String(), "canonical") {
 		t.Fatal("预览应等用户确认后再修改")
 	}
 	a.pd.ok()
-	if n := len(d.findRefs("normalize")); n != len(refs)-3 {
-		t.Fatalf("重命名只能修改演示定义及调用，实际剩余 %d 处", n)
+	if got := d.cur().buf.String(); got != strings.ReplaceAll(original, "normalize", "canonical") {
+		t.Fatalf("重命名应准确修改演示定义和调用，得到 %q", got)
 	}
 	if after, _ := d.fs.Read("README.md"); after != readme || len(d.findRefs("canonical")) != 3 {
 		t.Fatal("同名说明文字也被修改或修改范围有误")

@@ -88,7 +88,12 @@ func (a *App) rankedPaletteFiles(q string) []scored {
 		if score < 0 {
 			continue
 		}
-		if fuzzyScore(query, path[strings.LastIndexByte(path, '/')+1:]) >= 0 {
+		base := path[strings.LastIndexByte(path, '/')+1:]
+		if strings.EqualFold(q, path) {
+			score += 1000
+		} else if strings.EqualFold(q, base) {
+			score += 500
+		} else if fuzzyScore(query, base) >= 0 {
 			score += 20
 		}
 		if count < len(best) {
