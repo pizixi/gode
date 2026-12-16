@@ -699,9 +699,10 @@ func (c *Client) Rename(uri string, p Position, newName string) (map[string][]Te
 		out = map[string][]TextEdit{}
 	}
 	for _, dc := range raw.DocumentChanges {
-		if dc.TextDocument.URI != "" {
-			out[dc.TextDocument.URI] = append(out[dc.TextDocument.URI], dc.Edits...)
+		if dc.TextDocument.URI == "" {
+			return nil, errors.New("重命名包含尚未支持的文件操作")
 		}
+		out[dc.TextDocument.URI] = append(out[dc.TextDocument.URI], dc.Edits...)
 	}
 	return out, nil
 }

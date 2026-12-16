@@ -100,15 +100,60 @@ func TestRefsAndRename(t *testing.T) {
 	if d.bottomTab != "refs" || d.refs == nil || len(d.refs.items) < 3 {
 		t.Fatalf("引用面板没有打开 / 数量不对:%q %+v", d.bottomTab, d.refs)
 	}
-	a.applyRename("normalize", "canonical")
-	if n := len(d.findRefs("normalize")); n != 0 {
-		t.Fatalf("重命名后旧名还剩 %d 处", n)
+	readme, _ := d.fs.Read("README.md")
+	a.requestRename("normalize", "canonical", true)
+	if !a.pd.open || a.pd.ok == nil || strings.Contains(d.cur().buf.String(), "canonical") {
+		t.Fatal("预览应等用户确认后再修改")
 	}
-	if n := len(d.findRefs("canonical")); n != len(refs) {
-		t.Fatalf("新名应有 %d 处,得到 %d", len(refs), n)
+	a.pd.ok()
+	if n := len(d.findRefs("normalize")); n != len(refs)-3 {
+		t.Fatalf("重命名只能修改演示定义及调用，实际剩余 %d 处", n)
+	}
+	if after, _ := d.fs.Read("README.md"); after != readme || len(d.findRefs("canonical")) != 3 {
+		t.Fatal("同名说明文字也被修改或修改范围有误")
 	}
 	if defs := d.findDefs("canonical", ""); len(defs) == 0 {
 		t.Fatal("重命名后找不到新名的定义")
+	}
+}
+
+func TestRenameRejectedAndStale(t *testing.T) {
+	a, _ := demoIDE(t)
+	d := a.ide
+	tab := d.cur()
+	original := tab.buf.String()
+	a.requestRename("normalize", "changed", true)
+	if a.pd.ok == nil {
+		t.Fatal("未显示预览")
+	}
+	tab.buf.Set(original + "// 继续输入")
+	a.pd.ok()
+	if tab.buf.String() != original+"// 继续输入" {
+		t.Fatal("预览期间的编辑被覆盖")
+	}
+	a.closeProjDlg()
+	a.runDemo = false
+	a.applyRename("normalize", "changed")
+	if a.pd.okText != "按文本查找" || tab.buf.String() != original+"// 继续输入" {
+		t.Fatal("无语言服务时应由用户选择是否查找同名文本")
+	}
+}
+
+func TestRenameGroupUndo(t *testing.T) {
+	a, _ := demoIDE(t)
+	var plan []renameFile
+	for _, path := range []string{"src/router.rs", "tests/router_test.rs"} {
+		buf := a.ide.tab(path).buf
+		plan = append(plan, renameFile{path: path, buffer: buf, before: buf.Snapshot(), edits: []editor.Edit{{Text: "// 标记"}}})
+	}
+	if !a.applyRenamePlan(plan) || !a.ide.canUndoRename() {
+		t.Fatal("跨文件修改未能成组")
+	}
+	a.undoRename()
+	for _, f := range plan {
+		if f.buffer.String() != f.before.String() {
+			t.Fatal("跨文件撤销遗漏", f.path)
+		}
 	}
 }
 

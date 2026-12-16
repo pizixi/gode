@@ -158,6 +158,8 @@
   const rightPanel = page => IDE.rightPanel(state, !state.rightFiles ? '' : page === 'welcome' || state.rightEmpty === 'no-project' ? `<div class="right-term-state">打开项目文件夹后可浏览文件${U.btn('打开文件夹…', 'sm ghost', '', action('right-folder'))}</div>` : projectTree(page));
   const sidebar = page => `<aside class="ide-proto-side${params.get('side-scroll') === '1' ? ' side-scroll-preview' : ''}">${state.scheme !== 'c' ? `<div class="ide-proto-tools">${buttons()}</div>` : ''}<div class="side-title">${navs.find(([id]) => id === state.nav)[2]}</div><div class="side-body">${sidebarBody(page)}</div></aside>`;
   const editorPreview = params.get('find-sticky') === '1' ? { ov: 'find', sticky: true, scroll: 17 } : {};
+  const symbolRename = params.get('symbol-rename');
+  if (symbolRename === 'input') Object.assign(editorPreview, { ov: 'rename', scroll: 16 });
   if (params.get('definition-hover') === '1') Object.assign(editorPreview, { link: 'normalize', linkLine: 18 });
   if (params.get('definition-jump') === '1') Object.assign(editorPreview, { definitionJump: true, word: 'normalize', scroll: 12 });
   editorPreview.previewTab = params.get('preview-tab');
@@ -538,6 +540,16 @@
       $('#vmain').insertAdjacentHTML('beforeend', IDE.externalSave(state.external));
       const dialog = $('#external-save');
       dialog.addEventListener('cancel', () => { state.external = state.external === 'recreate' ? 'deleted' : 'changed'; render(); });
+      dialog.showModal();
+    }
+    if (state.page === 'work' && ['preview', 'unavailable'].includes(symbolRename)) {
+      const preview = symbolRename === 'preview';
+      const dialog = document.createElement('dialog');
+      dialog.innerHTML = '<div class="dlg save-before"><strong>' + (preview ? '重命名 3 处？' : '无法重命名符号') + '</strong><p class="t2">' +
+        (preview ? 'normalize → normalize_path<br>src/router.rs · 3 处<br>修改将应用到编辑器，可撤销。' : '语言服务没有提供修改。可在项目中逐项预览同名文本。') +
+        '</p><form method="dialog" class="f g2"><button class="btn ghost">取消</button><button class="btn" value="accept">' + (preview ? '应用修改' : '按文本查找') + '</button></form></div>';
+      $('#vmain').append(dialog);
+      dialog.onclose = () => { if (!preview && dialog.returnValue === 'accept') location.hash = 'page=search'; dialog.remove(); };
       dialog.showModal();
     }
     if (state.nav === 'search' && state.replacement === 'preview') {

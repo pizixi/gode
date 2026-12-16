@@ -230,7 +230,7 @@ fn normalize(path: &str) -> String {
         <div class="cd"><div>${rust('fn normalize(path: &str) -> String {')}</div><div class="hl">${rust("    path.trim_end_matches('/').to_ascii_lowercase()")}</div><div>${rust('}')}</div></div></div></div>`,
     action: () => `<div class="ov menu-pop pop a-pop-up" style="top:${ytop(13) + 22}px;left:60px"><div class="cap">快速修复</div><div class="mi on">${ic('wand', 's12')}<span class="grow">给返回值加 <span class="mono">let _ =</span></span></div><div class="mi">${ic('eyeOff', 's12')}<span class="grow">为这一行忽略此警告</span></div>
       <div class="sep"></div><div class="cap">重构</div><div class="mi">${ic('layers', 's12')}<span class="grow">提取为函数</span></div><div class="mi">${ic('edit', 's12')}<span class="grow">重命名符号</span>${kbd('F2')}</div><div class="mi">${ic('more', 's12')}<span class="grow">源代码操作…</span></div></div>`,
-    rename: () => `<div class="ov rename pop a-pop-up" style="top:${ytop(23) + 22}px;left:60px"><div class="inp"><span class="v">normalize_path</span><span class="cursor"></span></div><div class="t3 fs-cap">将更新 <b class="t2">4 处引用 · 2 个文件</b></div><div class="f ai g3 t3 fs-micro">${kbd('⏎')}重命名 ${kbd('⌃', '⏎')}预览改动 ${kbd('esc')}取消</div></div>`,
+    rename: () => '<div class="ov rename pop a-pop-up" style="top:170px;left:60px"><strong>重命名符号</strong><div class="inp"><span class="v">normalize_path</span><span class="cursor"></span></div><div class="t3 fs-cap">Enter 应用 · Ctrl/⌘+Enter 预览 · Esc 取消</div></div>',
   };
   /** 文件内容(router.rs)。o.ov 选一个浮层;o.scroll 已滚走的行数(配合 o.sticky 粘性滚动);o.word 同词高亮 */
   IDE.fileView = (o = {}) => {

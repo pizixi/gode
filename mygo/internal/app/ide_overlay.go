@@ -23,15 +23,15 @@ const (
 
 // ideOv 是代码区当前打开的浮层(同时只有一个)。
 type ideOv struct {
-	kind   string // peek / rename / acts
-	word   string
-	input  string
-	peekP  string
-	peekL  int
-	peekSt *editor.State
-	frames int
-	hits   int // 重命名将更新的处数
-	files  int
+	kind          string // peek / rename / acts
+	word          string
+	input         string
+	peekP         string
+	peekL         int
+	peekSt        *editor.State
+	frames        int
+	renameTab     *ideTab
+	renameVersion uint64
 }
 
 // findQuery 是编辑器查找条里当前的查询词与是否区分大小写。
@@ -364,68 +364,11 @@ func (a *App) openRename() {
 		a.toast = "把光标放在要重命名的符号上"
 		return
 	}
-	refs := a.ide.findRefs(w)
-	seen := map[string]bool{}
-	for _, r := range refs {
-		seen[r.path] = true
-	}
-	a.ide.ov = ideOv{kind: "rename", word: w, input: w, hits: len(refs), files: len(seen)}
+	a.ide.ov = ideOv{kind: "rename", word: w, input: w, renameTab: tb, renameVersion: tb.buf.Version()}
 }
 
-// applyRename 把整词 word 在项目里全部换成 to:已打开的文件改缓冲区(可撤销),其余直接写盘。
 func (a *App) applyRename(word, to string) {
-	d := a.ide
-	if to == "" || to == word || strings.ContainsAny(to, " \t\n") {
-		a.closeOv()
-		return
-	}
-	if tb := d.cur(); tb != nil && tb.st != nil && tb.buf != nil {
-		if a.lspRename(tb, tb.st.Cursor(), word, to, func() { a.renameLocal(word, to) }) {
-			a.closeOv()
-			return
-		}
-	}
-	a.renameLocal(word, to)
-}
-
-// renameLocal 用本地符号索引重命名(没有语言服务器 / 服务器拒绝时)。
-func (a *App) renameLocal(word, to string) {
-	d := a.ide
-	n := 0
-	for _, p := range d.codeFiles() {
-		src, ok := d.fileText(p)
-		if !ok || !strings.Contains(src, word) {
-			continue
-		}
-		var b strings.Builder
-		changed := 0
-		for i, ln := range strings.Split(src, "\n") {
-			if i > 0 {
-				b.WriteByte('\n')
-			}
-			prev := 0
-			for _, c := range symbols.WordHits(ln, word) {
-				b.WriteString(ln[prev:c])
-				b.WriteString(to)
-				prev = c + len(word)
-				changed++
-			}
-			b.WriteString(ln[prev:])
-		}
-		if changed == 0 {
-			continue
-		}
-		n += changed
-		if tb := d.tab(p); tb != nil && tb.buf != nil {
-			tb.buf.Set(b.String())
-		} else if err := d.fs.Write(p, b.String()); err != nil {
-			a.toast = "写入 " + p + " 失败"
-			continue
-		}
-	}
-	d.invalidate()
-	a.closeOv()
-	a.toast = "已重命名 " + itoa(n) + " 处:" + word + " → " + to
+	a.requestRename(word, to, false)
 }
 
 // openActs ⌘.:代码操作菜单。
@@ -460,13 +403,22 @@ func (a *App) ovPanel(c *ui.Context, tb *ideTab) {
 	esc := func(in ui.Element) { in.OnShortcut(0, ui.KeyEscape, a.closeOv) }
 	switch ov.kind {
 	case "rename":
+		if ov.renameTab != tb {
+			return
+		}
 		panel("ov-rename", 280).Children(func() {
 			ui.Text(c, "重命名符号").FontSize(theme.FsMicro).TextColor(t.Tx4).FontWeight(500).Margin(2, 6)
 			in := ui.TextInputBase(c.Key("ov-ren-in"), &ov.input).Height(theme.Px(28)).PaddingX(8).Radius(t.RSm()).Background(t.Fill1).Border(1, t.Ac).
 				Font(theme.CodeFont()).FontSize(theme.Px(12)).AutoFocus()
-			in.OnSubmit(func() { a.applyRename(ov.word, strings.TrimSpace(ov.input)) })
+			if !in.Composing() {
+				if in.Shortcut(ui.Cmd, ui.KeyEnter) {
+					a.requestRename(ov.word, strings.TrimSpace(ov.input), true)
+				} else if in.Submitted() {
+					a.applyRename(ov.word, strings.TrimSpace(ov.input))
+				}
+			}
 			esc(in)
-			ui.Text(c, "将更新 "+itoa(ov.hits)+" 处引用("+itoa(ov.files)+" 个文件) · ⏎ 应用 · Esc 取消").
+			ui.Text(c, "Enter 应用 · Ctrl/⌘+Enter 预览 · Esc 取消").
 				FontSize(theme.FsMicro).TextColor(t.Tx3).Margin(2, 6, 3, 6)
 		})
 	case "acts":

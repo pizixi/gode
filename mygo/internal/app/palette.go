@@ -170,6 +170,9 @@ func (a *App) palCommands() (cmds []palItem, common map[int]bool) {
 		}
 	})] = true
 	cmds[0].keep = true
+	if a.ide.canUndoRename() {
+		add("edit", "撤销跨文件重命名", "", "一起撤销上一次符号重命名涉及的所有文件。", a.undoRename)
+	}
 	if tb := a.ide.cur(); tb != nil && tb.buf != nil && isMarkdownFile(tb.path) {
 		add("code", "Markdown:切换预览 / 源码", "", "当前 Markdown 标签在渲染后直接编辑与源码之间切换,两边读写同一份文本。", a.toggleMdView)
 	}

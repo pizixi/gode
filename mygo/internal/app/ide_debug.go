@@ -680,7 +680,14 @@ func (a *App) EditorDemo(spec string) {
 		case "peek":
 			a.openPeek()
 		case "rename":
-			a.openRename()
+			switch arg {
+			case "preview":
+				a.requestRename("normalize", "normalize_path", true)
+			case "unavailable":
+				a.renameUnavailable("normalize", "normalize_path", "语言服务尚未就绪")
+			default:
+				a.openRename()
+			}
 		case "acts":
 			a.openActs()
 		case "refs":

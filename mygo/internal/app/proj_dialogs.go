@@ -45,6 +45,8 @@ type projDlg struct {
 	danger              bool
 	ok                  func()
 	leave               *leaveSave
+	renameFiles         []renameFile
+	renameList          ui.ListState
 	exitDraft           *untitledExit
 
 	branchName string
@@ -622,6 +624,15 @@ func (a *App) confirmDialog(c *ui.Context) {
 	}
 	a.dlgFrame(c, "confirm", w, d.title, func() {
 		ui.Text(c, d.body).FontSize(theme.FsBody).TextColor(t.Tx2).LineHeight(theme.LhBody)
+		if len(d.renameFiles) > 0 {
+			ui.List(c, &d.renameList, len(d.renameFiles), func(i int) {
+				f := d.renameFiles[i]
+				ui.Row(c).Height(theme.Px(26)).AlignItems(ui.Center).Gap(8).Children(func() {
+					ui.Text(c, f.path).SingleLine().TruncateMiddle().MinWidth(0).Grow(1).Tooltip(f.path)
+					ui.Text(c, itoa(len(f.edits))+" 处").TextColor(t.Tx3)
+				})
+			}).Height(theme.Px(float32(min(7, len(d.renameFiles)) * 26)))
+		}
 		save := d.leave
 		saving := save != nil && save.running
 		if save != nil {

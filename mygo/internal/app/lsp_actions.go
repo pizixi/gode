@@ -48,35 +48,6 @@ func (a *App) lspApplyChanges(changes map[string][]lsp.TextEdit) (edits, files i
 	return
 }
 
-// lspRename 让服务器重命名光标处符号;成功返回 true(异步落地),没有服务器返回 false,服务器拒绝时调 fallback。
-func (a *App) lspRename(tb *ideTab, off int, word, to string, fallback func()) bool {
-	s := a.lspReadyFor(tb.path)
-	if s == nil {
-		return false
-	}
-	uri := lsp.PathToURI(a.absPath(tb.path))
-	pos := lspPos(tb, off)
-	a.lspJob("rename", s, func() func() {
-		changes, err := s.c.Rename(uri, pos, to)
-		return func() {
-			if err != nil || len(changes) == 0 {
-				if err != nil {
-					a.outAppend(outLSP, "重命名被服务器拒绝:"+err.Error())
-				}
-				fallback()
-				return
-			}
-			n, f, e := a.lspApplyChanges(changes)
-			if e != nil {
-				a.toast = "重命名部分失败:" + e.Error()
-				return
-			}
-			a.toast = "已重命名 " + itoa(n) + " 处(" + itoa(f) + " 个文件):" + word + " → " + to
-		}
-	})
-	return true
-}
-
 // formatDoc 格式化当前文档:服务器没有就提示。
 func (a *App) formatDoc() {
 	tb := a.ide.cur()

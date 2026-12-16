@@ -208,6 +208,8 @@ type ide struct {
 	headOf func(string) (string, bool)
 
 	untitledSeq int
+	renameSeq   uint64
+	renameUndo  map[string]uint64
 
 	tabs      []*ideTab
 	linkMemo  linkMemo         // ⌘ 悬停可跳转的判定缓存(ide_link.go)
@@ -380,6 +382,8 @@ func (d *ide) dropFileCatalog() {
 
 func (d *ide) useFS(fs workspace.FS, git map[string]string, head func(string) (string, bool)) {
 	d.stopTreeWork()
+	d.renameSeq++
+	d.renameUndo = nil
 	if d.restoreCancel != nil {
 		d.restoreCancel()
 		d.restoreCancel = nil
@@ -719,6 +723,12 @@ func (d *ide) closeTab(id string) {
 }
 
 func (model *ide) releaseTab(tab *ideTab) {
+	if model.ov.renameTab == tab {
+		model.ov = ideOv{}
+	}
+	if _, ok := model.renameUndo[tab.path]; ok {
+		model.renameUndo = nil
+	}
 	model.detachTextLoad(tab)
 	tab.cancelDiffLoad()
 	tab.cancelLargeRead()
