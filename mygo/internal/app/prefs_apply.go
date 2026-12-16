@@ -146,45 +146,55 @@ func (a *App) applyEditorPrefs(tb *ideTab) {
 }
 
 // autosave 自动保存:「延时」= 最后一次修改 1.5 秒后写盘;「失焦」= 切到别的标签时写盘。
-// 每帧调用一次,只读标志与时间戳。
-func (a *App) autosave() {
+// 返回最早的下一次保存时间。切到其他标签后仍然跟踪之前的修改。
+func (a *App) autosave() time.Duration {
 	if a.pd.leave != nil && a.pd.open || a.sr.replaceTask != nil && a.sr.replaceTask.writing || a.ide.diffSave != nil {
-		return
+		return 0
 	}
 	d := a.ide
 	mode := a.prefs.Int(pEdAutosave, 1)
 	cur := d.cur()
 	if prev := d.lastActive; mode == 2 && d.canAutosave(prev) && (cur == nil || cur.id != prev.id) {
 		if (slices.Contains(d.tabs, prev) || slices.Contains(d.tabs2, prev)) && prev.dirty() {
-			a.autosaveTab(prev)
+			a.saveText(prev, false)
 		}
 	}
 	d.lastActive = cur
-	if mode != 1 || !d.canAutosave(cur) {
-		return
+	if mode != 1 {
+		return 0
 	}
-	v := cur.buf.Version()
-	if cur.asVer != v {
-		cur.asVer, cur.asAt = v, time.Now()
-		return
+	now := a.now()
+	var next time.Duration
+	for _, tabs := range [][]*ideTab{d.tabs, d.tabs2} {
+		for _, tab := range tabs {
+			if !d.canAutosave(tab) || d.textSaves[tab.path] != nil || !tab.dirty() {
+				continue
+			}
+			v := tab.buf.Version()
+			if tab.asVer != v || tab.asEOL != tab.eolNow() {
+				tab.asVer, tab.asEOL, tab.asAt = v, tab.eolNow(), now
+			}
+			if tab.asAt.IsZero() {
+				continue
+			}
+			wait := 1500*time.Millisecond - now.Sub(tab.asAt)
+			if wait <= 0 {
+				// 大批重构时限制并发，完成一个写入后会再次检查。
+				if len(d.textSaves) < 2 {
+					tab.asAt = time.Time{}
+					a.saveText(tab, false)
+				}
+			} else if next == 0 || wait < next {
+				next = wait
+			}
+		}
 	}
-	if cur.dirty() && !cur.asAt.IsZero() && time.Since(cur.asAt) >= 1500*time.Millisecond {
-		a.autosaveTab(cur)
-		cur.asAt = time.Time{}
-	} else if cur.dirty() && a.win != nil {
-		a.redrawSoon() // 还没到点:稍后再看一眼
-	}
+	return next
 }
 
 func (d *ide) canAutosave(tab *ideTab) bool {
 	return isFileTab(tab) && tab.buf != nil && !tab.diff && !tab.diskRO &&
 		!tab.draftRecovered && !tab.encodingBusy && d.extmodStates[tab.path] == extUnchanged
-}
-
-func (a *App) autosaveTab(t *ideTab) {
-	if err := a.ide.saveTab(t); err != nil {
-		ideLog.Warn("自动保存失败", "path", t.path, "err", err)
-	}
 }
 
 // edFontDefault 是编辑器字号的默认值(与设置页「字号」一致)。

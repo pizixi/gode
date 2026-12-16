@@ -1,12 +1,53 @@
 package app
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"gode/internal/prefs"
 	"gode/internal/workspace"
 )
+
+func TestDelayedSaveAfterSwitch(t *testing.T) {
+	dir := t.TempDir()
+	for _, path := range []string{"a.txt", "b.txt"} {
+		if err := os.WriteFile(filepath.Join(dir, path), []byte("旧版"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a := New(Options{Prefs: prefs.Memory()})
+	a.ide.useFS(workspace.NewOS(dir), nil, nil)
+	now := time.Now()
+	a.SetClock(func() time.Time { return now })
+	a.ide.openFile("a.txt", true)
+	tab := a.ide.cur()
+	tab.buf.Set("修改")
+	if wait := a.autosave(); wait != 1500*time.Millisecond {
+		t.Fatal(wait)
+	}
+	a.ide.openFile("b.txt", true)
+	now = now.Add(2 * time.Second)
+	a.autosave()
+	if disk, err := a.ide.fs.Read(tab.path); err != nil || disk != "修改" || tab.dirty() {
+		t.Fatal(disk, err)
+	}
+	tab.buf.Set("提交的快照")
+	work := a.prepareTextSave(tab, false)
+	tab.buf.Set("后续输入")
+	work()()
+	if tab.saved != "提交的快照" || !tab.dirty() || tab.buf.String() != "后续输入" {
+		t.Fatal("保存覆盖了新编辑")
+	}
+	if err := a.ide.fs.Write(tab.path, "外部编辑"); err != nil {
+		t.Fatal(err)
+	}
+	a.saveText(tab, false)
+	if disk, _ := a.ide.fs.Read(tab.path); disk != "外部编辑" || a.ide.extmodStates[tab.path] != extChanged {
+		t.Fatal("未检测到并发修改", disk)
+	}
+}
 
 func TestAutosaveOnFocusChangeAcrossPanes(t *testing.T) {
 	const leftPath, rightPath = "left.txt", "right.txt"

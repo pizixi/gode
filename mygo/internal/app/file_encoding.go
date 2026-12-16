@@ -144,6 +144,10 @@ func (a *App) reopenFileEncoding(tab *ideTab, name string) {
 }
 
 func (a *App) readFileEncoding(tab *ideTab, name string) {
+	if a.ide.textSaves[tab.path] != nil {
+		a.toast = "文件正在保存，请稍后重新打开"
+		return
+	}
 	if tab.encodingBusy {
 		return
 	}

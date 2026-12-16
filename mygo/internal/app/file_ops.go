@@ -129,6 +129,10 @@ func (a *App) commitFileOp() {
 	case "new", "newdir":
 		a.createTreeEntry(mu, name)
 	case "rename":
+		if a.ide.savingUnder(o.path) {
+			a.fo.err = "文件正在保存，请稍后重试"
+			return
+		}
 		if err := workspace.ValidName(name); err != nil {
 			a.fo.err = opErrText(err, name)
 			return
@@ -156,6 +160,10 @@ func (a *App) commitFileOp() {
 
 // moveFile 把文件 / 文件夹移到另一个文件夹下(拖放)。
 func (a *App) moveFile(from, dir string) {
+	if a.ide.savingUnder(from) {
+		a.toast = "文件正在保存，请稍后重试"
+		return
+	}
 	mu, why := a.mutable()
 	if why != "" {
 		a.toast = why
@@ -279,6 +287,10 @@ func (a *App) askDelete(p string, dir bool) {
 }
 
 func (a *App) deleteFile(p string) {
+	if a.ide.savingUnder(p) {
+		a.toast = "文件正在保存，请稍后重试"
+		return
+	}
 	mu, why := a.mutable()
 	if why != "" {
 		a.toast = why

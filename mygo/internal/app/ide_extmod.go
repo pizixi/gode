@@ -94,7 +94,7 @@ func (a *App) extmodTick() {
 	}
 	paths := map[string]probe{}
 	for _, tab := range a.allFileTabs() {
-		if extmodParticipates(tab) && !d.replaceWriteBusy(tab.path) && diskBacked(d.fs, tab.path) {
+		if extmodParticipates(tab) && d.textSaves[tab.path] == nil && !d.replaceWriteBusy(tab.path) && diskBacked(d.fs, tab.path) {
 			prev, tracked := d.diskSnaps[tab.path]
 			paths[tab.path] = probe{prev: prev, tracked: tracked, state: d.extmodStates[tab.path]}
 		}
@@ -135,7 +135,7 @@ func (a *App) extmodTick() {
 				tab := d.tabByPath(result.path)
 				snap, tracked := d.diskSnaps[result.path]
 				state := d.extmodStates[result.path]
-				if !extmodParticipates(tab) || d.replaceWriteBusy(result.path) || paths[result.path] != (probe{prev: snap, tracked: tracked, state: state}) {
+				if !extmodParticipates(tab) || d.textSaves[result.path] != nil || d.replaceWriteBusy(result.path) || paths[result.path] != (probe{prev: snap, tracked: tracked, state: state}) {
 					continue
 				}
 				switch {
@@ -376,10 +376,7 @@ func (a *App) extmodSaveIntercept() bool {
 		if a.ide != d || d.fs != fs || !slices.Contains(d.tabs, tb) && !slices.Contains(d.tabs2, tb) {
 			return
 		}
-		if err := d.saveTab(tb); err != nil {
-			a.toast = "保存失败：" + err.Error()
-			extmodLog.Warn("保存外部修改的文件失败", "path", tb.path, "err", err)
-		}
+		a.saveText(tb, true)
 	}
 	name := path.Base(tb.path)
 	if state == extDeleted || state == extOrphan {

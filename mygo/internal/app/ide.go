@@ -77,7 +77,8 @@ type ideTab struct {
 
 	wordMarks wordHighlights
 
-	asVer      uint64    // 自动保存:上次看到的缓冲区版本
+	asVer      uint64 // 自动保存:上次看到的缓冲区版本
+	asEOL      string
 	asAt       time.Time // 自动保存:版本变化的时间
 	blameKey   string    // 行内追溯当前显示的内容(去重,避免每帧 SetInlays)
 	blameShown bool
@@ -252,6 +253,7 @@ type ide struct {
 	tpSel      int          // 当前终端标签
 	lastActive *ideTab      // 自动保存(失焦):上一帧的活动标签
 	diffSave   *ideTab      // 正在后台写入的差异编辑。
+	textSaves  map[string]*textSave
 	termTabSt  ui.ScrollState
 	termTabIx  int             // 标签条已滚入可见的终端下标
 	termTabW   map[int]float32 // 各终端标签上一帧宽度
@@ -399,6 +401,7 @@ func (d *ide) useFS(fs workspace.FS, git map[string]string, head func(string) (s
 	d.splitDir, d.splitFrac, d.paneSel = 0, 0, 0
 	d.closed, d.fileFolds, d.lastActive = nil, nil, nil
 	d.diffSave = nil
+	d.textSaves = nil
 	d.replaceWrites = nil
 	d.open, d.sections, d.rootShut = map[string]bool{}, map[string]bool{}, false
 	d.treeLineKey, d.treeOpenSet = treeLineKey{}, nil
@@ -789,30 +792,15 @@ func (a *App) saveCurrent() {
 		a.saveDiffEdits(tab)
 		return
 	}
-	if err := a.ide.save(); err != nil {
-		a.toast = "保存失败：" + err.Error()
-		log.Warn("保存失败", "err", err)
-	}
+	a.saveText(tab, false)
 }
 
 func (d *ide) saveTab(t *ideTab) error {
 	if t == nil || t.diff || t.buf == nil {
 		return nil
 	}
-	if t.isUntitled() {
-		return errors.New("未命名文件需先选择保存位置")
-	}
-	if d.diffSave != nil && d.diffSave.path == t.path {
-		return errors.New("差异正在保存，请稍后重试")
-	}
-	if d.replaceWriteBusy(t.path) {
-		return errReplacingFile
-	}
-	if t.encodingBusy {
-		return errors.New("正在按编码打开，请稍后保存")
-	}
-	if workspace.IsExternalPath(t.path) && t.diskRO {
-		return errors.New("只读文件不能保存")
+	if err := d.checkTextSave(t); err != nil {
+		return err
 	}
 	end := diag.SpanSlow("ide", "保存文件", 100*time.Millisecond, "path", t.path)
 	defer end()
@@ -855,7 +843,10 @@ func (d *ide) finishTextSave(t *ideTab, text, eol string, version uint64, record
 	if d.onSaved != nil {
 		d.onSaved(t.path)
 	}
-	d.invalidate()
+	d.symEpoch++
+	d.textCacheBytes -= len(d.textCache[t.path])
+	delete(d.textCache, t.path)
+	delete(d.symCache, t.path)
 	if path.Base(t.path) == ".gitignore" || path.Base(t.path) == ".editorconfig" {
 		d.dropLists()
 	}

@@ -102,6 +102,10 @@ func (a *App) saveNextBeforeLeaving(save *leaveSave) {
 	}
 	tab := save.tabs[save.next]
 	d := a.ide
+	if pending := d.textSaves[tab.path]; pending != nil {
+		pending.leave = save
+		return
+	}
 	buf := tab.editBuffer()
 	name := tab.path
 	if tab.isUntitled() {
@@ -166,14 +170,7 @@ func (a *App) saveNextBeforeLeaving(save *leaveSave) {
 		if diff {
 			err = validateDiffVersion(disk, err, diffBase, diffMissing)
 		} else if err == nil {
-			var versionFormat fileEncoding
-			disk, versionFormat, err = decodeFileText(disk, format.name)
-			if err == nil && versionFormat.label() != format.label() {
-				err = errors.New("磁盘编码已变化，请取消后比较差异")
-			}
-			if err == nil && (normEOL(disk) != base || detectEOL(disk) != diskEOL) {
-				err = errors.New("磁盘内容已变化，请取消后比较差异")
-			}
+			err = checkDiskText(disk, base, diskEOL, format)
 		}
 		var written string
 		if err == nil {

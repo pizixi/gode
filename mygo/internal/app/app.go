@@ -159,7 +159,6 @@ type App struct {
 	update          string
 	updSilent       bool
 	updNoticed      string
-	redrawPending   bool
 	pmu             sync.Mutex
 	pend            []func()
 	faults          map[string]*viewFault
@@ -290,10 +289,12 @@ func (a *App) View(c *ui.Context) {
 	if a.qp == nil && a.dlgSeen == "quick" {
 		a.dlgSeen = ""
 	}
-	a.autosave()
 	a.extmodTick()
 	focusBefore := a.focusEditor
 	a.root(c)
+	if wait := a.autosave(); wait > 0 {
+		c.After(wait)
+	}
 	if session := a.completion; session != nil && (!a.currentCompletion(session) || a.win != nil && focusBefore != session.tab && !session.tab.st.Focused()) {
 		a.closeCompletion()
 	}

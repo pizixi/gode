@@ -204,7 +204,7 @@ func (a *App) saveDiffEdits(tab *ideTab) {
 		return
 	}
 	d := a.ide
-	if d.diffSave != nil || a.sc.busy != "" || a.sr.replaceTask != nil && a.sr.replaceTask.writing {
+	if d.diffSave != nil || d.textSaves[tab.path] != nil || a.sc.busy != "" || a.sr.replaceTask != nil && a.sr.replaceTask.writing {
 		tab.diffIssue = "工作区正在写入，请稍后保存差异。"
 		return
 	}

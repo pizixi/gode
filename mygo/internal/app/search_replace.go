@@ -176,6 +176,8 @@ func (a *App) replacementBlocks() map[string]string {
 		switch {
 		case tab.hasEdits():
 			blocked[key] = "有未保存的修改"
+		case a.ide.textSaves[tab.path] != nil:
+			blocked[key] = "文件正在保存"
 		case tab.diskRO:
 			blocked[key] = "文件为只读"
 		case tab.encoding.legacy() || tab.encodingBusy:

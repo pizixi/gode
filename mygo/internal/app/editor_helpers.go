@@ -3,7 +3,6 @@ package app
 import (
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 	"gode/internal/mdcompat"
@@ -19,15 +18,6 @@ func (a *App) frameSoon() {
 	if a.win != nil || a.driveFrames {
 		a.svc.Invalidate()
 	}
-}
-
-func (a *App) redrawSoon() {
-	win := a.win
-	if win == nil || a.redrawPending {
-		return
-	}
-	a.redrawPending = true
-	time.AfterFunc(300*time.Millisecond, func() { win.Update(func() { a.redrawPending = false }) })
 }
 
 func (a *App) box(c *ui.Context) ui.Element {
