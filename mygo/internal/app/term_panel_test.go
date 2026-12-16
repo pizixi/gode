@@ -300,7 +300,8 @@ func TestTermCommandBlockDecoration(t *testing.T) {
 		t.Fatalf("等不到:%s;当前文字 %v", what, tt.Texts())
 	}
 	pump(func() bool { return shellReady(a) }, "提示符")
-	typeShell(tt, `printf '\033]133;B\007blk-out-1\nblk-out-2\n\033]133;C;2\007'`, "[Console]::Write(([char]27+']133;B'+[char]7+'blk-out-1'+[Environment]::NewLine+'blk-out-2'+[Environment]::NewLine+[char]27+']133;C;2'+[char]7))")
+	// ConPTY 会合并同一帧的光标移动，分开写命令边界和输出，让真实终端提交画面。
+	typeShell(tt, `printf '\033]133;B\007blk-out-1\nblk-out-2\n\033]133;C;2\007'`, "([char]27+']133;B'+[char]7),('blk-out-1'+[Environment]::NewLine+'blk-out-2'+[Environment]::NewLine),([char]27+']133;C;2'+[char]7) | ForEach-Object { [Console]::Write($_); Start-Sleep -Milliseconds 120 }")
 	tt.Key(0, ui.KeyEnter)
 	pump(func() bool { return terminalContains(a, "\nblk-out-2") }, "输出")
 	tp := a.ide.tpc()

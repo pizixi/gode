@@ -27,7 +27,9 @@ func TestJumpToExternalReadOnly(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(proj, "main.go"), []byte("package main\nfunc main() {}\n"), 0o644)
 
 	a, tt := newTestApp(t)
+	a.prefs.Set("editor.lsp", false)
 	a.SetProject(proj)
+	a.ide.bottomOpen = false
 	a.ide.openFile("main.go", true)
 	a.drainUI()
 
@@ -60,7 +62,9 @@ func TestJumpToLSPExternal(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(proj, "a.go"), []byte("package p\n"), 0o644)
 
 	a, tt := newTestApp(t)
+	a.prefs.Set("editor.lsp", false)
 	a.SetProject(proj)
+	a.ide.bottomOpen = false
 	a.ide.openFile("a.go", true)
 
 	a.jumpToLSP(extFile, lsp.Range{Start: lsp.Position{Line: 0, Character: 5}})

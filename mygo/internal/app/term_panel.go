@@ -317,7 +317,7 @@ func (a *App) realTerminal(c *ui.Context, tp *termPanel, key string) {
 	cols := int((b.W - 2*padX) / tp.cellW)
 	rows := int((b.H - 2*padY) / termLineH)
 
-	if tp.t == nil && tp.err == "" && !tp.starting && cols >= 4 && rows >= 1 {
+	if tp.t == nil && tp.err == "" && !tp.starting && cols >= 4 && rows >= 1 && a.visibleTerminal(tp) {
 		a.startTerminal(tp, cols, rows)
 	}
 	var exited bool

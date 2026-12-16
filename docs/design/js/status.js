@@ -163,6 +163,7 @@
   ];
   const scrollbackSetting = ['终端回看容量', '新建底部与右侧终端时只使用校验过的回看值，默认 10,000，范围 500–50,000。兼容旧的数字字符串和 JSON 整数。设置中输入后点「应用」或按回车才保存；不合法的草稿不影响会话，可用 Esc 撤销输入。已运行的终端不变。预览：#page=terminal-settings，可加 &amp;scrollback=edited、invalid、saved 或 error；演示版：GODE_ED=scrollback:对应状态。', '已实现 · 未实机测试'];
   const terminal = [
+    ['收起时按需启动', '切换项目时，正在收起的面板仅完成退场动画。新项目在用户显示终端后启动 Shell。', '已实现 · 未实机测试'],
     ['命令末行', '命令结束标记先于换行到达时，复制输出和固定命令范围都包含有文字的最后一行。', '已实现 · 未实机测试'],
     ['终端跨平台回归', '以系统 Shell 验证进程输入输出、字符属性、缩放和中断。Windows 使用 PowerShell 和 ConPTY。', '已实现 · 未实机测试'],
     ['回看时固定命令', '有 OSC 133 边界且回看进入输出时，顶部显示命令、完成状态和耗时。点击命令返回起点，可复制当前命令输出。全屏程序、拖选和查找时让出位置。预览 #page=terminal&amp;term=sticky，演示 GODE_ED=termstate:sticky 或 rightpanel:sticky。', '已实现 · 未实机测试'],

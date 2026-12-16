@@ -15,6 +15,7 @@ func TestLspStatusBarShowsProgressPct(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(dir, "main.go"), []byte("package main\n"), 0o644)
 	a, tt := newTestApp(t)
 	a.SetProject(dir)
+	a.ide.bottomOpen = false
 	spec := lsp.ForFile("main.go")
 	if spec == nil {
 		t.Fatal("应有 gopls 规格")

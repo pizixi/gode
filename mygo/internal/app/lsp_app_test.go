@@ -22,6 +22,8 @@ func lspProject(t *testing.T) (*App, *testTB, string) {
 	_ = os.WriteFile(filepath.Join(dir, "main.go"), []byte(goDemoSrc), 0o644)
 	a, tt := newTestApp(t)
 	a.SetProject(dir)
+	a.runDemo = false
+	a.ide.bottomOpen = false
 	t.Cleanup(a.CloseTerminals)
 	a.ide.openFile("main.go", true)
 	return a, &testTB{tt: tt}, dir
