@@ -123,6 +123,7 @@
   if (['report', 'protected', 'editing'].includes(state.replacement)) replaceReport = [`已替换 ${writtenHits.size} 处${ignoredHits.size ? ' · 已忽略 1 处' : ''} · 跳过 1 个文件（3 处）`, 'tests/router_test.rs：有未保存的修改'];
   if (state.replacement === 'editing') replaceReport.push('src/router.rs：写入期间出现新的编辑，已保留草稿，请比较差异');
   state.searchIgnored = params.get('ignored') === '1';
+  state.searchOpened = params.has('opened');
   state.searchDetails = params.get('details') === '1' || (state.searchIgnored && params.get('details') !== '0');
   if (params.get('range') === 'invalid') {
     state.searchDetails = true;
@@ -484,6 +485,14 @@
       const format = !encoding ? 'UTF-8 · LF' : IDE.encodings.has(encoding) ? `<button ${action('encoding-menu')} aria-haspopup="menu" title="文件编码 · 以其他编码重新打开">${IDE.encodings.get(encoding)}</button> · ${encoding === 'cp1252' ? 'LF' : 'CRLF'}` : '';
       $('#vmain').innerHTML = `<div class="ide-proto-stage"><div class="ide-proto-window"><div class="ide-proto-wallpaper"></div><div class="ide-proto-content">${toolbar()}${inSettings() ? settings[state.page]() : work(state.page)}<div class="ide-proto-status">${ic('branch', 's12')} main <span class="grow"></span>${state.page === 'work' && state.treeFileOpen && format ? `<button ${action('indent-menu')} aria-haspopup="menu" aria-expanded="${state.indentMenuOpen}">${indentLabel()}</button> · ` : ''}${format}</div></div></div></div>${STATUS_BLOCK(state.page)}`;
       paint();
+      if (state.nav === 'search' && $('.search-fields')) {
+        const button = document.createElement('button');
+        button.className = 'btn sm ' + (state.searchOpened ? 'on' : 'ghost');
+        button.dataset.action = 'search-opened';
+        button.textContent = (state.searchOpened ? '✓ ' : '') + '仅已打开的文件';
+        $('.search-fields').before(button);
+        if (state.searchOpened) $('.stagger.side-scroll .proj:last-of-type')?.setAttribute('title', '包含未保存的修改');
+      }
       if (state.page === 'work' && state.treeFileOpen && !tree.opened && !untitled && !state.openText && !state.largeText && !state.encoding) {
         const position = document.createElement('span');
         position.className = 'it';
@@ -747,6 +756,7 @@
       case 'external-close': state.external = ''; state.session = 'confirm-tab'; break;
       case 'external-diff': state.external = 'diff'; break;
       case 'search-hit': editorPreview.searchHit = true; break;
+      case 'search-opened': state.searchOpened = !state.searchOpened; break;
       case 'replace-ignore': {
         if (state.replacement === 'writing') return;
         const line = Number(control.dataset.line);

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"path"
 	"slices"
 	"strings"
 
@@ -12,6 +13,23 @@ import (
 type searchRoot struct {
 	prefix  string
 	checker vcs.IgnoreChecker
+}
+
+func openedSearchFiles(ctx context.Context, paths []string, include bool, roots []searchRoot, keep workspace.EntryFilter) []string {
+	slices.Sort(paths)
+	files := slices.DeleteFunc(slices.Compact(paths), func(name string) bool {
+		for current := name; current != "." && current != "/"; current = path.Dir(current) {
+			entry := workspace.Entry{Path: current, Name: path.Base(current), Dir: current != name}
+			if !workspace.SearchableEntry(entry, include) || !keep(entry) {
+				return true
+			}
+		}
+		return false
+	})
+	if include {
+		return files
+	}
+	return filterIgnoredPaths(ctx, files, roots)
 }
 
 func (a *App) searchRoots() []searchRoot {

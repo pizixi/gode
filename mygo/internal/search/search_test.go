@@ -78,6 +78,25 @@ func TestRunDenseUnicodeLineLimit(t *testing.T) {
 	}
 }
 
+func TestReplacementMatchesRowPreview(t *testing.T) {
+	fs := workspace.NewMem("项目", map[string]string{"a": "getUser GETNAME"})
+	query := Query{Text: "get([a-z]+)", Regex: true, PreserveCase: true}
+	res, err := Run(t.Context(), fs, query)
+	if err != nil || res.Total != 2 {
+		t.Fatal(res, err)
+	}
+	r, err := NewReplacer(query, "fetch$1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := res.Files[0]
+	preview := r.PreviewText(f.Matches[0]) + " " + r.PreviewText(f.Matches[1])
+	text, n, err := r.WriteFile(fs, f)
+	if err != nil || n != 2 || preview != text || text != "fetchUser FETCHNAME" {
+		t.Fatal(preview, text, n, err)
+	}
+}
+
 func TestPreviewOfSearchMatchSkipsLongIndent(t *testing.T) {
 	line := strings.Repeat(" \t", 10000) + "甲猫乙猫"
 	fs := workspace.NewMem("项目", map[string]string{"indent.txt": line})

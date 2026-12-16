@@ -146,6 +146,13 @@ func (a *App) EditorDemo(spec string) {
 		case "untitled":
 			a.demoUntitled(arg)
 			continue
+		case "search-opened":
+			if a.runDemo {
+				a.OpenSearch()
+				a.sr.openedOnly = true
+				a.SetSearch("match_path", "find_route", true)
+			}
+			continue
 		case "search-hit":
 			if a.runDemo {
 				a.OpenSearch()

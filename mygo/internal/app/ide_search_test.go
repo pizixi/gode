@@ -40,6 +40,29 @@ func TestSearchPanel(t *testing.T) {
 	}
 }
 
+func TestSearchDraftAndOpenedScope(t *testing.T) {
+	a, _ := demoIDE(t)
+	tab := a.ide.cur()
+	tab.buf.Set("草稿中的词")
+	a.splitEditor(1)
+	a.SetSearch("草稿中的词", "", false)
+	if a.sr.res.Total != 1 {
+		t.Fatalf("分栏草稿应只命中一次，实际 %d", a.sr.res.Total)
+	}
+	a.sr.openedOnly = true
+	a.SetSearch("normalize", "", false)
+	for _, f := range a.sr.res.Files {
+		if f.Path == tab.path || a.ide.tab(f.Path) == nil {
+			t.Fatalf("出现旧磁盘内容或未打开的文件 %s", f.Path)
+		}
+	}
+	a.sr.inc = "tests/**"
+	a.SetSearch("草稿中的词", "", false)
+	if a.sr.res.Total != 0 {
+		t.Fatal("范围过滤失效")
+	}
+}
+
 func TestSearchScopeCacheAndRecovery(test *testing.T) {
 	app, _ := newTestApp(test)
 	app.sr.inc = "src/router.rs"

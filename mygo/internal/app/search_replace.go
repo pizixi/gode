@@ -378,7 +378,7 @@ func (a *App) finishReplacement(run *replacementRun) {
 		a.sr.replaceReport, a.toast = "", "上一次替换："+lines[0]
 	}
 	log.Info("替换完成", "写入", run.written, "跳过文件", run.skipped, "忽略", run.plan.ignored, "未处理", remaining)
-	a.runSearch(true)
+	a.searchProject(true, a.sr.signature() == run.signature)
 }
 
 func (a *App) searchReplaceFeedback(c *ui.Context) {

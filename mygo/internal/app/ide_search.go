@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 	"gode/internal/diag"
 	"gode/internal/kit"
 	"gode/internal/search"
@@ -21,35 +22,39 @@ import (
 // 替换只改列出的匹配(被忽略的不动);点击匹配在预览标签里打开并选中命中处。
 
 type searchState struct {
-	query, repl, inc, exc string
-	scope                 string // 多根:只在这个文件夹里搜(空 = 全部文件夹)
-	cs, word, re, pc      bool   // 区分大小写 / 全词 / 正则 / 保留大小写
-	showRepl, showGlobs   bool
-	gen                   int
-	running               bool
-	res                   search.Result
-	err                   string
-	done                  bool // 至少搜过一次
-	sig                   string
-	folded                map[string]bool
-	ignored               map[searchPosition][sha256.Size]byte
-	selMatch              string // 最近点开的匹配(mkey),行显示选中外观
-	markSeq               uint64
-	mark                  searchJump
-	demoJump              bool
-	demoReplace           string
-	replaceTask           *searchReplaceTask
-	replaceReport         string
-	list                  ui.ListState
-	listH                 float32 // 结果列表视口高(上一帧);落下动效要靠它才知道哪些行在视野里
-	rows                  []srow
-	cancel                context.CancelFunc
-	focusNext             bool // 打开面板后把焦点给搜索框
-	composing             bool
-	returnPane            int8
-	returnZone            closeZone
-	includeIgnored        bool
-	catalog               searchCatalog
+	query, repl, inc, exc   string
+	scope                   string // 多根:只在这个文件夹里搜(空 = 全部文件夹)
+	cs, word, re, pc        bool   // 区分大小写 / 全词 / 正则 / 保留大小写
+	showRepl, showGlobs     bool
+	gen                     int
+	running                 bool
+	res                     search.Result
+	err                     string
+	done                    bool // 至少搜过一次
+	sig                     string
+	folded                  map[string]bool
+	ignored                 map[searchPosition][sha256.Size]byte
+	selMatch                string // 最近点开的匹配(mkey),行显示选中外观
+	markSeq                 uint64
+	mark                    searchJump
+	demoJump                bool
+	demoReplace             string
+	replaceTask             *searchReplaceTask
+	replaceReport           string
+	list                    ui.ListState
+	listH                   float32 // 结果列表视口高(上一帧);落下动效要靠它才知道哪些行在视野里
+	rows                    []srow
+	cancel                  context.CancelFunc
+	focusNext               bool // 打开面板后把焦点给搜索框
+	composing               bool
+	returnPane              int8
+	returnZone              closeZone
+	includeIgnored          bool
+	openedOnly              bool
+	preview                 search.Replacer
+	previewSig, previewRepl string
+	previewCase             bool
+	catalog                 searchCatalog
 }
 
 // srow 是拍平后的一行:文件行或匹配行。
@@ -243,7 +248,7 @@ func (a *App) searchTick() {
 }
 
 func (s *searchState) signature() string {
-	return strings.Join([]string{s.query, s.scope, s.inc, s.exc, b2s(s.cs), b2s(s.word), b2s(s.re), b2s(s.includeIgnored)}, "\x00")
+	return strings.Join([]string{s.query, s.scope, s.inc, s.exc, b2s(s.cs), b2s(s.word), b2s(s.re), b2s(s.includeIgnored), b2s(s.openedOnly)}, "\x00")
 }
 
 func b2s(b bool) string {
@@ -255,6 +260,10 @@ func b2s(b bool) string {
 
 // runSearch 取消旧搜索并开新的;immediate 为真时不防抖(测试、手动刷新),且无窗口时同步执行。
 func (a *App) runSearch(immediate bool) {
+	a.searchProject(immediate, false)
+}
+
+func (a *App) searchProject(immediate, verifyDisk bool) {
 	s := &a.sr
 	fs := a.searchFS()
 	if signature := s.signature(); s.sig != signature {
@@ -277,9 +286,60 @@ func (a *App) runSearch(immediate bool) {
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
 	s.running = true
+	s.res, s.rows, s.err = search.Result{}, nil, ""
 	q := s.q()
 	scope, epoch, roots := s.scope, a.ide.filesEpoch, a.searchRoots()
 	catalog := s.catalog
+	openedOnly := s.openedOnly
+	var paths []string
+	drafts := make(map[string]editor.Snapshot)
+	for _, tab := range a.ide.openEditorTabList() {
+		name := tab.path
+		if workspace.IsExternalPath(name) {
+			var local bool
+			name, local = a.lspPaths().resolve(name)
+			if !local {
+				continue
+			}
+		}
+		if tab.buf == nil || scope != "" && !strings.HasPrefix(name, scope+"/") {
+			continue
+		}
+		if openedOnly {
+			paths = append(paths, name)
+		}
+		if !verifyDisk && tab.dirty() {
+			drafts[name] = tab.buf.Snapshot()
+		}
+	}
+	if len(drafts) > 0 {
+		q.OpenText = func(name string) (string, bool) {
+			snap, ok := drafts[name]
+			if !ok {
+				return "", false
+			}
+			if snap.Len() > search.MaxFile {
+				return "", true
+			}
+			return snap.String(), true
+		}
+	}
+	if a.win != nil {
+		var last time.Time
+		q.Progress = func(partial search.Result) {
+			if time.Since(last) < 120*time.Millisecond || ctx.Err() != nil {
+				return
+			}
+			last = time.Now()
+			partial.Files = slices.Clip(partial.Files)
+			a.onUI(func() {
+				if s.gen == gen && s.running && ctx.Err() == nil {
+					s.res = partial
+					s.rows = s.flatten()
+				}
+			})
+		}
+	}
 	a.bg("项目搜索", func() func() {
 		if !immediate {
 			select {
@@ -290,6 +350,9 @@ func (a *App) runSearch(immediate bool) {
 		}
 		end := diag.SpanSlow("search", "项目搜索", 400*time.Millisecond)
 		res, err := search.RunWithCatalog(ctx, fs, q, func(keep workspace.EntryFilter) ([]string, bool) {
+			if openedOnly {
+				return openedSearchFiles(ctx, paths, q.NoIgnore, roots, keep), false
+			}
 			if catalog.files == nil || catalog.scope != scope || catalog.ignored != q.NoIgnore || catalog.epoch != epoch ||
 				catalog.include != q.Include || catalog.exclude != q.Exclude {
 				catalog = searchCatalog{scope: scope, ignored: q.NoIgnore, epoch: epoch, include: q.Include, exclude: q.Exclude}
@@ -299,6 +362,7 @@ func (a *App) runSearch(immediate bool) {
 		})
 		end()
 		return func() {
+			defer cancel()
 			if gen != a.sr.gen { // 只采纳最新一次
 				return
 			}
@@ -428,6 +492,11 @@ func (a *App) searchView(c *ui.Context) {
 					})
 				})
 			}
+			opt := kit.BtnOpt{Small: true, Variant: kit.BtnGhost}
+			if s.openedOnly {
+				opt.Icon = "check"
+			}
+			kit.Btn(c.Key("sr-only-open"), "仅已打开的文件", opt).Role(ui.RoleToggleButton).Checked(s.openedOnly).OnClick(func() { s.openedOnly = !s.openedOnly })
 		})
 		a.searchReplaceFeedback(c)
 		// 摘要行
@@ -479,6 +548,9 @@ func (a *App) searchSummary() string {
 	case s.err != "":
 		return "查询有误"
 	case s.running:
+		if s.res.Total > 0 {
+			return "搜索中… 已找到 " + itoa(s.res.Total) + " 处"
+		}
 		return "搜索中…"
 	case s.res.Truncated && s.res.Total == 0:
 		return "扫描上限内没有结果，请缩小搜索范围"
@@ -603,7 +675,11 @@ func (a *App) searchRow(c *ui.Context, r srow, i int) {
 		}
 		sp := []ui.Span{mk(pre, col, false, false)}
 		if s.showRepl && s.repl != "" && !ign {
-			sp = append(sp, mk(hit, t.Err, false, true), mk(s.repl, t.Ok, true, false))
+			if s.previewSig != s.sig || s.previewRepl != s.repl || s.previewCase != s.pc {
+				s.preview, _ = search.NewReplacer(s.q(), s.repl)
+				s.previewSig, s.previewRepl, s.previewCase = s.sig, s.repl, s.pc
+			}
+			sp = append(sp, mk(hit, t.Err, false, true), mk(s.preview.PreviewText(m), t.Ok, true, false))
 		} else {
 			hc := t.AcTx
 			if ign {

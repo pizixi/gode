@@ -22,7 +22,7 @@ func (a *App) openSearchMatch(m searchMatch, side bool) {
 	}
 	d.paneSel = pane
 	if d.tabOn(m.Path, d.paneTabs(pane)) == nil {
-		d.openFile(m.Path, false)
+		a.openPickedFile(m.Path, false)
 	}
 	tb := d.tabOn(m.Path, d.paneTabs(pane))
 	if tb == nil {

@@ -38,6 +38,8 @@ type Query struct {
 	ExtraIgnoreDir []string
 	Paths          []string // 非 nil 时使用调用方已过滤的候选路径
 	PathsCapped    bool
+	OpenText       func(path string) (string, bool) // 调用方提供的未保存快照。
+	Progress       func(Result)                     // 只读的累计结果，文件内的命中已经定稿。
 }
 
 // Match 是一处命中。Line 从 0 起;Col / End 是该行内的字符列(半开区间)。
@@ -48,6 +50,7 @@ type Match struct {
 	Text               string // 整行(不含换行)
 	startByte, endByte int    // 预览直接从字节边界开始读取。
 	indentBytes        int    // 整行的前导空格和制表符字节数。
+	groups             *[]int // 捕获组的原始字节范围，供替换预览复用。
 }
 
 // FileResult 是一个文件里的全部命中。
@@ -133,10 +136,24 @@ func RunWithCatalog(ctx context.Context, fs workspace.FS, q Query, catalog func(
 	var res Result
 	textBudget := maxMatchText
 	checkFile := func(path string) {
-		fr := searchFile(ctx, fs, path, re, MaxMatches-res.Total, nonEmpty, &textBudget, &res.Truncated)
+		var src string
+		var ok bool
+		if q.OpenText != nil {
+			src, ok = q.OpenText(path)
+		}
+		if !ok {
+			src, ok = readable(ctx, fs, path)
+		}
+		if !ok || len(src) > MaxFile {
+			return
+		}
+		fr := searchFile(ctx, src, path, re, MaxMatches-res.Total, nonEmpty, &textBudget, &res.Truncated)
 		if len(fr.Matches) > 0 {
 			res.Files = append(res.Files, fr)
 			res.Total += len(fr.Matches)
+			if q.Progress != nil {
+				q.Progress(res)
+			}
 		}
 		res.Truncated = res.Truncated || res.Total >= MaxMatches
 	}
@@ -214,11 +231,11 @@ func cutLine(text string) (line, rest string) {
 	return line, rest
 }
 
-func searchFile(ctx context.Context, fs workspace.FS, p string, re *regexp.Regexp, room int, nonEmpty bool, budget *int, capped *bool) FileResult {
+func searchFile(ctx context.Context, src, p string, re *regexp.Regexp, room int, nonEmpty bool, budget *int, capped *bool) FileResult {
 	fr := FileResult{Path: p}
-	src, ok := readable(ctx, fs, p)
-	if !ok {
-		return fr
+	find := re.FindAllStringIndex
+	if re.NumSubexp() > 0 {
+		find = re.FindAllStringSubmatchIndex
 	}
 	for lineNumber, rest := 0, strings.TrimPrefix(src, utf8BOM); rest != ""; lineNumber++ {
 		if lineNumber&255 == 0 && ctx.Err() != nil {
@@ -232,7 +249,7 @@ func searchFile(ctx context.Context, fs workspace.FS, p string, re *regexp.Regex
 		}
 		var prevByte, prevCol, indentBytes int
 		var text string
-		for _, loc := range re.FindAllStringIndex(line, limit) {
+		for _, loc := range find(line, limit) {
 			if loc[1] == loc[0] { // 空匹配(如 a* )不算
 				continue
 			}
@@ -252,10 +269,20 @@ func searchFile(ctx context.Context, fs workspace.FS, p string, re *regexp.Regex
 			if len(fr.Matches) == 0 {
 				fr.Digest = sha256.Sum256([]byte(src))
 			}
-			fr.Matches = append(fr.Matches, Match{
+			match := Match{
 				Path: p, Line: lineNumber, Col: col, End: end, Text: text,
 				startByte: loc[0], endByte: loc[1], indentBytes: indentBytes,
-			})
+			}
+			if len(loc) > 2 {
+				if len(loc) > *budget/8 {
+					*capped = true
+					return fr
+				}
+				*budget -= len(loc) * 8
+				groups := loc
+				match.groups = &groups
+			}
+			fr.Matches = append(fr.Matches, match)
 			if len(fr.Matches) >= room {
 				return fr
 			}
@@ -409,7 +436,7 @@ func (r Replacer) rewriteLine(line string, picks []Match) (string, int, error) {
 		from := at + bytesForRunes(line[at:], m.Col-col)
 		to := from + bytesForRunes(line[from:], m.End-m.Col)
 		at, col = to, m.End
-		replacement := r.repl
+		var capture []int
 		if r.captures {
 			for len(matches) > 0 && matches[0][0] < from {
 				matches = matches[1:]
@@ -417,11 +444,9 @@ func (r Replacer) rewriteLine(line string, picks []Match) (string, int, error) {
 			if len(matches) == 0 || matches[0][0] != from || matches[0][1] != to {
 				continue
 			}
-			replacement = string(r.re.ExpandString(nil, r.repl, line, matches[0]))
+			capture = matches[0]
 		}
-		if r.preserveCase {
-			replacement = matchCase(line[from:to], replacement)
-		}
+		replacement := r.expand(line, from, to, capture)
 		if replacement == line[from:to] {
 			continue
 		}
@@ -441,6 +466,29 @@ func (r Replacer) rewriteLine(line string, picks []Match) (string, int, error) {
 	}
 	out.WriteString(line[last:])
 	return out.String(), count, nil
+}
+
+func (r Replacer) expand(line string, from, to int, capture []int) string {
+	replacement := r.repl
+	if r.captures {
+		replacement = string(r.re.ExpandString(nil, r.repl, line, capture))
+	}
+	if r.preserveCase {
+		replacement = matchCase(line[from:to], replacement)
+	}
+	return replacement
+}
+
+// PreviewText 使用搜索时保存的捕获位置，滚动列表时无需再次匹配整行。
+func (r Replacer) PreviewText(m Match) string {
+	if r.re == nil {
+		return ""
+	}
+	loc := []int{m.startByte, m.endByte}
+	if m.groups != nil {
+		loc = *m.groups
+	}
+	return clipPreviewPrefix(r.expand(m.Text, m.startByte, m.endByte, loc), 60)
 }
 
 func bytesForRunes(text string, count int) int {
