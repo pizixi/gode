@@ -85,7 +85,7 @@ func (a *App) blameCardOverlay(c *ui.Context, tb *ideTab) {
 		a.resetBlameCard()
 		return
 	}
-	g := a.gitInfoFor(tb.path)
+	g := a.loadGitInfo(tb.path, 0)
 	if g == nil {
 		return
 	}
@@ -278,7 +278,7 @@ func (a *App) blameGutterOverlay(c *ui.Context, tb *ideTab) {
 	if !a.prefs.Bool(pBlameGutter, false) || tb.st.SoftWrap {
 		return
 	}
-	g := a.gitInfoFor(tb.path)
+	g := a.loadGitInfo(tb.path, 0)
 	t := a.tk
 	if g == nil {
 		ui.Row(c).Key("blame-no-repo").Absolute().Left(0).Top(0).Width(88).Padding(4, 6).

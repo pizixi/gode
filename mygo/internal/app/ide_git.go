@@ -72,6 +72,10 @@ func (a *App) headKey() string {
 
 // gitInfoFor 取文件的追溯与历史;没有或过期就在后台读(读完后下一帧生效)。
 func (a *App) gitInfoFor(p string) *gitInfo {
+	return a.loadGitInfo(p, a.gitInfoLimit(p))
+}
+
+func (a *App) loadGitInfo(p string, lim int) *gitInfo {
 	if workspace.IsExternalPath(p) {
 		return nil
 	}
@@ -81,10 +85,6 @@ func (a *App) gitInfoFor(p string) *gitInfo {
 	}
 	if a.gi == nil {
 		a.gi = map[string]*gitInfo{}
-	}
-	lim := 0
-	if a.ide.sections["时间线"] && a.timelineSubject() == p {
-		lim = a.gitInfoLimit(p)
 	}
 	key := a.headKey()
 	g := a.gi[p]
@@ -160,7 +160,7 @@ func (a *App) blameInlay(tb *ideTab) {
 		}
 		return
 	}
-	g := a.gitInfoFor(tb.path)
+	g := a.loadGitInfo(tb.path, 0)
 	if g == nil {
 		return
 	}
