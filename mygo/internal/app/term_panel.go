@@ -263,7 +263,7 @@ func (a *App) termPreview(c *ui.Context, tp *termPanel) bool {
 			tp.preview = ""
 			a.redraw()
 		})
-	case "grid", "highlights", "reflow", "commands":
+	case "grid", "highlights", "reflow", "commands", "sticky":
 		a.termPreviewGrid(c, tp)
 	default:
 		return false
@@ -477,6 +477,7 @@ func (a *App) termViewport(c *ui.Context, tp *termPanel, draw func()) {
 	kit.ApplyNativeScroll(c, view.TrackScroll(&tp.st), &tp.st, false, true).Children(func() {
 		ui.Column(c).Padding(padYTerm, padXTerm).Children(draw)
 	})
+	a.termStickyHeader(c, tp)
 }
 
 // padXTerm 是终端正文左右留白;命令成败点就画在左边这条留白里。

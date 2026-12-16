@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/vt"
@@ -19,6 +20,8 @@ type CmdBlock struct {
 	ExitOK   bool // 退出码是否为 0
 	Exit     int  // 退出码
 	Done     bool // 命令已结束(收到 C)
+	started  time.Time
+	Elapsed  time.Duration
 }
 
 const maxCommandBlocks = 2048
@@ -60,7 +63,7 @@ func (t *Term) handleOsc133(payload string) {
 			copy(t.cmdBlocks, t.cmdBlocks[maxCommandBlocks/8:])
 			t.cmdBlocks = t.cmdBlocks[:maxCommandBlocks-maxCommandBlocks/8]
 		}
-		t.cmdBlocks = append(t.cmdBlocks, CmdBlock{StartRow: row, ExitOK: true})
+		t.cmdBlocks = append(t.cmdBlocks, CmdBlock{StartRow: row, ExitOK: true, started: time.Now()})
 		t.mu.Unlock()
 	case "C": // 命令结束,可带退出码
 		t.cmdRunning.Store(false)
@@ -77,6 +80,7 @@ func (t *Term) handleOsc133(payload string) {
 				t.cmdBlocks = t.cmdBlocks[:n-1]
 			} else {
 				b.EndRow, b.ExitOK, b.Exit, b.Done = row, code == 0, code, true
+				b.Elapsed = time.Since(b.started)
 			}
 		}
 		t.mu.Unlock()
@@ -158,6 +162,18 @@ func (t *Term) CommandBlocks() []CmdBlock {
 	out := make([]CmdBlock, len(t.cmdBlocks))
 	copy(out, t.cmdBlocks)
 	return out
+}
+
+// CommandAt 返回覆盖指定输出行的命令，跳过提示符和块间空白。
+func (t *Term) CommandAt(row int) (CmdBlock, bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	i := sort.Search(len(t.cmdBlocks), func(i int) bool { return t.cmdBlocks[i].StartRow > row }) - 1
+	if i < 0 {
+		return CmdBlock{}, false
+	}
+	b := t.cmdBlocks[i]
+	return b, !b.Done || row < b.EndRow
 }
 
 func (t *Term) CommandBlocksIn(from, to int) []CmdBlock {

@@ -19,6 +19,20 @@ func TestWordBound(t *testing.T) {
 	}
 }
 
+func TestStickyTerminalCommand(t *testing.T) {
+	tm := term.NewPreview(72, 7, termCommandDemoOutput())
+	tp := &termPanel{reflowDemo: tm, scr: tm.ViewSnapshot()}
+	tp.st.Y, tp.st.MaxY = 25*termLineH, 50*termLineH
+	block, _, text := tp.stickyCommand()
+	if text != "$ go test ./..." || !block.Done || block.Exit != 1 {
+		t.Fatal(text, block)
+	}
+	tp.st.Y = tp.st.MaxY
+	if _, _, text := tp.stickyCommand(); text != "" {
+		t.Fatal("底部不应遮住输入", text)
+	}
+}
+
 func fakeScreen(lines ...string) *term.Screen {
 	s := &term.Screen{Cols: 80, Rows: len(lines)}
 	for _, l := range lines {

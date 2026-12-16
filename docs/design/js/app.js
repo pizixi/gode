@@ -596,6 +596,14 @@
     if (state.commandNavigation && ['terminal', 'right-panel'].includes(state.page)) {
       $('.ide-proto-content').insertAdjacentHTML('beforeend', IDE.commandNavigation());
     }
+    if (params.get('term') === 'sticky' && state.page === 'terminal') {
+      const output = $('.term-history');
+      if (output) {
+        output.insertAdjacentHTML('afterbegin', '<div class="row g2" style="position:sticky;top:0;background:var(--bg-raised);z-index:2"><button class="grow ell mono" title="返回命令">$ go test ./...</button><span class="c-err">退出码 1</span><span class="t3">2.31s</span><button title="复制命令输出">复制</button></div>');
+        output.scrollTop = 100;
+        output.querySelector('button').onclick = () => { output.scrollTop = 0; };
+      }
+    }
     if (state.page === 'work' && state.indentMenuOpen) {
       $('.ide-proto-content').insertAdjacentHTML('beforeend', IDE.editorRulesMenu(state.editorRules || (state.indent === 'auto' ? 'auto' : 'global'), state.indent));
     }

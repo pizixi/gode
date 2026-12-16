@@ -80,9 +80,9 @@ func termGridMatches(dst []termGridMatch, hits []rowHit) {
 
 func (a *App) termPreviewGrid(c *ui.Context, tp *termPanel) {
 	a.measureTermGrid(tp)
-	if (tp.preview == "reflow" || tp.preview == "commands") && tp.reflowDemo == nil {
+	if (tp.preview == "reflow" || tp.preview == "commands" || tp.preview == "sticky") && tp.reflowDemo == nil {
 		output := demo.TermReflowOutput()
-		if tp.preview == "commands" {
+		if tp.preview == "commands" || tp.preview == "sticky" {
 			output = termCommandDemoOutput()
 		}
 		tp.reflowDemo = term.NewPreview(72, 7, output)
@@ -141,6 +141,10 @@ func (a *App) termPreviewGrid(c *ui.Context, tp *termPanel) {
 			}
 			a.fitTerminal(tp, tp.reflowDemo, cols, rows)
 			tp.readTermScreen(tp.reflowDemo)
+			if tp.preview == "sticky" && tp.st.MaxY > 0 && !tp.resizing {
+				tp.st.Y = min(tp.st.MaxY/2, 25*termLineH)
+				tp.preview = "commands"
+			}
 		} else {
 			tp.useTermScreen(tp.scr)
 		}

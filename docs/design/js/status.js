@@ -161,6 +161,7 @@
   ];
   const scrollbackSetting = ['终端回看容量', '新建底部与右侧终端时只使用校验过的回看值，默认 10,000，范围 500–50,000。兼容旧的数字字符串和 JSON 整数。设置中输入后点「应用」或按回车才保存；不合法的草稿不影响会话，可用 Esc 撤销输入。已运行的终端不变。预览：#page=terminal-settings，可加 &amp;scrollback=edited、invalid、saved 或 error；演示版：GODE_ED=scrollback:对应状态。', '已实现 · 未实机测试'];
   const terminal = [
+    ['回看时固定命令', '有 OSC 133 边界且回看进入输出时，顶部显示命令、完成状态和耗时。点击命令返回起点，可复制当前命令输出。全屏程序、拖选和查找时让出位置。预览 #page=terminal&amp;term=sticky，演示 GODE_ED=termstate:sticky 或 rightpanel:sticky。', '已实现 · 未实机测试'],
     ['终端回看与后台输出', '底部与右侧终端采用分页回看，滚动、查找和复制覆盖全部保留内容。隐藏会话继续接收输出，停止请求重绘，重新显示时直接取最新画面。', '已实现 · 未实机测试'],
     ['结束会话后的资源释放', '结束会话后，标签列表、焦点、粘贴请求和菜单不再保留已结束的终端。隐藏面板和切换标签依然保留会话。', '已实现 · 未测试'],
     scrollbackSetting,
