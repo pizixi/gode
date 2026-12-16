@@ -90,7 +90,7 @@ func (a *App) workspace(c *ui.Context) {
 func (a *App) workspaceEditor(c *ui.Context) {
 	a.ide.recordFileVisit()
 	if a.ide.splitDir == 0 {
-		a.etabs(c, 0)
+		a.etabs(c)
 	} else {
 		a.etabsSplitBar(c)
 	}
@@ -163,7 +163,9 @@ func (strip *editorStrip) measure(tabs []*ideTab, active string, width float32) 
 	return total
 }
 
-func (a *App) etabs(c *ui.Context, pane int8) {
+func (a *App) etabs(c *ui.Context) { a.etabsPane(c, 0) }
+
+func (a *App) etabsPane(c *ui.Context, pane int8) {
 	t := a.tk
 	bar := ui.Row(c).Key("etabs-pane-" + itoa(int(pane))).Height(theme.HTab).Shrink(0).AlignItems(ui.Stretch)
 	switch t.Scheme.ID {

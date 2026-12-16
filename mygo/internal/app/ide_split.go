@@ -121,7 +121,7 @@ func (a *App) wsSplit(c *ui.Context, cur *ideTab) {
 		}
 	}
 	child := func(pane int8) {
-		a.etabs(c, pane)
+		a.etabsPane(c, pane)
 		pcur := d.curOn(pane)
 		if pcur == nil {
 			a.emptyEditor(c, pane)
