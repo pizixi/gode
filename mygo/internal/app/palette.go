@@ -173,6 +173,11 @@ func (a *App) palCommands() (cmds []palItem, common map[int]bool) {
 		}
 	})] = true
 	cmds[0].keep = true
+	zen := "进入专注模式"
+	if a.zenLayout != nil {
+		zen = "退出专注模式"
+	}
+	add("max", zen, "", "临时收起两侧和底部面板。退出专注模式会恢复原布局。", a.toggleZen)
 	add("code", "Go：切换当前行断点", a.shortcutDisplay("goBreakpoint"), "在当前 Go 源文件添加或移除行断点。", a.toggleGoBreakpoint)
 	if a.goTask == nil || a.goTask.debug != nil {
 		add("code", "Go：调试或继续", a.shortcutDisplay("goDebug"), "通过本机 Delve 调试当前 Go 包，使用已保存的文件。", a.startOrContinueGo)

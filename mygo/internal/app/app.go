@@ -119,6 +119,7 @@ type App struct {
 	nav                        string
 	sideOpen                   bool
 	fit                        autoFit
+	zenLayout                  *projectLayout
 	ly                         layoutSizes
 	winW, winH, wsW, stageW    float32
 	splitBox                   ui.Rect

@@ -11,6 +11,8 @@
   const state = { page: params.get('page') || 'work', nav: 'files', panel: true, side: true, theme: params.get('theme') || 'paper', scheme: params.get('scheme') || 'a', wallpaper: '', path: '', blur: 0, opacity: 100, frost: false, platform: params.get('platform') || 'mac', frostAtLaunch: false };
   const isEmptyPage = page => page === 'empty' || page === 'welcome';
   if (isEmptyPage(state.page)) state.panel = false;
+  state.zen = params.has('zen');
+  if (state.zen) state.side = state.panel = false;
   const treeClosePreview = params.has('tree-close');
   state.treeFileOpen = params.get('tree-close') !== 'closed';
   const tree = { items: new Map([
@@ -513,6 +515,10 @@
       const format = !encoding ? 'UTF-8 · LF' : IDE.encodings.has(encoding) ? `<button ${action('encoding-menu')} aria-haspopup="menu" title="文件编码 · 以其他编码重新打开">${IDE.encodings.get(encoding)}</button> · ${encoding === 'cp1252' ? 'LF' : 'CRLF'}` : '';
       $('#vmain').innerHTML = `<div class="ide-proto-stage"><div class="ide-proto-window"><div class="ide-proto-wallpaper"></div><div class="ide-proto-content">${toolbar()}${inSettings() ? settings[state.page]() : work(state.page)}<div class="ide-proto-status">${ic('branch', 's12')} main <span class="grow"></span>${state.page === 'work' && state.treeFileOpen && format ? `<button ${action('indent-menu')} aria-haspopup="menu" aria-expanded="${state.indentMenuOpen}">${indentLabel()}</button> · ` : ''}${format}</div></div></div></div>${STATUS_BLOCK(state.page)}`;
       paint();
+      if (state.zen) {
+        $('.ide-proto-status').insertAdjacentHTML('afterbegin', '<button data-action="leave-zen">退出专注</button>');
+        $('.ide-proto-rail')?.remove();
+      }
       if (state.page === 'work' && params.has('go-debug')) {
         const mode = params.get('go-debug');
         const paused = mode === 'paused';
@@ -844,6 +850,7 @@
       case 'local-history': state.localHistory = state.localHistory ? '' : 'list'; break;
       case 'history-compare': return show('diff');
       case 'hide-inline': control.closest('.ov').remove(); return;
+      case 'leave-zen': state.zen = false; state.side = state.panel = true; break;
       case 'history-restore': state.localHistory = 'restore'; break;
       case 'history-dismiss': state.localHistory = 'list'; break;
       case 'replace-ignore': {

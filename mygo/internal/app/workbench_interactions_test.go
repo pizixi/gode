@@ -35,6 +35,24 @@ func TestWorkbenchRenamePreviewKeys(t *testing.T) {
 	}
 }
 
+func TestWorkbenchZenLayout(t *testing.T) {
+	a, tt := demoIDE(t)
+	a.ide.rightOpen = true
+	a.ide.rightView = rightViewFiles
+	saved := a.captureProjectLayout()
+	a.toggleZen()
+	tt.Frame()
+	if a.ide.bottomOpen || a.ide.rightOpen || a.sideOpen || a.captureProjectLayout() != saved {
+		t.Fatal("专注模式不应改写项目布局")
+	}
+	if err := tt.Click("退出专注"); err != nil {
+		t.Fatal(err)
+	}
+	if a.zenLayout != nil || a.captureProjectLayout() != saved {
+		t.Fatal("退出后没有恢复面板")
+	}
+}
+
 func TestWorkbenchNestedFilesClick(t *testing.T) {
 	a := New(Options{Demo: true})
 	a.EditorDemo("tree-nesting:closed")

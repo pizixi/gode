@@ -91,7 +91,7 @@ func (a *App) body(c *ui.Context) {
 	t := a.tk
 	gap := t.Scheme.GapPane
 	ui.Row(c).Grow(1).MinHeight(0).PaddingX(gap).AlignItems(ui.Stretch).Children(func() {
-		if t.Scheme.ID == "c" {
+		if t.Scheme.ID == "c" && a.zenLayout == nil {
 			a.rail(c)
 		}
 		a.guard(c, "导航栏", "side", guardCard, func() { a.side(c) })

@@ -63,12 +63,34 @@ type projectLayout struct {
 }
 
 func (a *App) captureProjectLayout() projectLayout {
+	if a.zenLayout != nil {
+		return *a.zenLayout
+	}
 	return projectLayout{
 		Nav: a.nav, BottomTab: a.ide.bottomTab, RightView: a.ide.rightView,
 		SideHidden: !a.sideOpen && !a.fit.side, BottomOpen: a.ide.bottomOpen, RightOpen: a.ide.rightOpen,
 		PanelMax: a.ly.panelMax, Side: a.ly.side, Panel: a.ly.panel, RightPanel: a.ly.rightPanel,
 		TermList: a.ly.termList, SideOutline: a.ly.sideOutline, SideTimeline: a.ly.sideTimeline, ScmGraph: a.ly.scmGraph,
 	}
+}
+
+func (a *App) toggleZen() {
+	d := a.ide
+	a.screen = ScreenWork
+	if saved := a.zenLayout; saved != nil {
+		a.zenLayout = nil
+		a.nav, d.bottomTab, d.rightView = saved.Nav, saved.BottomTab, saved.RightView
+		a.sideOpen, d.bottomOpen, d.rightOpen, a.ly.panelMax = !saved.SideHidden, saved.BottomOpen, saved.RightOpen, saved.PanelMax
+		a.fit = autoFit{}
+		a.fitPanels()
+	} else {
+		layout := a.captureProjectLayout()
+		a.zenLayout = &layout
+		a.sideOpen, d.bottomOpen, d.rightOpen, a.ly.panelMax = false, false, false, false
+		a.fit.side = false
+	}
+	a.focusEditor = d.cur()
+	log.Info("切换专注模式", "enabled", a.zenLayout != nil)
 }
 
 func (a *App) applyProjectLayout(layout projectLayout) {

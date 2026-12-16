@@ -78,6 +78,11 @@ func (a *App) EditorDemo(spec string) {
 			return editor.Pos{Line: max(l-1, 0), Col: max(c-1, 0)}
 		}
 		switch name {
+		case "zen":
+			if a.zenLayout == nil {
+				a.toggleZen()
+			}
+			continue
 		case "go-task":
 			a.demoGoTask(arg)
 			continue

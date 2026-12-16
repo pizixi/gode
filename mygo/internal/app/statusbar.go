@@ -51,6 +51,9 @@ func (a *App) statusbar(c *ui.Context) {
 		r.BorderWidth(1, 0, 0, 0).BorderColor(t.Bd2)
 	}
 	r.Children(func() {
+		if a.zenLayout != nil {
+			a.sbItem(c, "zen", func() { ui.Text(c, "退出专注").TextColor(t.AcTx) }).OnClick(a.toggleZen)
+		}
 		if a.branch != "" {
 			a.sbItem(c, "branch", func() {
 				kit.Ic(c, "branch", kit.S12)
