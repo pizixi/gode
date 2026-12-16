@@ -163,6 +163,7 @@ func (a *App) saveNextBeforeLeaving(save *leaveSave) {
 		eol = detectEOL(diffBase)
 	}
 	fs := d.fs
+	history := a.history
 	a.bg("离开前保存", func() func() {
 		end := diag.SpanSlow("ide", "离开前保存", sessionCheck, "path", p)
 		defer end()
@@ -180,6 +181,9 @@ func (a *App) saveNextBeforeLeaving(save *leaveSave) {
 		if err == nil {
 			err = fs.Write(p, written)
 			if err == nil && diskBacked(fs, p) {
+				if !diff && text != base {
+					history.record(fs.Abs(p), "保存前", base)
+				}
 				if info, statErr := os.Stat(fs.Abs(p)); statErr == nil {
 					snap = diskSnap{mod: info.ModTime(), size: info.Size()}
 				}

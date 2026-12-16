@@ -8,6 +8,7 @@
   const compactToolbar = ['精简工作台顶栏', '前进与后退沿用原有行为，不在按钮后重复显示项目目录；中间留空以便拖动窗口。在右侧工具组用同尺寸的放大镜打开命令面板，悬停显示用途和当前快捷键，窄窗保留该入口。目录仍可在文件树与系统窗口标题查看。预览：#page=title-menus&amp;menu=none，可加 &amp;narrow=1；演示版：GODE_ED=palette-mode:all。', '已实现 · 未实机测试'];
   const saveBefore = ['保存后关闭或切换', '关闭标签、编辑器组、窗口或切换项目时，列出需要确认的未保存文件，可取消、丢弃或保存后继续。正常退出时，可随会话恢复的未命名标签不列入确认。后台逐个保存，保存失败停在原处，显示路径和原因。预览：#page=work&amp;project-session=confirm、confirm-tab、confirm-group、confirm-saving 或 confirm-error。演示版：GODE_ED=projectsession:对应状态。', '已实现 · 未实机测试'];
   const work = [
+    ['时间线本地历史', '时间线筛选按钮切换 Git 和本地历史。打开旧版本可比较差异，恢复放入当前缓冲区并支持撤销。真实主窗口普通保存和项目替换成功时，在本机保留修改前的文本。每版至多 2 MiB，连续保存合并 30 秒，每文件 20 版，总预算 64 MiB。#page=work&amp;history=list、restore、empty、loading、error。演示 GODE_ED=timeline:local、local-restore、local-empty、local-loading、local-error。', '已实现 · 未实机测试'],
     ['平台与工作区回归', '按平台核对更新提示、字体安装提示和系统文件管理器名称。工作区列表从「添加项目或工作区」弹层操作，提交向导包含有改动的嵌套仓库。', '已实现 · 未实机测试'],
     ['工作台交互回归', '欢迎页可双击卡片外的空白处新建未命名文件，命令面板的多光标操作使用现有代码和编辑图标。', '已实现 · 未实机测试'],
     ['语言工具路径', 'Windows 按系统路径解析语言服务文件，识别 Node 版本目录。安装包检查绝对链接与越界路径。', '已实现 · 未实机测试'],

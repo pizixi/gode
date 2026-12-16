@@ -529,6 +529,23 @@ func (a *App) EditorDemo(spec string) {
 		}
 		if name == "timeline" {
 			a.ide.sections["时间线"], a.ide.sections["大纲"] = true, true
+			if a.runDemo && strings.HasPrefix(arg, "local") {
+				a.ide.openFile("src/router.rs", true)
+				a.ide.localTimeline = true
+				list := a.loadHistoryList("src/router.rs")
+				switch arg {
+				case "local-empty":
+					list.entries = nil
+				case "local-loading":
+					list.busy = true
+				case "local-error":
+					list.failed = true
+				case "local-restore":
+					if len(list.entries) > 0 {
+						a.openHistoryEntry(list, list.entries[0], true)
+					}
+				}
+			}
 			a.nav, a.sideOpen = "files", true
 			continue
 		}

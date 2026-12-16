@@ -327,6 +327,7 @@ func Replace(fs workspace.FS, q Query, repl string, picks []Match) (int, error) 
 
 // Replacer 在一批文件中共用编译过的查询。
 type Replacer struct {
+	OnWritten              func(path, before string)
 	re                     *regexp.Regexp
 	repl                   string
 	captures, preserveCase bool
@@ -365,6 +366,9 @@ func (r Replacer) WriteFileContext(ctx context.Context, fs workspace.FS, f FileR
 	}
 	if err := fs.Write(f.Path, out); err != nil {
 		return "", 0, err
+	}
+	if r.OnWritten != nil {
+		r.OnWritten(f.Path, strings.TrimPrefix(src, utf8BOM))
 	}
 	return out, n, nil
 }

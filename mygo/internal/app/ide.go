@@ -271,26 +271,28 @@ type ide struct {
 	restoreCancel func()
 	replaceWrites map[string]bool
 
-	sections    map[string]bool // 资源管理器区块折叠(大纲 / 时间线)
-	rootShut    bool            // 「文件夹」区块(文件树本体)是否已折叠
-	revealed    string          // 上次自动在文件树里定位的标签路径(ide_reveal.go)
-	revealTo    string          // 待滚入可见的树行路径(自动定位后一次性消费)
-	fltOpen     bool            // 文件树过滤条已展开(ide_tree_filter.go)
-	fltInput    ui.Handle
-	treeArea    ui.Handle
-	treeMore    ui.Handle
-	flt         string // 过滤关键字
-	fltResult   treeFilterResult
-	treeSt      ui.ScrollState // 文件树的滚动状态
-	treeList    ui.ListState   // 文件树虚拟列表(只构建视口内行)
-	treeLineBuf []treeLine     // 拍平的树行(见 ide_tree_flat.go)
-	treeLineKey treeLineKey    // 拍平时的项目与文件操作状态
-	treeOpRow   int
-	treeOpenSet map[string]bool // 拍平时展开的目录
-	treeHit     int             // 目标行的行序号(-1 = 本帧没画到)
-	treeH       float32         // 文件树视口高度(上一帧估算)
-	tlMore      map[string]int  // 时间线:按文件多加载的条数上限
-	tlIx        int             // 时间线键盘焦点行(-1 = 无)
+	sections      map[string]bool // 资源管理器区块折叠(大纲 / 时间线)
+	rootShut      bool            // 「文件夹」区块(文件树本体)是否已折叠
+	revealed      string          // 上次自动在文件树里定位的标签路径(ide_reveal.go)
+	revealTo      string          // 待滚入可见的树行路径(自动定位后一次性消费)
+	fltOpen       bool            // 文件树过滤条已展开(ide_tree_filter.go)
+	fltInput      ui.Handle
+	treeArea      ui.Handle
+	treeMore      ui.Handle
+	flt           string // 过滤关键字
+	fltResult     treeFilterResult
+	treeSt        ui.ScrollState // 文件树的滚动状态
+	treeList      ui.ListState   // 文件树虚拟列表(只构建视口内行)
+	treeLineBuf   []treeLine     // 拍平的树行(见 ide_tree_flat.go)
+	treeLineKey   treeLineKey    // 拍平时的项目与文件操作状态
+	treeOpRow     int
+	treeOpenSet   map[string]bool // 拍平时展开的目录
+	treeHit       int             // 目标行的行序号(-1 = 本帧没画到)
+	treeH         float32         // 文件树视口高度(上一帧估算)
+	tlMore        map[string]int  // 时间线:按文件多加载的条数上限
+	tlIx          int             // 时间线键盘焦点行(-1 = 无)
+	localTimeline bool
+	historyList   *historyList
 
 	strips         [2]editorStrip
 	midDown        string     // 鼠标中键按下时所在的标签 id(抬起仍在同一标签才关闭)
@@ -417,6 +419,7 @@ func (d *ide) useFS(fs workspace.FS, git map[string]string, head func(string) (s
 	d.treeSt, d.treeList = ui.ScrollState{}, ui.ListState{}
 	d.strips, d.midDown = [2]editorStrip{}, ""
 	d.tlMore, d.diskSnaps, d.extmodLast = nil, nil, time.Time{}
+	d.localTimeline, d.historyList = false, nil
 	d.extmodBusy, d.extmodFocus, d.extmodAlert, d.extmodStates = false, false, nil, nil
 	d.cz, d.gotoLn, d.linkMemo, d.linkProbe = zoneTrack{}, gotoLineUI{}, linkMemo{}, ""
 	d.dropLists()
@@ -635,7 +638,10 @@ func (d *ide) openTimelineDiff(hash, short, p, old, nw, label string, pin bool) 
 	id := timelineDiffID(p)
 	if t := d.tab(id); t != nil {
 		d.applyDiffSnapshot(t, old, nw, label, hash, pin)
-		d.active, d.sel = id, p
+		if d.tabOn(id, d.paneTabs(d.paneSel)) != t {
+			d.paneSel = 1 - d.paneSel
+		}
+		*d.paneActive(d.paneSel), d.sel = id, p
 		return
 	}
 	d.addDiffTab(id, p, label, old, nw, pin)

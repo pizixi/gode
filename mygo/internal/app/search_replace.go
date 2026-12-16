@@ -216,6 +216,9 @@ func (a *App) beginReplacement(replacer search.Replacer, plan searchReplacePlan)
 	ctx, cancel := context.WithCancel(context.Background())
 	task := &searchReplaceTask{cancel: cancel, files: len(plan.files), writing: true}
 	a.sr.replaceTask, a.sr.replaceReport = task, ""
+	if history, fs := a.history, a.ide.fs; history != nil {
+		replacer.OnWritten = func(path, before string) { history.record(fs.Abs(path), "替换前", normEOL(before)) }
+	}
 	return &replacementRun{ctx: ctx, fs: a.ide.fs, signature: a.sr.signature(), task: task, plan: plan, replacer: replacer, blocked: a.replacementBlocks()}
 }
 

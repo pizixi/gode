@@ -91,6 +91,7 @@ type App struct {
 	cw                                                   *commitWizard
 	cf                                                   map[string]*confState
 	headC                                                headCache
+	history                                              *fileHistory
 	graphTab                                             graphTabState
 	gi                                                   map[string]*gitInfo
 	lspH                                                 lspHub
@@ -202,6 +203,9 @@ func New(o Options) *App {
 	}
 	a.validateSettingRanges()
 	a.loadProjectSessions(o.SessionHome)
+	if o.SessionHome != "" && !o.Demo && !o.Secondary {
+		a.history = newFileHistory(o.SessionHome)
+	}
 	a.applyPrefs()
 	a.ide.onSaved = a.lspSaved
 	a.ide.onFileClosed = a.closeLanguageFile

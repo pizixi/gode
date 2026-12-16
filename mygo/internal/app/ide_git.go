@@ -185,12 +185,24 @@ func (a *App) blameInlay(tb *ideTab) {
 	tb.st.SetInlays([]editor.Inlay{{Offset: end, Text: txt, Trailing: true}})
 }
 
-// timelineHeaderTools 时间线标题行右侧:刷新 / 来源(仅 Git)。
+// timelineHeaderTools 时间线标题行右侧切换来源或刷新列表。
 func (a *App) timelineHeaderTools(c *ui.Context) {
 	p := a.timelineSubject()
-	flt := kit.Ib(c, "filter", kit.IbOpt{Small: true, Tip: "来源: Git 历史(本地历史尚未接入)"})
-	flt.Opacity(0.45).Cursor(ui.CursorDefault)
+	d := a.ide
+	tip := "显示本地历史"
+	if d.localTimeline {
+		tip = "显示 Git 历史"
+	}
+	kit.Ib(c, "filter", kit.IbOpt{Small: true, On: d.localTimeline, Toggle: true, Tip: tip}).OnClick(func() {
+		d.localTimeline = !d.localTimeline
+		d.historyList = nil
+		d.tlIx = -1
+	})
 	kit.Ib(c, "refresh", kit.IbOpt{Small: true, Tip: "刷新"}).OnClick(func() {
+		if d.localTimeline {
+			d.historyList = nil
+			return
+		}
 		if p != "" {
 			a.timelineReload(p)
 			diag.L("ide").Info("刷新时间线", "path", p)
@@ -199,6 +211,12 @@ func (a *App) timelineHeaderTools(c *ui.Context) {
 }
 
 func (a *App) timelineStep(d int) {
+	if a.ide.localTimeline {
+		if list := a.ide.historyList; list != nil {
+			a.ide.tlIx = min(len(list.entries)-1, max(0, a.ide.tlIx+d))
+		}
+		return
+	}
 	p := a.timelineSubject()
 	if p == "" {
 		return
@@ -253,6 +271,10 @@ func (a *App) timelineRows(c *ui.Context) {
 	p := a.timelineSubject()
 	if p == "" {
 		ui.Text(c, "打开一个文件后显示它的历史").FontSize(theme.FsCap).TextColor(t.Tx4).Margin(2, 8, 6, 28)
+		return
+	}
+	if a.ide.localTimeline {
+		a.localHistoryRows(c, p)
 		return
 	}
 	if !a.timelineFileGit(p) {

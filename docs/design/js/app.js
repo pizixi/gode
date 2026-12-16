@@ -124,6 +124,7 @@
   if (state.replacement === 'editing') replaceReport.push('src/router.rs：写入期间出现新的编辑，已保留草稿，请比较差异');
   state.searchIgnored = params.get('ignored') === '1';
   state.searchOpened = params.has('opened');
+  state.localHistory = params.get('history');
   state.searchDetails = params.get('details') === '1' || (state.searchIgnored && params.get('details') !== '0');
   if (params.get('range') === 'invalid') {
     state.searchDetails = true;
@@ -496,6 +497,23 @@
       const format = !encoding ? 'UTF-8 · LF' : IDE.encodings.has(encoding) ? `<button ${action('encoding-menu')} aria-haspopup="menu" title="文件编码 · 以其他编码重新打开">${IDE.encodings.get(encoding)}</button> · ${encoding === 'cp1252' ? 'LF' : 'CRLF'}` : '';
       $('#vmain').innerHTML = `<div class="ide-proto-stage"><div class="ide-proto-window"><div class="ide-proto-wallpaper"></div><div class="ide-proto-content">${toolbar()}${inSettings() ? settings[state.page]() : work(state.page)}<div class="ide-proto-status">${ic('branch', 's12')} main <span class="grow"></span>${state.page === 'work' && state.treeFileOpen && format ? `<button ${action('indent-menu')} aria-haspopup="menu" aria-expanded="${state.indentMenuOpen}">${indentLabel()}</button> · ` : ''}${format}</div></div></div></div>${STATUS_BLOCK(state.page)}`;
       paint();
+      if (state.page === 'work' && state.nav === 'files') {
+        const title = Array.from(document.querySelectorAll('.side-body .grp-h')).find(row => row.textContent.trim() === '时间线');
+        if (title) {
+          title.insertAdjacentHTML('beforeend', ib('filter', state.localHistory ? 'sm on' : 'sm', '切换本地历史与 Git 历史', action('local-history')));
+          if (state.localHistory) {
+            const list = title.nextElementSibling;
+            const hint = { empty: '暂无本地历史', loading: '正在读取本地历史…', error: '读取失败，请刷新重试' }[state.localHistory];
+            list.innerHTML = hint ? '<div class="row t3">' + hint + '</div>' : '<button class="row" data-action="history-compare">15:32　保存前</button><button class="row" data-action="history-restore">14:18　替换前　恢复</button>';
+            if (state.localHistory === 'restore') {
+              const dialog = document.createElement('dialog');
+              dialog.innerHTML = '<div class="dlg"><strong>恢复此版本？</strong><p>将本地历史放入编辑器，可撤销。</p><button class="btn" data-action="history-dismiss">取消</button> <button class="btn pri" data-action="history-dismiss">恢复到编辑器</button></div>';
+              $('#vmain').append(dialog);
+              dialog.showModal();
+            }
+          }
+        }
+      }
       document.querySelectorAll('.split-tabs .ws-in').forEach(pane => pane.addEventListener('pointerdown', () => {
         document.querySelectorAll('.split-tabs .ws-in').forEach(other => { other.dataset.active = String(other === pane); });
       }));
@@ -779,6 +797,10 @@
       case 'external-diff': state.external = 'diff'; break;
       case 'search-hit': editorPreview.searchHit = true; break;
       case 'search-opened': state.searchOpened = !state.searchOpened; break;
+      case 'local-history': state.localHistory = state.localHistory ? '' : 'list'; break;
+      case 'history-compare': return show('diff');
+      case 'history-restore': state.localHistory = 'restore'; break;
+      case 'history-dismiss': state.localHistory = 'list'; break;
       case 'replace-ignore': {
         if (state.replacement === 'writing') return;
         const line = Number(control.dataset.line);

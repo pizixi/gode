@@ -85,6 +85,11 @@ func (a *App) prepareTextSave(tab *ideTab, overwrite bool) func() func() {
 	rules := a.rulesForSave(tab, path)
 	snapshot, format, eol := buffer.Snapshot(), tab.encoding, tab.targetEOL()
 	base, diskEOL := tab.saved, tab.eolSaved()
+	history := a.history
+	source := "保存前"
+	if _, ok := d.renameUndo[path]; ok {
+		source = "重命名前"
+	}
 	return func() func() {
 		defer diag.SpanSlow("ide", "保存文件", 100*time.Millisecond, "path", path)()
 		text := snapshot.String()
@@ -107,6 +112,9 @@ func (a *App) prepareTextSave(tab *ideTab, overwrite bool) func() func() {
 		if err == nil {
 			err = fs.Write(path, written)
 			if err == nil {
+				if saved != base && !overwrite {
+					history.record(fs.Abs(path), source, base)
+				}
 				if info, statErr := os.Stat(fs.Abs(path)); statErr == nil {
 					snap = diskSnap{mod: info.ModTime(), size: info.Size()}
 				}
