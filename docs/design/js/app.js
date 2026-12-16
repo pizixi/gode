@@ -167,6 +167,7 @@
   const sidebar = page => `<aside class="ide-proto-side${params.get('side-scroll') === '1' ? ' side-scroll-preview' : ''}">${state.scheme !== 'c' ? `<div class="ide-proto-tools">${buttons()}</div>` : ''}<div class="side-title">${navs.find(([id]) => id === state.nav)[2]}</div><div class="side-body">${sidebarBody(page)}</div></aside>`;
   const editorPreview = params.get('find-sticky') === '1' ? { ov: 'find', sticky: true, scroll: 17 } : {};
   const symbolRename = params.get('symbol-rename');
+  if (params.has('inline-diff')) editorPreview.scroll = 12;
   if (symbolRename === 'input') Object.assign(editorPreview, { ov: 'rename', scroll: 16 });
   if (params.get('definition-hover') === '1') Object.assign(editorPreview, { link: 'normalize', linkLine: 18 });
   if (params.get('definition-jump') === '1') Object.assign(editorPreview, { definitionJump: true, word: 'normalize', scroll: 12 });
@@ -503,6 +504,11 @@
       const format = !encoding ? 'UTF-8 · LF' : IDE.encodings.has(encoding) ? `<button ${action('encoding-menu')} aria-haspopup="menu" title="文件编码 · 以其他编码重新打开">${IDE.encodings.get(encoding)}</button> · ${encoding === 'cp1252' ? 'LF' : 'CRLF'}` : '';
       $('#vmain').innerHTML = `<div class="ide-proto-stage"><div class="ide-proto-window"><div class="ide-proto-wallpaper"></div><div class="ide-proto-content">${toolbar()}${inSettings() ? settings[state.page]() : work(state.page)}<div class="ide-proto-status">${ic('branch', 's12')} main <span class="grow"></span>${state.page === 'work' && state.treeFileOpen && format ? `<button ${action('indent-menu')} aria-haspopup="menu" aria-expanded="${state.indentMenuOpen}">${indentLabel()}</button> · ` : ''}${format}</div></div></div></div>${STATUS_BLOCK(state.page)}`;
       paint();
+      if (state.page === 'work' && params.has('inline-diff')) {
+        const mode = params.get('inline-diff');
+        const body = mode === 'loading' ? '正在加载差异…' : mode === 'error' ? '无法加载差异，请重试' : '<div class="mono c-err">− self.routes.get(path)</div><div class="mono c-ok">+ self.routes.get(&amp;key)</div>';
+        $('.src-wrap')?.insertAdjacentHTML('beforeend', '<div class="ov pop" style="top:145px;left:12px;right:24px;padding:8px"><div class="row"><b class="grow">行内差异</b><button class="btn sm">暂存此块</button><button class="btn sm">还原此块</button><button data-page="diff">查看全部</button><button data-action="hide-inline">关闭</button></div>' + body + '</div>');
+      }
       if (state.page === 'work' && state.nav === 'files') {
         const title = Array.from(document.querySelectorAll('.side-body .grp-h')).find(row => row.textContent.trim() === '时间线');
         if (title) {
@@ -807,6 +813,7 @@
       case 'search-opened': state.searchOpened = !state.searchOpened; break;
       case 'local-history': state.localHistory = state.localHistory ? '' : 'list'; break;
       case 'history-compare': return show('diff');
+      case 'hide-inline': control.closest('.ov').remove(); return;
       case 'history-restore': state.localHistory = 'restore'; break;
       case 'history-dismiss': state.localHistory = 'list'; break;
       case 'replace-ignore': {

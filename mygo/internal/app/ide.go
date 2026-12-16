@@ -78,6 +78,7 @@ type ideTab struct {
 	mmInit          bool      // mmY 已初始化(打开标签时恢复的滚动位置不算「滚动」)
 
 	wordMarks   wordHighlights
+	inline      *inlineDiff
 	tabWidth    float32
 	lens        *lensState
 	lensVersion uint64
@@ -740,6 +741,7 @@ func (d *ide) closeTab(id string) {
 }
 
 func (model *ide) releaseTab(tab *ideTab) {
+	tab.closeInline()
 	tab.stopLens()
 	if model.gotoLn.tab == tab {
 		model.gotoLn = gotoLineUI{}

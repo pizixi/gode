@@ -51,6 +51,30 @@ func TestHunkStageAndRevert(t *testing.T) {
 	}
 }
 
+func TestInlineDiffRestore(t *testing.T) {
+	a, tt := demoIDE(t)
+	tab := a.ide.cur()
+	before := tab.buf.String()
+	a.openInlineDiff(tab, 17)
+	if tab.inline == nil || tab.inline.change == nil {
+		t.Fatal("未找到路由改动块", tab.inline)
+	}
+	tt.Frame()
+	if !tt.HasText("还原此块") {
+		t.Fatal("缺少还原操作")
+	}
+	a.restoreInline(tab, tab.inline)
+	if tab.buf.String() == before || !tab.buf.Undo() || tab.buf.String() != before {
+		t.Fatal("应能一次撤销还原")
+	}
+	a.openInlineDiff(tab, 17)
+	tab.buf.Set(before + "// 草稿")
+	a.restoreInline(tab, tab.inline)
+	if tab.buf.String() != before+"// 草稿" {
+		t.Fatal("迟到的还原不能覆盖新编辑")
+	}
+}
+
 func TestStagedDiffUnstageHunk(t *testing.T) {
 	a, tt := demoIDE(t)
 	tt.Frame()

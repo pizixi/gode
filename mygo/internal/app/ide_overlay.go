@@ -93,6 +93,9 @@ func (a *App) codeView(c *ui.Context, tb *ideTab) {
 		if a.completionInput(tb, ev) {
 			return true
 		}
+		if a.inlineInput(tb, ev) {
+			return true
+		}
 		if a.edMcInput(tb, ev) {
 			return true
 		}
@@ -111,7 +114,7 @@ func (a *App) codeView(c *ui.Context, tb *ideTab) {
 	a.syncDiffBase(tb)
 
 	if ref, ok := ui.Drop[fileRef](col); ok && !ref.Dir {
-		a.ide.openFile(ref.Path, false)
+		a.openPickedFile(ref.Path, false)
 	}
 	col.Children(func() {
 		a.untitledBanner(c, tb)
@@ -134,6 +137,7 @@ func (a *App) codeView(c *ui.Context, tb *ideTab) {
 					a.stickyScroll(c, tb)
 				})
 				a.completionOverlay(c, tb, ev)
+				a.inlineDiffView(c, tb)
 			})
 			a.minimap(c, tb)
 		})

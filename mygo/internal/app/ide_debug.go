@@ -78,6 +78,21 @@ func (a *App) EditorDemo(spec string) {
 			return editor.Pos{Line: max(l-1, 0), Col: max(c-1, 0)}
 		}
 		switch name {
+		case "inline-diff":
+			if a.runDemo {
+				a.ide.openFile("src/router.rs", true)
+				tab := a.ide.cur()
+				a.openInlineDiff(tab, 17)
+				if tab.inline != nil && (arg == "loading" || arg == "error") {
+					tab.inline.cancel()
+					tab.inline.change = nil
+					tab.inline.message = ""
+					if arg == "error" {
+						tab.inline.message = "无法加载差异，请重试"
+					}
+				}
+			}
+			continue
 		case "wallpaper":
 			a.demoWallpaper(arg)
 			continue
