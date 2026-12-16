@@ -217,7 +217,7 @@ func (a *App) treeFiltered(c *ui.Context, fileDir string) ui.Element {
 	d.treeList.Key = func(index int) any { return rows[index].Path }
 	list := ui.List(c, &d.treeList, len(result.rows), func(index int) {
 		entry := result.rows[index]
-		a.treeRow(c, entry, strings.Count(entry.Path, "/"), index, fileDir, result.query)
+		a.treeRow(c, entry, strings.Count(entry.Path, "/"), index, fileDir, result.query, false)
 	}).Grow(1).MinHeight(0).TrackScroll(&d.treeSt)
 	return kit.ApplyNativeScroll(c, sideScrollEdge(c, list), &d.treeSt, false, true)
 }

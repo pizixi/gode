@@ -310,7 +310,7 @@ func (d *ide) visible(dir string, es []workspace.Entry) []workspace.Entry {
 	return out
 }
 
-func (a *App) treeRow(c *ui.Context, e workspace.Entry, depth, row int, fileDir, foldedQuery string) {
+func (a *App) treeRow(c *ui.Context, e workspace.Entry, depth, row int, fileDir, foldedQuery string, nested bool) {
 	t := a.tk
 	d := a.ide
 	on := d.sel == e.Path // 文件夹点过之后也高亮,否则只看得到文件被选中
@@ -391,6 +391,17 @@ func (a *App) treeRow(c *ui.Context, e workspace.Entry, depth, row int, fileDir,
 		}
 		if g != "" && !e.Dir {
 			ui.Text(c, g).FontSize(theme.Px(10)).FontWeight(600).Shrink(0)
+		}
+		if nested {
+			open := d.open[e.Path]
+			icon, tip := "chevR", "展开关联文件"
+			if open {
+				icon, tip = "chevD", "收起关联文件"
+			}
+			kit.Ib(c.Key("nest-"+e.Path), icon, kit.IbOpt{Small: true, Tip: tip}).Role(ui.RoleDisclosure).Expanded(open).OnClick(func() {
+				d.open[e.Path] = !open
+				diag.L("ide").Info("切换关联文件", "path", e.Path, "展开", !open)
+			})
 		}
 		if e.Dir && dagg.hasChange() {
 			dot := ui.Box(c).Size(6, 6).Radius(3).Shrink(0).Background(treeGitColor(t, dagg.worst))

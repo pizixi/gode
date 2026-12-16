@@ -11,6 +11,7 @@ import (
 type treeLine struct {
 	entry   workspace.Entry
 	compact bool
+	nested  bool
 	tail    string // 紧凑文件夹链尾
 	label   string
 	depth   int
@@ -22,6 +23,7 @@ type treeLineKey struct {
 	operation, dir, path string
 	rootShut, multiRoot  bool
 	locating             bool
+	nesting              bool
 }
 
 func (d *ide) treeLineOpenMatches() bool {
@@ -45,6 +47,7 @@ func (a *App) treeLineCache() []treeLine {
 		operation: a.fo.kind, dir: a.fo.dir, path: a.fo.path,
 		rootShut: d.rootShut, multiRoot: a.multiRoot(),
 		locating: a.fo.locate != nil,
+		nesting:  a.fileNesting(),
 	}
 	sameOpen := d.treeLineOpenMatches()
 	if sameOpen && key == d.treeLineKey && d.treeLineBuf != nil {
@@ -70,13 +73,23 @@ func (a *App) buildTreeLines() []treeLine {
 		return nil
 	}
 	out := []treeLine{}
+	nest := a.fileNesting() && a.fo.kind == "" && !d.fltActive()
 	var walk func(dir string, depth int)
 	walk = func(dir string, depth int) {
 		if o := a.fo; o.newEntry() && o.locate == nil && o.dir == dir && !(dir == "" && a.multiRoot()) {
 			d.treeOpRow = len(out)
 			out = append(out, treeLine{depth: depth, newKind: o.kind})
 		}
-		for _, e := range d.listing(dir) {
+		entries := d.listing(dir)
+		var groups map[string][]workspace.Entry
+		var child map[string]bool
+		if nest {
+			groups, child = nestEntries(entries)
+		}
+		for _, e := range entries {
+			if child[e.Name] {
+				continue
+			}
 			if e.Dir && a.fo.kind != "rename" {
 				if tail, label, compact := d.compactFolderTail(e.Path, a.fo.dir); compact {
 					out = append(out, treeLine{entry: e, compact: true, tail: tail, label: label, depth: depth})
@@ -94,7 +107,20 @@ func (a *App) buildTreeLines() []treeLine {
 				}
 				continue
 			}
-			out = append(out, treeLine{entry: e, depth: depth})
+			children := groups[e.Name]
+			out = append(out, treeLine{entry: e, depth: depth, nested: len(children) > 0})
+			if len(children) > 0 {
+				for _, item := range children {
+					if d.revealTo == item.Path {
+						d.open[e.Path] = true
+					}
+				}
+				if d.open[e.Path] {
+					for _, item := range children {
+						out = append(out, treeLine{entry: item, depth: depth + 1})
+					}
+				}
+			}
 			if e.Dir && d.open[e.Path] {
 				walk(e.Path, depth+1)
 			}
@@ -146,5 +172,67 @@ func (a *App) treeLineAt(c *ui.Context, ln treeLine, row int, fileDir string) {
 		a.treeCompactRow(c, ln, row, fileDir)
 		return
 	}
-	a.treeRow(c, ln.entry, ln.depth, row, fileDir, "")
+	a.treeRow(c, ln.entry, ln.depth, row, fileDir, "", ln.nested)
+}
+
+const pFileNesting = "explorer.fileNesting"
+
+func (a *App) fileNesting() bool { return a.prefs != nil && a.prefs.Bool(pFileNesting, false) }
+
+// 只处理同一目录的可见项，避免改变文件的真实路径和文件操作目标。
+func nestEntries(entries []workspace.Entry) (map[string][]workspace.Entry, map[string]bool) {
+	files := make(map[string]bool, len(entries))
+	for _, e := range entries {
+		if !e.Dir {
+			files[e.Name] = true
+		}
+	}
+	groups := make(map[string][]workspace.Entry)
+	children := make(map[string]bool)
+	for _, e := range entries {
+		if e.Dir {
+			continue
+		}
+		parent := nestOwner(e.Name, files)
+		if parent == "" || !files[parent] || files[nestOwner(parent, files)] {
+			continue
+		}
+		groups[parent] = append(groups[parent], e)
+		children[e.Name] = true
+	}
+	return groups, children
+}
+
+func nestOwner(name string, files map[string]bool) string {
+	switch name {
+	case "go.sum":
+		return "go.mod"
+	case "Cargo.lock":
+		return "Cargo.toml"
+	case "yarn.lock", "pnpm-lock.yaml", "package-lock.json", "bun.lock":
+		return "package.json"
+	}
+	if base, ok := strings.CutSuffix(name, "_test.go"); ok {
+		return base + ".go"
+	}
+	if strings.HasPrefix(name, "tsconfig.") && name != "tsconfig.json" && strings.HasSuffix(name, ".json") {
+		return "tsconfig.json"
+	}
+	if base, ok := strings.CutSuffix(name, ".module.css"); ok {
+		for _, suffix := range []string{".tsx", ".jsx", ".vue"} {
+			if files[base+suffix] {
+				return base + suffix
+			}
+		}
+	}
+	for _, ext := range []string{".ts", ".tsx", ".js", ".jsx"} {
+		if stem, ok := strings.CutSuffix(name, ext); ok {
+			for _, suffix := range []string{".test", ".spec"} {
+				if base, ok := strings.CutSuffix(stem, suffix); ok {
+					return base + ext
+				}
+			}
+		}
+	}
+	return ""
 }

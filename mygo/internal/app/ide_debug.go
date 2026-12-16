@@ -102,6 +102,15 @@ func (a *App) EditorDemo(spec string) {
 			}
 			a.ensureWorkspace()
 			continue
+		case "tree-nesting":
+			if fs, ok := workspace.Unwrap(a.ide.fs).(*workspace.Mem); ok && a.runDemo {
+				_ = fs.Write("src/main.go", "package main\nfunc main() {}\n")
+				_ = fs.Write("src/main_test.go", "package main\n")
+				a.prefs.Set(pFileNesting, true)
+				a.ide.open["src"], a.ide.open["src/main.go"] = true, arg == "open"
+				a.ide.dropLists()
+			}
+			continue
 		case "split-tabs":
 			if a.runDemo {
 				a.splitEditor(1)

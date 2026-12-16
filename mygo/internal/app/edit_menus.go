@@ -349,6 +349,10 @@ func (a *App) treeViewItems(m *ui.Menu) {
 	if menuItem(m, "显示隐藏文件").Checked(showHidden).Chosen() {
 		a.setTreeHidden(!showHidden)
 	}
+	if enabled := a.fileNesting(); menuItem(m, "嵌套关联文件").Checked(enabled).Disabled(!a.persistPrefs()).Chosen() {
+		a.updateSettingPrefs(map[string]any{pFileNesting: !enabled}, "文件树", pFileNesting)
+		a.ide.revealed = ""
+	}
 	m.Separator()
 	if menuItem(m, "在访达中显示项目").Disabled(a.proj == "").Tooltip(map[bool]string{true: "演示模式没有真实目录"}[a.proj == ""]).Chosen() {
 		a.revealInFinder(a.proj)

@@ -382,6 +382,7 @@ ${Array.from({ length: 24 }, (_, index) => `${String(index + 1).padStart(2, '0')
       let rows = tree.draft?.parent === parent ? treeInput(depth, tree.draft) : '';
       for (const start of children.get(parent) || []) {
         let path = start;
+        if (!visible && tree.nesting && path === 'src/main_test.go') continue;
         const item = tree.items.get(start), dir = item.icon === 'folder';
         while (dir && !visible && !tree.roots.includes(start) && path !== tree.draft?.parent) {
           const next = children.get(path);
@@ -392,6 +393,11 @@ ${Array.from({ length: 24 }, (_, index) => `${String(index + 1).padStart(2, '0')
         const open = !!visible || tree.open.has(path);
         rows += tr(depth, path.slice(start.lastIndexOf('/') + 1), { ...item, path, dir, open, find, root: tree.roots.includes(start), on: represents(selected), fileParent: dir && represents(fileDir), action: closePreview && path === 'src/router.rs' ? 'tree-file-open' : 'tree-select' });
         if (dir && open) rows += walk(path, depth + 1);
+        if (!visible && tree.nesting && path === 'src/main.go') {
+          const end = rows.lastIndexOf('</button>');
+          rows = rows.slice(0, end) + '<span data-action="tree-nested-toggle" title="展开或收起关联文件">' + ic(tree.nestedOpen ? 'chevD' : 'chevR', 's12') + '</span>' + rows.slice(end);
+          if (tree.nestedOpen) rows += tr(depth + 1, 'main_test.go', { path: 'src/main_test.go', icon: 'code', action: 'tree-select' });
+        }
       }
       return rows;
     }
@@ -417,7 +423,7 @@ ${Array.from({ length: 24 }, (_, index) => `${String(index + 1).padStart(2, '0')
     return [['file', 'filePlus', '新建文件…'], ['folder', 'folderPlus', '新建文件夹…']].map(([kind, icon, title]) => treeMenuItem(`tree-new-${kind}`, icon, title, `role="menuitem" ${reason ? `disabled title="${reason}"` : ''} ${chooseRoot ? `data-choose-root="${kind}" aria-haspopup="menu"` : ''}`, chooseRoot ? ic('chevR', 's12') : '')).join('');
   };
   const fileToolsMenu = (tree, platform, chooseRoot = false) => {
-    const item = treeMenuItem;
+    const item = (id, ...args) => treeMenuItem(id, ...args) + (id === 'tree-hidden' ? treeMenuItem('tree-nesting', 'layers', '嵌套关联文件', check(tree.nesting), tree.nesting ? ic('check', 's12') : '') : '');
     const check = on => `role="menuitemcheckbox" aria-checked="${on}"`;
     return `<div class="pop tree-menu" role="menu" aria-label="文件树更多操作">${treeNewItems(tree, chooseRoot)}<div class="sep"></div>${item('tree-refresh', 'refresh', '刷新')}${item('tree-collapse', 'collapseAll', '全部折叠', tree.open.size ? 'role="menuitem"' : 'disabled')}${item('tree-filter', 'filter', '过滤文件', check(tree.filterOpen), `<span class="t3 fs-cap">${platform === 'mac' ? '⌘F' : 'Ctrl+F'}</span>${tree.filterOpen ? ic('check', 's12') : ''}`)}${item('tree-hidden', 'eye', '显示隐藏文件', check(tree.showHidden), tree.showHidden ? ic('check', 's12') : '')}<div class="sep"></div>${item('tree-show-project', 'folderOpen', platform === 'mac' ? '在访达中显示项目' : '在文件管理器中显示项目', 'disabled title="演示项目没有真实目录"')}</div>`;
   };

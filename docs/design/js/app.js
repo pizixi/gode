@@ -19,6 +19,12 @@
   ].map(([path, icon, g]) => [path, { icon, g }])), open: new Set(['src', 'tests']), shut: false, selected: null, draft: null, opened: '' };
   Object.assign(tree, { menu: params.get('tree-menu') === '1', filterOpen: params.has('tree-filter'), query: params.get('tree-filter') || '', showHidden: true });
   tree.readOnly = params.get('tree-readonly') === '1';
+  tree.nesting = params.has('tree-nesting');
+  tree.nestedOpen = params.get('tree-nesting') === 'open';
+  if (tree.nesting) {
+    tree.items.set('src/main.go', { icon: 'code' });
+    tree.items.set('src/main_test.go', { icon: 'code' });
+  }
   if (params.get('tree-type') === '1') {
     const names = ['README.md', 'apiClient.ts', 'HTTP2_API.go', '路由API_说明.md', 'archive-2026.12.json', '工具箱.test.ts', 'package.json', '.gitignore', 'Dockerfile', 'VeryLongConfigurationFileNameForPreview.ts'];
     tree.items = new Map([['samples', { icon: 'folder' }], ['samples/names', { icon: 'folder' }], ...names.map(name => [`samples/names/${name}`, { icon: 'fileText' }]), ...tree.items]);
@@ -754,6 +760,8 @@
       case 'tree-filter-clear': tree.query = ''; render(); $('#tree-filter-input')?.focus(); return;
       case 'tree-collapse': tree.open.clear(); break;
       case 'tree-hidden': tree.showHidden = !tree.showHidden; break;
+      case 'tree-nesting': tree.nesting = !tree.nesting; break;
+      case 'tree-nested-toggle': tree.nestedOpen = !tree.nestedOpen; break;
       case 'tree-refresh': break;
       case 'tree-root': tree.selected = ''; tree.shut = !tree.shut; break;
       case 'tree-select': {

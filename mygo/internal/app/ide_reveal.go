@@ -73,6 +73,9 @@ func (a *App) autoReveal() {
 		d.open[strings.Join(parts[:i], "/")] = true
 	}
 	d.sel = tb.path
+	if a.fileNesting() {
+		d.treeLineBuf = nil
+	}
 	if a.prefs.Bool("explorer.autoRevealScroll", true) {
 		d.revealTo = tb.path // 展开后还要把这一行滚进视口(下一帧行位置才算得出来)
 	}
