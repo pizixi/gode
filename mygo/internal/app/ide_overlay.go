@@ -19,7 +19,6 @@ const (
 	edGutter = 46.0 // 行号栏宽(编辑器的行号 + 折叠 + 改动条)
 	edChar   = 7.2  // 12px 等宽字的字宽
 	edLineH  = 20.0
-	edTrackW = 10.0 // 编辑器自带滚动条轨道宽(常驻留位,迷你地图 / 标尺在它右边)
 )
 
 // ideOv 是代码区当前打开的浮层(同时只有一个)。
@@ -70,7 +69,6 @@ func (a *App) codeView(c *ui.Context, tb *ideTab) {
 	a.syncBracketLang(tb) // 括号按深度染字色;适用时把 st.Theme 换成带括号色的那份
 	st.Font = codeUIFont(12)
 	st.LineHeight = 20.0 / 12.0
-	st.NoScrollbars = false // 滚动条恢复:轨道在文字与迷你地图之间,滑块显隐按「滚动条」设置(始终显示 = KeepScrollbars)
 	a.attachEditor(tb)
 	if st.RenderFindBar == nil { // 记下查找词,迷你地图 / 标尺据此画命中刻度
 		st.RenderFindBar = func(c *ui.Context, bar ui.Element, f *editor.FindBar) {
@@ -97,12 +95,15 @@ func (a *App) codeView(c *ui.Context, tb *ideTab) {
 		}
 		return false
 	}
+	col := ui.Column(c).Grow(1).MinHeight(0)
+	if w := col.Bounds().W; w > 0 {
+		tb.codeWidth = w
+	}
 	if wait := a.decorate(tb); wait > 0 {
 		c.After(wait)
 	}
 	a.syncDiffBase(tb)
 
-	col := ui.Column(c).Grow(1).MinHeight(0)
 	if ref, ok := ui.Drop[fileRef](col); ok && !ref.Dir {
 		a.ide.openFile(ref.Path, false)
 	}
@@ -110,7 +111,12 @@ func (a *App) codeView(c *ui.Context, tb *ideTab) {
 		a.untitledBanner(c, tb)
 		a.blockCmtBanner(c, tb)
 		a.extmodBanner(c, tb)
-		ui.Row(c).Grow(1).MinHeight(0).Clip().Children(func() { // 裁剪:编辑器画不出自己的矩形(拖动面板时落后一帧也不盖住底部面板)
+		row := ui.Row(c).Grow(1).MinHeight(0).Clip()
+		if kit.ScrollbarMode() == kit.ScrollbarFollowSystem {
+			st.KeepScrollbars = row.Hovered()
+		}
+		row.Children(func() {
+			tb.fq, tb.fcs = nil, nil // 查找条打开时由 RenderFindBar 填回，关闭后立即清掉刻度
 			ev := a.editorWithDefinitionLink(c, tb)
 			if a.focusEditor == tb {
 				ev.Focus()
@@ -118,9 +124,6 @@ func (a *App) codeView(c *ui.Context, tb *ideTab) {
 			}
 			if h := ev.Bounds().H; h > 0 {
 				a.ide.edViewH = h
-			}
-			if w := ev.Bounds().W; w > 0 { // 行末追溯提示按它算剩余宽度(blameRoom)
-				a.ide.edViewW = w
 			}
 			ev.Children(func() {
 				ui.Box(c).Key("code-inline-overlays").Absolute().Left(0).Right(0).Top(0).Bottom(0).PassThrough().
@@ -130,9 +133,7 @@ func (a *App) codeView(c *ui.Context, tb *ideTab) {
 				})
 				a.completionOverlay(c, tb, ev)
 			})
-			if !a.wsNarrowMM() && a.prefs.Bool(pMinimap, true) {
-				a.minimap(c, tb)
-			}
+			a.minimap(c, tb)
 		})
 		a.codeLens(c, tb)
 		a.blameGutterWrapHint(c, tb)
@@ -144,9 +145,12 @@ func (a *App) codeView(c *ui.Context, tb *ideTab) {
 	a.mcSync(tb)
 }
 
-// wsNarrowMM 工作区中档(520–599)起隐藏迷你地图。
-func (a *App) wsNarrowMM() bool {
+// wsNarrowMM 按各自分栏的实际宽度收起迷你地图。
+func (a *App) wsNarrowMM(tb *ideTab) bool {
 	width := a.editorWidth()
+	if tb != nil && tb.codeWidth > 0 {
+		width = tb.codeWidth
+	}
 	return width > 0 && width < 600
 }
 
@@ -308,7 +312,7 @@ func (a *App) stickyScroll(c *ui.Context, tb *ideTab) {
 	if len(rows) > 2 {
 		rows = rows[len(rows)-2:]
 	}
-	ui.Column(c).Key("sticky").Absolute().Left(0).Right(edTrackW+6).Top(0).Background(t.Raised).BorderWidth(0, 0, 1, 0).BorderColor(t.Bd2).Children(func() {
+	ui.Column(c).Key("sticky").Absolute().Left(0).Right(tb.st.Scrollbar.TrackWidth+6).Top(0).Background(t.Raised).BorderWidth(0, 0, 1, 0).BorderColor(t.Bd2).Children(func() {
 		for _, s := range rows {
 			r := ui.ButtonBase(c).Key("st-" + itoa(s.Line)).Height(theme.Px(22)).PaddingStart(edGutter).PaddingEnd(8).Justify(ui.Start).AlignItems(ui.Center).Gap(4).
 				Cursor(ui.CursorPointer).TextColor(t.Tx2)
@@ -507,7 +511,7 @@ func (a *App) peekPanel(c *ui.Context, tb *ideTab, y float32) {
 	ov.peekSt.Theme = a.editorTheme()
 	ov.peekSt.Font = codeUIFont(12)
 	ov.peekSt.LineHeight = 20.0 / 12.0
-	el := ui.Column(c).Key("ov-peek").Absolute().Left(16).Right(a.mmWidth()+mmRulW+edTrackW+14).Top(y+4).Height(180).Background(t.BG).Radius(t.RLg()).Border(1, t.Ac).Clip()
+	el := ui.Column(c).Key("ov-peek").Absolute().Left(16).Right(a.codeRight(tb)+14).Top(y+4).Height(180).Background(t.BG).Radius(t.RLg()).Border(1, t.Ac).Clip()
 	for _, s := range t.Shadow2() {
 		el.Shadow(s.X, s.Y, s.Blur, s.Spread, s.Color)
 	}

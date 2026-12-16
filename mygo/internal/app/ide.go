@@ -69,12 +69,11 @@ type ideTab struct {
 	diagGen         int       // 已铺到编辑器的语言服务诊断代数(+1)
 	fq              *string   // 编辑器查找条的查询词(迷你地图画命中刻度)
 	fcs             *bool     // 查找是否区分大小写
+	codeWidth       float32   // 当前分栏的代码区宽度，包含迷你地图和标尺
 	mm              *mmInfo   // 迷你地图叠加数据缓存
 	mmY             float64   // 上次看到的滚动位置(变了 = 正在滚动)
-	mmAt            time.Time // 最近一次滚动的时刻:其后 3 秒内迷你地图显示视口滑块与行范围
+	mmAt            time.Time // 最近一次滚动或离开标尺的时刻
 	mmInit          bool      // mmY 已初始化(打开标签时恢复的滚动位置不算「滚动」)
-	mmDrag          bool      // 正在按住迷你地图拖动(抓取偏移已记下)
-	mmGrab          float32   // 按下时指针距滑块顶的距离;点在空白处时为滑块高的一半(把滑块中心移到指针)
 
 	wordMarks wordHighlights
 
@@ -294,7 +293,6 @@ type ide struct {
 	blameLine      int
 	blameHoverAt   time.Time           // 悬停追溯文字的起始时刻(满 300ms 才出卡)
 	edViewH        float32             // 上一帧编辑区的高度(浮层判断下方放不放得下)
-	edViewW        float32             // 上一帧编辑器的宽度(行末追溯提示算剩余格数)
 	rvBarBelow     bool                // 本帧行内审查条贴在光标行下方(提交卡要让开)
 	blameCardShow  bool                // 提交卡已显示
 	blameCardPin   bool                // 调试 -ed blamecard 钉住提交卡(不随鼠标移开收起,便于截图)

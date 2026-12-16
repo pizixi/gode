@@ -676,6 +676,7 @@ func (a *App) EditorDemo(spec string) {
 			tb.st.Find(arg)
 		case "scroll":
 			tb.st.SetScrollY(tb.st.LineTop(max(atoi(arg)-1, 0)))
+			tb.mmAt = a.now()
 		case "peek":
 			a.openPeek()
 		case "rename":

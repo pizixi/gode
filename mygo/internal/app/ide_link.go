@@ -137,7 +137,7 @@ func (a *App) linkProbeDef(tb *ideTab, off int, w string, ver uint64, s *lspSess
 }
 
 func (a *App) editorWithDefinitionLink(c *ui.Context, tb *ideTab) ui.Element {
-	surface := ui.Column(c.Key("ed-surface-" + tb.id)).Grow(1).MinWidth(0).FillHeight()
+	surface := ui.Column(c.Key("ed-surface-" + tb.id)).Grow(1).MinWidth(0).FillHeight().Clip()
 	tb.definitionHover = false
 	if !tb.diff && !tb.st.NoDefinitionClick && c.Modifiers() == ui.Cmd && surface.Hovered() {
 		if x, y, over := surface.PointerPosition(); over {
@@ -147,6 +147,16 @@ func (a *App) editorWithDefinitionLink(c *ui.Context, tb *ideTab) ui.Element {
 	}
 	tb.st.NoDefinitionLink = !tb.definitionHover
 	var view ui.Element
-	surface.Children(func() { view = editor.View(c.Key("ed-"+tb.id), tb.st).Fill() })
+	surface.Children(func() {
+		// MyGo 的两个方向共用开关。自动换行时可以一起关闭。
+		// 长行保留底部横条，把原生纵轨排到裁剪区外，让正文一直延伸到迷你地图。
+		st := tb.st
+		st.NoScrollbars = st.SoftWrap
+		st.Scrollbar = ui.ScrollbarStyle{}
+		if !st.SoftWrap {
+			st.Scrollbar = a.editorScrollbarStyle(10)
+		}
+		view = editor.View(c.Key("ed-"+tb.id), st).Absolute().Left(0).Right(-st.Scrollbar.TrackWidth).Top(0).Bottom(0)
+	})
 	return view
 }

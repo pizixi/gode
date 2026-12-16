@@ -127,12 +127,12 @@ func (a *App) tabStripMenu(m *ui.Menu) {
 }
 
 // minimapMenuItem 是标签条「···」里的「显示迷你地图」勾选项:与设置 → 编辑器 → 迷你地图 → 显示迷你地图是同一个偏好
-// (editor.minimap,默认开)。工作区窄于 600 时迷你地图自动让位,勾选项仍可改偏好,悬停说明为什么现在看不到。
+// (editor.minimap,默认开)。分栏窄于 600 时迷你地图自动让位,勾选项仍可改偏好,悬停说明为什么现在看不到。
 func (a *App) minimapMenuItem(m *ui.Menu) {
 	on := a.prefs.Bool(pMinimap, true)
 	it := menuItem(m, "显示迷你地图").Checked(on)
-	if on && a.wsNarrowMM() {
-		it.Tooltip("工作区较窄(< 600),迷你地图暂时让位;拉宽后自动恢复")
+	if on && a.wsNarrowMM(a.ide.cur()) {
+		it.Tooltip("当前分栏窄于 600 px，拉宽后自动显示迷你地图")
 	}
 	if it.Chosen() {
 		if on {

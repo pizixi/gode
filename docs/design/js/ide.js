@@ -170,6 +170,67 @@ fn normalize(path: &str) -> String {
   const mmRow = (l, n, o) => { const c = /^\s*\/\//.test(l) ? 'c' : /\b(pub|fn|impl|struct|use)\b/.test(l) ? 'm' : l.trim() ? '' : 'z';
     const cls = [c, o.hits && o.hits.includes(n) ? 'hl' : '', o.occ && o.occ.includes(n) ? 'oc' : '', o.edit && o.edit.includes(n) ? 'ed' : ''].filter(Boolean).join(' ');
     return `<i class="${cls}" style="width:${Math.min(100, l.length * 2.4)}%;${l.trim() ? '' : 'opacity:0'}"></i>`; };
+  // 代码示例允许把末行滚到顶部，概览标尺也计入这段行程。
+  IDE.bindEditorScroll = (root, preview) => {
+    const ruler = root.querySelector('.code > .ruler');
+    if (!ruler) return;
+    const code = ruler.parentElement, map = code.querySelector('.mm'), viewport = map.querySelector('.vp');
+    const src = code.querySelector('.src'), gutter = code.querySelector('.gut > div');
+    const thumb = document.createElement('div');
+    thumb.className = 'thumb';
+    ruler.append(thumb);
+    if (preview === 'compact') map.hidden = true;
+    const maxY = Math.max(0, src.offsetHeight - 20);
+    let y = -parseFloat(src.style.marginTop || 0), timer;
+    const reveal = () => {
+      ruler.classList.add('scrolling');
+      clearTimeout(timer);
+      timer = setTimeout(() => ruler.classList.remove('scrolling'), 3000);
+    };
+    const position = offset => {
+      y = Math.max(0, Math.min(maxY, offset));
+      const height = ruler.clientHeight, span = Math.max(1, height + maxY);
+      const length = Math.min(height, Math.max(20, height * height / span));
+      src.style.transform = gutter.style.transform = 'translateY(' + -y + 'px)';
+      thumb.style.height = maxY ? length + 'px' : '0';
+      thumb.style.top = y / Math.max(1, maxY) * (height - length) + 'px';
+      const ticks = ruler.querySelector('.ticks');
+      if (ticks) ticks.style.height = src.offsetHeight / span * height + 'px';
+      viewport.style.top = 4 + y / 20 * 3.5 + 'px';
+      viewport.style.height = height / 20 * 3.5 + 'px';
+    };
+    const active = preview === 'active' || preview === 'compact';
+    src.style.marginTop = gutter.style.marginTop = '0';
+    position(active ? 120 : y);
+    if (active) ruler.classList.add('scrolling');
+    ruler.onpointerleave = reveal;
+    code.addEventListener('wheel', event => {
+      if (event.ctrlKey || event.shiftKey || !event.deltaY) return;
+      const next = y + event.deltaY * (event.deltaMode === 1 ? 20 : 1);
+      if (next < 0 && !y || next > maxY && y === maxY) return;
+      event.preventDefault();
+      position(next);
+      reveal();
+    }, { passive: false });
+    for (const track of [map, ruler]) {
+      track.onpointerdown = event => {
+        if (event.button !== 0) return;
+        track.setPointerCapture(event.pointerId);
+        const slider = track === map ? viewport : thumb;
+        const top = track.getBoundingClientRect().top, grab = event.clientY - slider.getBoundingClientRect().top;
+        const inside = grab >= 0 && grab <= slider.offsetHeight;
+        const offset = inside ? grab : slider.offsetHeight / 2;
+        const move = ev => {
+          const start = ev.clientY - top - offset;
+          position(track === map ? (start - 4) / 3.5 * 20 : start / Math.max(1, track.clientHeight - slider.offsetHeight) * maxY);
+          reveal();
+        };
+        if (!inside) move(event);
+        track.onpointermove = move;
+        track.onlostpointercapture = () => { track.onpointermove = null; reveal(); };
+      };
+    }
+  };
   /** 浮层:位置全部相对代码区,字符宽 7.2px、行高 20px */
   const OVS = {
     find: (o) => `<div class="ov find pop a-pop-up" style="top:calc(var(--crop, 0) * 1px + 4px)"><div class="rowi">${ic(o.rep ? 'chevD' : 'chevR', 's12 t3')}<div class="inp focus"><span class="v grow">match_path</span>${tgl('Aa', 0, '区分大小写 ⌥⌘C')}${tgl('ab', 1, '全词匹配 ⌥⌘W')}${tgl('.*', 0, '正则 ⌥⌘R')}</div><span class="cntl num">2 / 4</span>${ib('chevU', 'sm', '上一个 ⇧⌘G')}${ib('chevD', 'sm', '下一个 ⌘G')}${ib('list', 'sm', '在选区中查找')}${ib('x', 'sm', '关闭 Esc')}</div>
@@ -188,7 +249,7 @@ fn normalize(path: &str) -> String {
   /** 文件内容(router.rs)。o.ov 选一个浮层;o.scroll 已滚走的行数(配合 o.sticky 粘性滚动);o.word 同词高亮 */
   IDE.fileView = (o = {}) => {
     if (o.file && o.file !== 'router.rs') return IDE.otherFile(o.file);
-    const current = o.definitionJump ? 23 : CUR;
+    const current = o.definitionJump ? 23 : CUR, edit = o.edit || [];
     const word = o.word === undefined ? 'Handler' : o.word, ov = o.ov, hits = (o.hl || ov === 'find') ? hitLines() : [];
     const occ = word ? SRC.map((l, k) => new RegExp('\\b' + word + '\\b').test(l) ? k + 1 : 0).filter(Boolean) : [];
     const scrollPx = o.scroll ? ytop(o.scroll + 1) : 0;
@@ -204,8 +265,8 @@ fn normalize(path: &str) -> String {
       const caret = n === current && !o.definitionJump && !ov && !o.hl ? '<span class="cursor"></span><span class="blame">你 · 2 分钟前 · 未提交</span>' : '';
       return `${IDE.lens && LENS[n] ? `<div class="lens"><span>${LENS[n]}</span></div>` : ''}<div class="ln ${n === current && !ov ? 'cur' : ''}">${h}${caret}</div>`; }).join('');
     const mm = SRC.map((l, k) => mmRow(l, k + 1, { hits, occ: o.hl || ov === 'find' ? [] : occ, edit })).join('');
-    const gm = Object.keys(GIT).map(n => `<b class="gm ${GIT[n] === 'ga' ? 'a' : 'm'}" style="top:${4 + (n - 1) * 4}px;height:4px"></b>`).join('');
-    const T = SRC.length, rp = (n) => ((n - 0.5) / T * 100).toFixed(1) + '%';
+    const gm = Object.keys(GIT).map(n => `<b class="gm ${GIT[n] === 'ga' ? 'a' : 'm'}" style="top:${4 + (n - 1) * 3.5}px;height:3.5px"></b>`).join('');
+    const T = SRC.length, rp = (n) => ((n - 1) / T * 100).toFixed(1) + '%';
     const ruler = [...hits.map(n => `<b class="h" style="top:${rp(n)}"></b>`), ...(hits.length ? [] : occ.map(n => `<b class="o" style="top:${rp(n)}"></b>`)), `<b class="w" style="top:${rp(13)}"></b>`, ...Object.keys(GIT).map(n => `<b class="${GIT[n] === 'ga' ? 'g' : 'gmod'}" style="top:${rp(+n)}"></b>`), ...edit.map(n => `<b class="ce" style="top:${rp(n)}"></b>`), `<b class="c" style="top:${rp(current)}"></b>`].join('');
     const sticky = o.sticky ? `<div class="sticky"><div>${rust('impl Router {')}</div><div>${rust('    pub fn match_path(&self, path: &str) -> Option<&Handler> {')}</div></div>` : '';
     const symbol = o.definitionJump ? '<b>normalize</b>' : `<span class="sym">${ic('cube', 's12')}impl Router</span>${ic('chevR', 's12')}<b>match_path</b>`;
@@ -213,7 +274,7 @@ fn normalize(path: &str) -> String {
     <div class="code"><div class="gut"><div style="margin-top:-${scrollPx}px">${gut}</div></div>
       <div class="src-wrap">${sticky}<div class="src" style="margin-top:-${scrollPx}px">${src}</div>${ov && OVS[ov] ? OVS[ov](o) : ''}</div>
       <div class="mm"><div class="vp" style="top:${4 + (o.scroll || 0) * 4}px;height:${o.scroll ? 74 : 92}px"></div>${gm}${mm}${o.mmTip ? `<div class="tip pop mono">${SRC.slice(15, 21).map(l => esc(l)).join('\n')}</div>` : ''}</div>
-      <div class="ruler">${ruler}</div></div>`;
+      <div class="ruler"><div class="ticks">${ruler}</div></div></div>`;
   };
   const esc = U.esc;
   /** 其它文件:同一套外壳,内容简单一点 */

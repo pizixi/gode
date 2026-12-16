@@ -124,12 +124,11 @@ func blameInlayFit(author, when, summary string, room int) string {
 
 // blameRoom 估算光标行末尾还剩多少格可放追溯提示;量不出时返回 0。
 func (a *App) blameRoom(tb *ideTab, line int) int {
-	if a.ide.edViewW <= 0 || tb.st == nil || tb.buf == nil {
+	if tb.codeWidth <= 0 || tb.st == nil || tb.buf == nil {
 		return 0
 	}
 	cw := edChar * edScale
-	// 编辑区文字宽 = 编辑器宽 − 行号栏 − 左留白 − 滚动条轨道 − 右侧一点余量
-	cols := int((a.ide.edViewW - edGutterW(tb) - edTextPad - edTrackW - 6) / cw)
+	cols := int((tb.codeWidth - a.codeRight(tb) - edGutterW(tb) - edTextPad - 6) / cw)
 	if cols <= 0 {
 		return 0
 	}

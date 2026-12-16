@@ -19,6 +19,7 @@ func (a *App) codeLens(c *ui.Context, tb *ideTab) {
 	}
 	stickyRows := a.stickyRows(tb, first)
 	codelensTop := 8 + float32(stickyRows)*24*edScale
+	right := a.codeRight(tb) + 24
 	syms := a.ide.fileSyms(tb.path)
 	t := a.tk
 	for _, s := range syms {
@@ -39,8 +40,8 @@ func (a *App) codeLens(c *ui.Context, tb *ideTab) {
 		}
 		// 声明行太长会和胶囊相撞:按字符数估算,放不下就不画(宁缺勿叠)。
 		avail := float32(420)
-		if width := a.editorWidth(); width > 0 {
-			avail = width - edGutter*edScale - a.codeLensRight() - 150
+		if tb.codeWidth > 0 {
+			avail = tb.codeWidth - edGutter*edScale - right - 150
 		}
 		if float32(len([]rune(tb.buf.Line(s.Line))))*edChar*edScale > avail {
 			continue
@@ -63,7 +64,7 @@ func (a *App) codeLens(c *ui.Context, tb *ideTab) {
 		if tc > 0 {
 			lbl += " · " + itoa(tc) + " 测试"
 		}
-		row := ui.Row(c).Key("cl-" + itoa(s.Line)).Absolute().Right(a.codeLensRight()).Top(y).Height(14 * edScale).Gap(8).AlignItems(ui.Center).
+		row := ui.Row(c).Key("cl-" + itoa(s.Line)).Absolute().Right(right).Top(y).Height(14 * edScale).Gap(8).AlignItems(ui.Center).
 			FontSize(theme.FsMicro).TextColor(t.Tx4)
 		row.Children(func() {
 			link := ui.Text(c, lbl).Cursor(ui.CursorPointer).TextColor(t.Tx3)
@@ -72,12 +73,4 @@ func (a *App) codeLens(c *ui.Context, tb *ideTab) {
 			}
 		})
 	}
-}
-
-// codeLensRight 胶囊离编辑区右缘的距离:让开迷你地图 / 概览标尺与滚动条。
-func (a *App) codeLensRight() float32 {
-	if !a.wsNarrowMM() && a.prefs.Bool(pMinimap, true) {
-		return 110 + edTrackW
-	}
-	return 24 + edTrackW
 }

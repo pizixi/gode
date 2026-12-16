@@ -70,7 +70,7 @@ func (a *App) crumbTools(c *ui.Context, tb *ideTab) {
 			a.mdModeSeg(c, tb) // 在换行 / 格式化图标右边、语言 / 编码左边:右侧文字固定,图标增减只改变分段左边,分段不会跳
 			ui.Box(c).Size(6, 1)
 		}
-		if a.wsNarrowMM() { // 中档(<600)起收起面包屑右侧的语言 / 编码
+		if a.wsNarrowMM(tb) { // 中档(<600)起收起面包屑右侧的语言 / 编码
 			return
 		}
 		if l := langName(tb.path); l != "" {
