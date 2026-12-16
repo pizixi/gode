@@ -173,6 +173,12 @@ func (a *App) palCommands() (cmds []palItem, common map[int]bool) {
 		}
 	})] = true
 	cmds[0].keep = true
+	if a.goTask == nil {
+		add("code", "Go：构建项目", "", "在当前模块执行 go build ./...，使用已保存的文件。", func() { a.startGoTask("build") })
+		add("code", "Go：测试项目", "", "在当前模块执行 go test ./...，使用已保存的文件。", func() { a.startGoTask("test") })
+	} else {
+		add("x", "Go：停止任务", "", "终止本次构建或测试。", a.stopGoTask)
+	}
 	if a.ide.canUndoRename() {
 		add("edit", "撤销跨文件重命名", "", "一起撤销上一次符号重命名涉及的所有文件。", a.undoRename)
 	}

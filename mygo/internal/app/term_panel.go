@@ -136,7 +136,7 @@ func (a *App) closeTermTab(i int) {
 }
 
 // CloseTerminals 应用退出前调用:结束所有终端子进程。
-func (a *App) CloseTerminals() { a.closeTerm(); a.lspReset() }
+func (a *App) CloseTerminals() { a.stopGoTask(); a.closeTerm(); a.lspReset() }
 
 // shellName 是标签上显示的 shell 名。
 func shellName() string {

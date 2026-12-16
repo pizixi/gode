@@ -507,6 +507,12 @@
       const format = !encoding ? 'UTF-8 · LF' : IDE.encodings.has(encoding) ? `<button ${action('encoding-menu')} aria-haspopup="menu" title="文件编码 · 以其他编码重新打开">${IDE.encodings.get(encoding)}</button> · ${encoding === 'cp1252' ? 'LF' : 'CRLF'}` : '';
       $('#vmain').innerHTML = `<div class="ide-proto-stage"><div class="ide-proto-window"><div class="ide-proto-wallpaper"></div><div class="ide-proto-content">${toolbar()}${inSettings() ? settings[state.page]() : work(state.page)}<div class="ide-proto-status">${ic('branch', 's12')} main <span class="grow"></span>${state.page === 'work' && state.treeFileOpen && format ? `<button ${action('indent-menu')} aria-haspopup="menu" aria-expanded="${state.indentMenuOpen}">${indentLabel()}</button> · ` : ''}${format}</div></div></div></div>${STATUS_BLOCK(state.page)}`;
       paint();
+      if (state.page === 'work' && params.has('go-task')) {
+        const mode = params.get('go-task');
+        const status = { running: '正在构建…', success: '构建完成 · 1.4s', failure: '构建失败 · 退出码 1', canceled: '已停止', empty: '请选择 Go 构建或测试' }[mode];
+        const panel = $('.bpanel');
+        if (panel) panel.innerHTML = '<div class="tabs"><span class="tab">终端</span><span class="tab">问题</span><span class="tab on">输出</span></div><div class="row"><span class="chip on">Go 任务</span><span class="grow"></span><button class="btn sm">构建</button><button class="btn sm">测试</button><button class="btn sm">停止</button></div><div class="term">' + esc(status || '') + '</div>';
+      }
       if (state.page === 'work' && params.has('inline-diff')) {
         const mode = params.get('inline-diff');
         const body = mode === 'loading' ? '正在加载差异…' : mode === 'error' ? '无法加载差异，请重试' : '<div class="mono c-err">− self.routes.get(path)</div><div class="mono c-ok">+ self.routes.get(&amp;key)</div>';

@@ -22,7 +22,7 @@ const (
 	outLSP = "语言服务"
 )
 
-var outChannels = []string{outApp, outGit, outLSP}
+var outChannels = []string{outApp, outGit, outLSP, outGo}
 
 type outState struct {
 	ch     string
@@ -121,9 +121,13 @@ func (a *App) outPanel(c *ui.Context) {
 			o.lines[o.ch] = nil
 		}
 	})
+	if o.ch == outGo {
+		a.goTaskBar(c)
+		lines = o.lines[outGo]
+	}
 	if len(lines) == 0 {
 		ui.Column(c).Grow(1).Padding(6, 12).Children(func() {
-			ui.Text(c, map[string]string{outApp: "还没有日志", outGit: "还没有 Git 操作", outLSP: "语言服务器尚未启动"}[o.ch]).TextColor(t.Tx4).FontSize(theme.FsCap)
+			ui.Text(c, map[string]string{outApp: "还没有日志", outGit: "还没有 Git 操作", outLSP: "语言服务器尚未启动", outGo: "请选择 Go 构建或测试"}[o.ch]).TextColor(t.Tx4).FontSize(theme.FsCap)
 		})
 		return
 	}

@@ -93,6 +93,7 @@ type App struct {
 	headC                                                headCache
 	history                                              *fileHistory
 	projectOptions                                       map[string]string
+	goTask                                               *goTask
 	graphTab                                             graphTabState
 	gi                                                   map[string]*gitInfo
 	lspH                                                 lspHub

@@ -8,6 +8,7 @@
   const compactToolbar = ['精简工作台顶栏', '前进与后退沿用原有行为，不在按钮后重复显示项目目录；中间留空以便拖动窗口。在右侧工具组用同尺寸的放大镜打开命令面板，悬停显示用途和当前快捷键，窄窗保留该入口。目录仍可在文件树与系统窗口标题查看。预览：#page=title-menus&amp;menu=none，可加 &amp;narrow=1；演示版：GODE_ED=palette-mode:all。', '已实现 · 未实机测试'];
   const saveBefore = ['保存后关闭或切换', '关闭标签、编辑器组、窗口或切换项目时，列出需要确认的未保存文件，可取消、丢弃或保存后继续。正常退出时，可随会话恢复的未命名标签不列入确认。后台逐个保存，保存失败停在原处，显示路径和原因。预览：#page=work&amp;project-session=confirm、confirm-tab、confirm-group、confirm-saving 或 confirm-error。演示版：GODE_ED=projectsession:对应状态。', '已实现 · 未实机测试'];
   const work = [
+    ['Go 构建与测试', '通过命令面板或输出 → Go 任务执行当前模块的构建和测试。在输出查看结果，可停止和重新执行。#page=work&amp;go-task=running、success、failure、canceled、empty。演示 GODE_ED=go-task:对应状态。', '已实现 · 未实机测试'],
     ['当前项目设置', '编辑器设置末尾为当前目录或多根工作区指定自动保存、保存时格式化、CodeLens、文件嵌套和本地历史的偏好。选择跟随全局可移除覆盖。#page=editor-settings&amp;project-options=1，演示 GODE_ED=project-options。', '已实现 · 未实机测试'],
     ['Git 行内差异', '点击 UTF-8 无 BOM 文本的行号槽改动标记，在编辑器中查看该块。按暂存区版本核对后暂存，恢复会修改当前缓冲区，可撤销。Esc 关闭。#page=work&amp;inline-diff=show、loading、error，演示 GODE_ED=inline-diff:对应状态。', '已实现 · 未实机测试'],
     ['嵌套关联文件', '文件树更多菜单可启用同目录关联文件分组，主文件右侧按钮展开子项，文件名照常打开。过滤和重命名显示原路径。#page=work&amp;tree-nesting=open 或 closed，演示 GODE_ED=tree-nesting:open 或 tree-nesting:closed。', '已实现 · 未实机测试'],

@@ -78,6 +78,9 @@ func (a *App) EditorDemo(spec string) {
 			return editor.Pos{Line: max(l-1, 0), Col: max(c-1, 0)}
 		}
 		switch name {
+		case "go-task":
+			a.demoGoTask(arg)
+			continue
 		case "inline-diff":
 			if a.runDemo {
 				a.ide.openFile("src/router.rs", true)
