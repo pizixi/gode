@@ -1,6 +1,7 @@
 package app
 
 import (
+	"maps"
 	"path"
 	"sort"
 	"strings"
@@ -96,8 +97,24 @@ const (
 	localIndexTextLimit = 16 << 20
 )
 
+// indexSnapshot 仅复制索引数据和不可变的正文快照，后台任务独立填充缓存。
+func (d *ide) indexSnapshot() *ide {
+	index := &ide{fs: d.fs, filesCache: d.filesCache, symCache: maps.Clone(d.symCache), textCache: maps.Clone(d.textCache), textCacheBytes: d.textCacheBytes, indexOpen: make(map[string]editor.Snapshot)}
+	for _, group := range [][]*ideTab{d.tabs, d.tabs2} {
+		for _, tab := range group {
+			if isFileTab(tab) && !tab.diff && tab.buf != nil {
+				index.indexOpen[tab.path] = tab.buf.Snapshot()
+			}
+		}
+	}
+	return index
+}
+
 // fileText 返回文件内容:已打开的取缓冲区(含未保存修改),其余读磁盘并缓存。
 func (d *ide) fileText(p string) (string, bool) {
+	if snap, ok := d.indexOpen[p]; ok {
+		return snap.String(), true
+	}
 	if t := d.tab(p); t != nil {
 		if t.buf != nil {
 			return t.buf.String(), true
@@ -130,7 +147,9 @@ func (d *ide) fileSyms(p string) []symbols.Symbol {
 		return nil
 	}
 	var ver uint64
-	if t := d.tab(p); t != nil && t.buf != nil {
+	if snap, ok := d.indexOpen[p]; ok {
+		ver = snap.Version() + 1
+	} else if t := d.tab(p); t != nil && t.buf != nil {
 		ver = t.buf.Version() + 1
 	}
 	if e, ok := d.symCache[p]; ok && e.ver == ver {
@@ -279,13 +298,21 @@ func (a *App) showRefs(word string) {
 	refsLog.Info("查找引用", "word", word)
 	local := func() {
 		st := a.refsBeginSearch(word)
-		var items []refItem
 		if a.proj == "" {
-			items = a.refsDemoItems(word)
-		} else {
-			items = d.findRefs(word)
+			a.refsFinishLocal(st, a.refsDemoItems(word))
+			return
 		}
-		a.refsFinishLocal(st, items)
+		st.loading = true
+		index := d.indexSnapshot()
+		a.bg("查找本地引用", func() func() {
+			defer diag.SpanSlow("ide", "查找本地引用", 100*time.Millisecond)()
+			items := index.findRefs(word)
+			return func() {
+				if a.ide == d && d.refs == st {
+					a.refsFinishLocal(st, items)
+				}
+			}
+		})
 	}
 	if tb := d.cur(); tb != nil && tb.st != nil && tb.buf != nil {
 		// 先进入「正在查找」状态再发请求:后台任务无窗口(测试)时是同步执行的,
@@ -349,7 +376,20 @@ func (a *App) goDefLocal(tb *ideTab, off int) {
 	if w == "" || symbols.IsKeyword(w) {
 		return
 	}
-	hit, ok := a.ide.firstDef(w, tb.path)
+	index := a.ide.indexSnapshot()
+	file, buf, ver := tb.path, tb.buf, tb.buf.Version()
+	a.bg("查找本地定义", func() func() {
+		defer diag.SpanSlow("ide", "查找本地定义", 100*time.Millisecond)()
+		hit, ok := index.firstDef(w, file)
+		return func() {
+			if a.ide.cur() == tb && tb.path == file && tb.buf == buf && buf.Version() == ver {
+				a.visitLocalDefinition(tb, off, w, hit, ok)
+			}
+		}
+	})
+}
+
+func (a *App) visitLocalDefinition(tb *ideTab, off int, w string, hit defHit, ok bool) {
 	if !ok {
 		a.toast = "找不到「" + w + "」的定义"
 		return
@@ -402,6 +442,7 @@ func docAbove(src string, line int) string {
 
 // hoverAt 悬停:有定义就给签名 + 文档 + 动作行。
 func (a *App) hoverAt(tb *ideTab, req editor.HoverRequest) {
+	tb.hoverSeq++
 	if tb.definitionHover {
 		return
 	}
@@ -417,14 +458,26 @@ func (a *App) hoverAt(tb *ideTab, req editor.HoverRequest) {
 
 // hoverLocal 用本地符号索引悬停。
 func (a *App) hoverLocal(tb *ideTab, req editor.HoverRequest, w string, s, e int) {
-	defs := a.ide.findDefs(w, tb.path)
-	if len(defs) == 0 {
-		return
-	}
-	h := defs[0]
-	src, _ := a.ide.fileText(h.path)
-	doc := docAbove(src, h.sym.Line)
-	refs := len(a.ide.findRefs(w))
+	index := a.ide.indexSnapshot()
+	file, buf, ver, seq := tb.path, tb.buf, tb.buf.Version(), tb.hoverSeq
+	a.bg("查找本地悬停信息", func() func() {
+		defer diag.SpanSlow("ide", "查找本地悬停信息", 100*time.Millisecond)()
+		h, found := index.firstDef(w, file)
+		if !found {
+			return nil
+		}
+		src, _ := index.fileText(h.path)
+		doc := docAbove(src, h.sym.Line)
+		refs := len(index.findRefs(w))
+		return func() {
+			if tb.hoverSeq == seq && tb.buf == buf && buf.Version() == ver && a.ide.fs == index.fs && tb.path == file && (a.ide.curOn(0) == tb || a.ide.curOn(1) == tb) {
+				a.showLocalHover(tb, h, doc, refs, s, e)
+			}
+		}
+	})
+}
+
+func (a *App) showLocalHover(tb *ideTab, h defHit, doc string, refs, s, e int) {
 	t := a.tk
 	tb.st.ShowHover(s, e, "", func(c *ui.Context) {
 		ui.Column(c).Gap(6).Width(300).Children(func() {

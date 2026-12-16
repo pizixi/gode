@@ -748,9 +748,13 @@ func (a *App) lspHover(tb *ideTab, req editor.HoverRequest, start, end int, fall
 	}
 	uri := lsp.PathToURI(a.absPath(tb.path))
 	pos := lspPos(tb, req.Offset)
+	client, buf, ver, seq := s.c, tb.buf, tb.buf.Version(), tb.hoverSeq
 	a.lspJob("hover", s, func() func() {
-		text, err := s.c.Hover(uri, pos)
+		text, err := client.Hover(uri, pos)
 		return func() {
+			if tb.hoverSeq != seq || tb.buf != buf || buf.Version() != ver || s.c != client || !a.liveCompletionServer(s) || a.ide.curOn(0) != tb && a.ide.curOn(1) != tb {
+				return
+			}
 			text = strings.TrimSpace(text)
 			if err != nil || text == "" {
 				fallback()

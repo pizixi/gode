@@ -77,7 +77,10 @@ type ideTab struct {
 	mmAt            time.Time // 最近一次滚动的时刻，控制迷你地图的视口底色
 	mmInit          bool      // mmY 已初始化(打开标签时恢复的滚动位置不算「滚动」)
 
-	wordMarks wordHighlights
+	wordMarks   wordHighlights
+	lens        *lensState
+	lensVersion uint64
+	hoverSeq    uint64
 
 	asVer      uint64 // 自动保存:上次看到的缓冲区版本
 	asEOL      string
@@ -309,6 +312,7 @@ type ide struct {
 	symCache       map[string]symEntry // 符号缓存
 	textCacheBytes int
 	symEpoch       uint64
+	indexOpen      map[string]editor.Snapshot // 后台索引专用的只读快照。
 
 	filesCache    []string // allFiles 的缓存
 	filesScan     *fileListScan
@@ -729,6 +733,7 @@ func (d *ide) closeTab(id string) {
 }
 
 func (model *ide) releaseTab(tab *ideTab) {
+	tab.stopLens()
 	if model.gotoLn.tab == tab {
 		model.gotoLn = gotoLineUI{}
 	}

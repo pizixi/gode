@@ -296,6 +296,16 @@ func (a *App) View(c *ui.Context) {
 		c.After(wait)
 	}
 	focusBefore := a.focusEditor
+	if a.prefs.Bool("editor.codelens", false) {
+		for _, group := range [][]*ideTab{a.ide.tabs, a.ide.tabs2} {
+			for _, tab := range group {
+				if tab.buf != nil && tab.lensVersion != tab.buf.Version()+1 {
+					tab.lensVersion = tab.buf.Version() + 1
+					a.ide.symEpoch++
+				}
+			}
+		}
+	}
 	a.root(c)
 	for tp := range a.ide.terminals {
 		if tp.t != nil {
