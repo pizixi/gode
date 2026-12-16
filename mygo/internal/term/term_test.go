@@ -158,7 +158,9 @@ func TestReverseVideoRuns(t *testing.T) {
 			t.Logf("run %q fg=%+v bg=%+v rev=%v", r.Text, r.Fg, r.Bg, r.Reverse)
 			if r.Text == "REV" {
 				found = true
-				if !r.Reverse {
+				// 系统 ConPTY 会将默认色的反色指令展开为黑字白底。
+				expanded := runtime.GOOS == "windows" && r.Fg == (Color{Kind: 1, Idx: 0}) && r.Bg == (Color{Kind: 1, Idx: 7})
+				if !r.Reverse && !expanded {
 					t.Fatalf("REV 段没有 Reverse 标记:%+v", r)
 				}
 			}
@@ -166,5 +168,9 @@ func TestReverseVideoRuns(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("没有独立的 REV 样式段")
+	}
+	raw := NewPreview(20, 2, "a\x1b[7mREV\x1b[0mb").Snapshot(0).Lines[0]
+	if len(raw) != 3 || raw[1].Text != "REV" || !raw[1].Reverse {
+		t.Fatal("仿真器应保留原始反色属性", raw)
 	}
 }

@@ -79,6 +79,10 @@ func (t *Term) handleOsc133(payload string) {
 			if row < b.StartRow { // 命令把屏幕清了(clear):这块已无意义
 				t.cmdBlocks = t.cmdBlocks[:n-1]
 			} else {
+				// ConPTY 可能在换行前转发结束标记，此时光标仍在最后一行正文之后。
+				if t.em.Emulator.CursorPosition().X > 0 {
+					row++
+				}
 				b.EndRow, b.ExitOK, b.Exit, b.Done = row, code == 0, code, true
 				b.Elapsed = time.Since(b.started)
 			}

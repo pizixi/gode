@@ -61,14 +61,18 @@ func TestRealTerminalPanel(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	pump(func() bool { return terminalContains(a, "abcd") }, "命令输出 abcd")
 
-	// 没有文字事件的打字键(只有 KeyDown / KeyUp)按美式键盘补发
-	tt.Key(0, ui.KeyE)
-	tt.Key(0, ui.KeyC)
-	tt.Key(0, ui.KeyH)
-	tt.Key(0, ui.KeyO)
-	tt.Key(0, ui.KeySpace)
-	tt.Key(ui.Shift, ui.KeyX)
-	tt.Key(ui.Shift, ui.KeyY)
+	// Windows 打字由输入法提交，其他平台还支持在只有按键事件时补发字符。
+	if runtime.GOOS == "windows" {
+		tt.Type("echo XY")
+	} else {
+		tt.Key(0, ui.KeyE)
+		tt.Key(0, ui.KeyC)
+		tt.Key(0, ui.KeyH)
+		tt.Key(0, ui.KeyO)
+		tt.Key(0, ui.KeySpace)
+		tt.Key(ui.Shift, ui.KeyX)
+		tt.Key(ui.Shift, ui.KeyY)
+	}
 	tt.Key(0, ui.KeyEnter)
 	pump(func() bool { return terminalContains(a, "\nXY") }, "补发的按键输出 XY")
 
@@ -324,7 +328,7 @@ func TestTermCommandBlockDecoration(t *testing.T) {
 	}
 	d.cmdCopy()
 	if a.copyText != "blk-out-1\nblk-out-2" {
-		t.Fatalf("复制到的输出 %q", a.copyText)
+		t.Fatalf("复制到的输出 %q，命令块 %+v，起始行 %d，屏幕 %q", a.copyText, bl, tp.scr.LineBase, tp.rowsText(0, tp.scr.LineCount()))
 	}
 }
 
