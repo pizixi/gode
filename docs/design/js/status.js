@@ -8,6 +8,8 @@
   const compactToolbar = ['精简工作台顶栏', '前进与后退沿用原有行为，不在按钮后重复显示项目目录；中间留空以便拖动窗口。在右侧工具组用同尺寸的放大镜打开命令面板，悬停显示用途和当前快捷键，窄窗保留该入口。目录仍可在文件树与系统窗口标题查看。预览：#page=title-menus&amp;menu=none，可加 &amp;narrow=1；演示版：GODE_ED=palette-mode:all。', '已实现 · 未实机测试'];
   const saveBefore = ['保存后关闭或切换', '关闭标签、编辑器组、窗口或切换项目时，列出需要确认的未保存文件，可取消、丢弃或保存后继续。正常退出时，可随会话恢复的未命名标签不列入确认。后台逐个保存，保存失败停在原处，显示路径和原因。预览：#page=work&amp;project-session=confirm、confirm-tab、confirm-group、confirm-saving 或 confirm-error。演示版：GODE_ED=projectsession:对应状态。', '已实现 · 未实机测试'];
   const work = [
+    ['长行与大选区', '超过 64 KiB 的行前缀或选区在后台统计，等待时状态栏显示「列 …」。', '已实现 · 未实机测试'],
+    ['行列与选区', '状态栏左侧为仓库与问题，右侧为光标、缩进、编码与语言。中文、组合字符和表情按字素计列，Tab 对齐到缩进宽度。转到行输入时预览，Esc 恢复。#page=work&amp;selection=1 或 goto=1。开发版 GODE_ED=gotoline:17:12 或 select:17:12-17:22。', '已实现 · 未实机测试'],
     ['符号重命名与预览', 'F2 输入名称，Ctrl/⌘+Enter 预览，跨文件自动预览。仅应用语言服务返回的修改。服务不可用或拒绝时，可转到项目搜索逐项核对。命令面板可撤销仍完整的跨文件重命名。#page=work&amp;symbol-rename=input、preview、unavailable。演示 GODE_ED=open:src/router.rs,cursor:23:4,rename:preview 或 rename:unavailable。', '已实现 · 未实机测试'],
     ['编辑器右侧滚动', '迷你地图贴齐分栏右缘，整张地图可点击、拖动和滚动。视口直接在缩略代码上浅色标出，滚动后显示 3 秒，悬停、拖动或选择常驻时保持显示。Git 改动、查找、同词、诊断和光标按行标在地图内。关闭地图或分栏窄于 600 px 时正文铺满分栏。长行支持底部横向拖动。预览 #page=work&amp;editor-scroll=active 或 compact。演示版 GODE_ED=open:edge/big_source.go,scroll:3000，长行可用 open:edge/wrap_scroll.ts。', '已实现 · 未测试'],
     ['本地符号索引', '并列声明不反复回扫已结束的作用域。大文件中稀疏的符号仅保留名称、类型与签名等索引数据。未打开文件仍以 400 KiB 为单文件读取上限，正文缓存总预算 16 MiB，超过预算仍可查找。打开的文件优先使用当前缓冲区。', '已实现 · 未测试'],

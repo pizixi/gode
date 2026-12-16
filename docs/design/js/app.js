@@ -484,6 +484,17 @@
       const format = !encoding ? 'UTF-8 · LF' : IDE.encodings.has(encoding) ? `<button ${action('encoding-menu')} aria-haspopup="menu" title="文件编码 · 以其他编码重新打开">${IDE.encodings.get(encoding)}</button> · ${encoding === 'cp1252' ? 'LF' : 'CRLF'}` : '';
       $('#vmain').innerHTML = `<div class="ide-proto-stage"><div class="ide-proto-window"><div class="ide-proto-wallpaper"></div><div class="ide-proto-content">${toolbar()}${inSettings() ? settings[state.page]() : work(state.page)}<div class="ide-proto-status">${ic('branch', 's12')} main <span class="grow"></span>${state.page === 'work' && state.treeFileOpen && format ? `<button ${action('indent-menu')} aria-haspopup="menu" aria-expanded="${state.indentMenuOpen}">${indentLabel()}</button> · ` : ''}${format}</div></div></div></div>${STATUS_BLOCK(state.page)}`;
       paint();
+      if (state.page === 'work' && state.treeFileOpen && !tree.opened && !untitled && !state.openText && !state.largeText && !state.encoding) {
+        const position = document.createElement('span');
+        position.className = 'it';
+        position.textContent = params.has('selection') ? '行 17，列 22 · 已选 10 个字符 · 1 行' : '行 17，列 12';
+        $('.ide-proto-status .grow').after(position);
+        if (params.has('goto')) {
+          const code = $('.src-wrap');
+          code?.insertAdjacentHTML('beforeend', '<div class="ov pop row" style="top:8px;left:18%">转到 <b>17:12</b>　Enter 确认 · Esc 还原</div>');
+          code?.querySelector('.src .ln:nth-child(17)')?.classList.add('cur');
+        }
+      }
       IDE.bindEditorScroll($('#vmain'), state.page === 'work' ? params.get('editor-scroll') : null);
       if (state.page === 'terminal-settings') syncScrollbackField();
       if (state.page === 'lsp-settings') syncScanLimit();

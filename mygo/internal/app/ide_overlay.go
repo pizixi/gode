@@ -78,6 +78,12 @@ func (a *App) codeView(c *ui.Context, tb *ideTab) {
 	}
 	a.resolveSearchJump(tb)
 	if r := tb.reveal; r != nil { // 搜索结果 / 跳转:先展开折叠再选中命中处
+		if r == tb.columnRequest {
+			r[0] = min(r[0], tb.buf.LineCount()-1)
+			r[1] = a.columnOffset(tb, r[0], r[1])
+			r[2] = r[1]
+		}
+		tb.columnRequest = nil
 		tb.reveal = nil
 		unfoldLineForNav(tb, r[0])
 		p0 := editor.Pos{Line: r[0], Col: r[1]}
@@ -247,6 +253,9 @@ func (a *App) decorate(tb *ideTab) time.Duration {
 	}
 	tbs = a.appendSearchHighlight(tb, tbs)
 	var lbs []editor.LineBackground
+	if g := a.ide.gotoLn; g.open && g.tab == tb && g.preview > 0 {
+		lbs = append(lbs, editor.LineBackground{First: g.preview - 1, Last: g.preview - 1, Color: t.Ac.Alpha(.15)})
+	}
 	if bg := a.scopeLineBackgrounds(tb); len(bg) > 0 {
 		lbs = append(lbs, bg...)
 	}

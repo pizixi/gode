@@ -12,11 +12,14 @@ import (
 
 // gotoLineUI 是编辑器内「转到行」浮条状态(设计稿 ide-nav「转到行 ⌃G」)。
 type gotoLineUI struct {
-	open  bool
-	text  string
-	err   string
-	info  string
-	focus bool
+	open    bool
+	text    string
+	err     string
+	info    string
+	focus   bool
+	tab     *ideTab
+	startY  float64
+	preview int
 }
 
 var gotoLog = diag.L("ide.goto")
@@ -28,7 +31,7 @@ func (a *App) openGotoLine() {
 		return
 	}
 	g := &a.ide.gotoLn
-	g.open, g.err, g.info = true, "", ""
+	*g = gotoLineUI{open: true, tab: tb, startY: tb.st.ScrollY()}
 	g.focus = true
 	// 输入框留空(库没有「聚焦即全选」,预填会让新输入被追加成 199 之类);当前行号放在占位符与提示里
 	g.text = ""
@@ -37,7 +40,29 @@ func (a *App) openGotoLine() {
 
 func (a *App) closeGotoLine() {
 	g := &a.ide.gotoLn
-	g.open, g.text, g.err, g.focus = false, "", "", false
+	if g.tab != nil && g.tab.st != nil {
+		g.tab.st.SetScrollY(g.startY)
+		if g.tab == a.ide.cur() {
+			a.focusEditor = g.tab
+		}
+	}
+	*g = gotoLineUI{}
+}
+
+func (a *App) previewGotoLine() {
+	g := &a.ide.gotoLn
+	if !g.open || g.tab == nil || g.tab.st == nil {
+		return
+	}
+	line, _, valid := parseLineCol(strings.TrimSpace(g.text))
+	g.preview = 0
+	if !valid || line >= g.tab.buf.LineCount() {
+		g.tab.st.SetScrollY(g.startY)
+		return
+	}
+	g.preview = line + 1
+	st := g.tab.st
+	st.SetScrollY(max(0, st.LineTop(line)-st.ViewportHeight()/2))
 }
 
 func (a *App) submitGotoLine() {
@@ -64,7 +89,8 @@ func (a *App) submitGotoLine() {
 		g.info = "共 " + itoa(n) + " 行,已跳到末行"
 	}
 	gotoLog.Info("转到行", "path", tb.path, "line", line+1, "col", col+1, "clamped", clamped)
-	g.open, g.text, g.err, g.focus = false, "", "", false
+	*g = gotoLineUI{info: g.info}
+	a.focusEditor = tb
 }
 
 func (a *App) jumpToLineCol(tb *ideTab, line, col int) (clamped, ok bool) {
@@ -82,13 +108,7 @@ func (a *App) jumpToLineCol(tb *ideTab, line, col int) (clamped, ok bool) {
 	if clamped {
 		line = n - 1
 	}
-	ln := tb.buf.Line(line)
-	if col < 0 {
-		col = 0
-	}
-	if col > len(ln) {
-		col = len(ln)
-	}
+	col = a.columnOffset(tb, line, col)
 	p := editor.Pos{Line: line, Col: col}
 	off := tb.buf.Offset(p)
 	tb.st.GoTo(p)
@@ -98,6 +118,13 @@ func (a *App) jumpToLineCol(tb *ideTab, line, col int) (clamped, ok bool) {
 
 func (a *App) gotoLineStrip(c *ui.Context, tb *ideTab) {
 	g := &a.ide.gotoLn
+	if tb != a.ide.cur() {
+		return
+	}
+	if g.open && tb != g.tab {
+		a.closeGotoLine()
+		return
+	}
 	if !g.open {
 		if g.info != "" {
 			a.gotoLineNotice(c, g.info)
@@ -134,6 +161,8 @@ func (a *App) gotoLineStrip(c *ui.Context, tb *ideTab) {
 				}
 				if in.Changed() {
 					g.err = ""
+					a.previewGotoLine()
+					a.frameSoon()
 				}
 				if in.Submitted() && n >= 1 {
 					a.submitGotoLine()

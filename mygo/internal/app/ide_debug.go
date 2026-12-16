@@ -549,6 +549,7 @@ func (a *App) EditorDemo(spec string) {
 			a.openGotoLine()
 			if arg != "" {
 				a.ide.gotoLn.text = arg
+				a.previewGotoLine()
 			}
 			continue
 		}

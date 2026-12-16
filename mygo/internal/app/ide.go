@@ -48,6 +48,8 @@ type ideTab struct {
 	eolManual       bool
 	err             string  // 读取失败 / 太大时的提示
 	reveal          *[3]int // 待选中的范围:行、起止列(下一次渲染时应用)
+	columnRequest   *[3]int // 快速打开传入的用户列，加载完成后按实际正文换算。
+	positionLabel   cursorLabel
 	pendingJump     *fileJump
 	searchMark      uint64
 	baseline        *gitBaseline
@@ -726,6 +728,9 @@ func (d *ide) closeTab(id string) {
 }
 
 func (model *ide) releaseTab(tab *ideTab) {
+	if model.gotoLn.tab == tab {
+		model.gotoLn = gotoLineUI{}
+	}
 	if model.ov.renameTab == tab {
 		model.ov = ideOv{}
 	}

@@ -88,12 +88,12 @@ func (a *App) statusbar(c *ui.Context) {
 				ui.Text(c, itoa(nw))
 			}).OnClick(func() { a.ide.bottomOpen, a.ide.bottomTab = true, "problems" })
 		}
+		ui.Spacer(c).Grow(1)
 		ui.Row(c).Key("sb-ide").Gap(6).AlignItems(ui.Center).Shrink(0).Children(func() {
 			if tab := a.ide.cur(); tab != nil && !tab.diff && tab.st != nil {
 				a.ensureProjectRules(tab)
-				p := tab.st.CursorPos()
 				// 点光标位置 = 转到行(与 VS Code 一致,键盘 ⌃G 同一入口)
-				a.sbItem(c, "pos", func() { ui.Text(c, "行 "+itoa(p.Line+1)+",列 "+itoa(p.Col+1)).FontFeatures("tnum") }).OnClick(a.openGotoLine)
+				a.sbItem(c, "pos", func() { ui.Text(c, a.positionText(tab, tier > 0)).FontFeatures("tnum").SingleLine() }).OnClick(a.openGotoLine)
 				if tier < 1 {
 					kit.MenuBtn(a.sbItem(c, "indent", func() { ui.Text(c, a.indentStatus(tab)) }).Tooltip(a.indentSource(tab)), a.indentMenu)
 				}
@@ -127,7 +127,6 @@ func (a *App) statusbar(c *ui.Context) {
 				}
 			}
 		})
-		ui.Spacer(c).Grow(1)
 		// 已是最新时不占状态栏;只有检查中 / 有新版本 / 下载 / 失败等需要用户留意的状态才显示
 		// (「已是最新」在设置 → 关于里查看)。
 		if lbl := a.updLabel(); lbl != "" && a.updSt.Phase != updLatest {

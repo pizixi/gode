@@ -95,6 +95,8 @@ func (a *App) paletteOpenFile(p, query string) {
 	tab := a.openPickedFile(p, true)
 	if _, line, col, ok := parsePathLine(query); ok && (tab.buf != nil || tab.textLoad != nil || tab.restoring) {
 		tab.reveal = &[3]int{line, col, col}
+		tab.columnRequest = tab.reveal
+		tab.pendingJump = nil
 	}
 	a.screen = ScreenWork
 }

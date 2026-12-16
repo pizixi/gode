@@ -2,6 +2,30 @@ package app
 
 import "testing"
 
+func TestGotoGraphemeColumns(t *testing.T) {
+	a := New(Options{Demo: true})
+	a.ide.openFile("src/router.rs", true)
+	tab := a.ide.cur()
+	tab.rules.width = 4
+	const prefix = "中文👩‍💻e\u0301\t"
+	tab.buf.Set(prefix + "后")
+	a.gotoLineInCurrent(0, 8)
+	if got := tab.st.Cursor(); got != len(prefix) {
+		t.Fatalf("目标应为字节 %d，实际 %d", len(prefix), got)
+	}
+	tab.st.Select(0, len(prefix))
+	if label := a.positionText(tab, false); label != "行 1，列 9 · 已选 5 个字符 · 1 行" {
+		t.Fatal(label)
+	}
+	a.openGotoLine()
+	a.ide.gotoLn.text = "1:2"
+	a.previewGotoLine()
+	a.closeGotoLine()
+	if tab.st.Selection().Start() != 0 || tab.st.Cursor() != len(prefix) {
+		t.Fatal("取消预览应保留选区")
+	}
+}
+
 func TestParsePathLine(t *testing.T) {
 	cases := []struct {
 		q    string
