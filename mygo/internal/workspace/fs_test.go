@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -100,9 +101,6 @@ func TestDiskWriteKeepsPermissionsAndOtherFiles(t *testing.T) {
 }
 
 func TestDiskWriteFollowsSymlink(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows 建立符号链接需要相应权限")
-	}
 	dir := t.TempDir()
 	fs := NewOS(dir)
 	if err := fs.Write("source.txt", "旧内容"); err != nil {
@@ -110,6 +108,11 @@ func TestDiskWriteFollowsSymlink(t *testing.T) {
 	}
 	link := filepath.Join(dir, "link.txt")
 	if err := os.Symlink("source.txt", link); err != nil {
+		// 开发者模式等环境允许普通用户创建链接，实际缺少权限时才跳过。
+		const privilegeNotHeld = syscall.Errno(1314)
+		if runtime.GOOS == "windows" && (errors.Is(err, privilegeNotHeld) || errors.Is(err, os.ErrPermission)) {
+			t.Skipf("当前环境不允许创建符号链接：%v", err)
+		}
 		t.Fatal(err)
 	}
 	if err := fs.Write("link.txt", "新内容"); err != nil {
