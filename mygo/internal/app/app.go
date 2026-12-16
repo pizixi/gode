@@ -204,6 +204,7 @@ func New(o Options) *App {
 	a.loadProjectSessions(o.SessionHome)
 	a.applyPrefs()
 	a.ide.onSaved = a.lspSaved
+	a.ide.onFileClosed = a.closeLanguageFile
 	a.ide.beforeSave = a.beforeSave
 	a.ide.onDiskSnap = a.recordDiskSnap
 	a.ide.onReveal = a.ensureWorkspace
@@ -290,6 +291,9 @@ func (a *App) View(c *ui.Context) {
 		a.dlgSeen = ""
 	}
 	a.extmodTick()
+	if wait := a.releaseScanDocuments(); wait > 0 {
+		c.After(wait)
+	}
 	focusBefore := a.focusEditor
 	a.root(c)
 	if wait := a.autosave(); wait > 0 {

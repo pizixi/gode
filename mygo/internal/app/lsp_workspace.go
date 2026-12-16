@@ -183,6 +183,9 @@ func (a *App) resumeWorkspaceScan(key string, session *lspSess) {
 				return
 			}
 			state.cancel, state.Scanning, state.Checked = nil, false, checked
+			if mode == "didopen" {
+				a.lspH.releaseAt = a.now().Add(wsDiagTimeout)
+			}
 			if err != nil {
 				state.Err = err.Error()
 				wsLog.Warn("工作区诊断失败", "server", session.spec.Name, "mode", mode, "err", err)
@@ -302,6 +305,63 @@ func (a *App) stopWorkspaceScans() {
 func (a *App) cancelWorkspaceDiag() {
 	a.lspH.workspaceGen++
 	a.stopWorkspaceScans()
+	a.lspH.releaseAt = a.now()
 	wsLog.Info("用户取消工作区诊断")
 	a.redraw()
+}
+
+// 等待延迟推送结束后，释放仅为工作区检查打开的文件。分批排进原有串行队列。
+func (a *App) releaseScanDocuments() time.Duration {
+	hub := &a.lspH
+	if hub.releaseAt.IsZero() {
+		return 0
+	}
+	if wait := hub.releaseAt.Sub(a.now()); wait > 0 {
+		return wait
+	}
+	hub.releaseAt = time.Time{}
+	for key, s := range hub.sess {
+		state := hub.wsScan[key]
+		if state != nil && state.Scanning {
+			continue
+		}
+		s.docsMu.Lock()
+		var uris, paths []string
+		for path, doc := range s.docs {
+			if !doc.temporary || a.ide.tab(path) != nil {
+				continue
+			}
+			if len(paths) == 64 {
+				hub.releaseAt = a.now().Add(100 * time.Millisecond)
+				break
+			}
+			paths = append(paths, path)
+			uris = append(uris, doc.uri)
+		}
+		client := s.c
+		if len(paths) > 0 && client != nil {
+			if s.do(func() {
+				for _, uri := range uris {
+					if err := client.DidClose(uri); err != nil {
+						lspLog.Warn("释放扫描文档失败", "err", err)
+						return
+					}
+				}
+			}) {
+				for _, path := range paths {
+					delete(s.docs, path)
+					if state != nil {
+						delete(state.synced, path)
+					}
+				}
+			} else {
+				hub.releaseAt = a.now().Add(time.Second)
+			}
+		}
+		s.docsMu.Unlock()
+	}
+	if !hub.releaseAt.IsZero() {
+		return max(time.Millisecond, hub.releaseAt.Sub(a.now()))
+	}
+	return 0
 }

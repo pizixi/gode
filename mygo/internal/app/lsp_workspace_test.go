@@ -45,6 +45,48 @@ func TestWorkspaceCancelPreparationLeavesEditorAlone(test *testing.T) {
 	}
 }
 
+func TestLanguageDocumentLifetime(t *testing.T) {
+	a, _, s, out := workspaceTestSession(t)
+	const name = "main.go"
+	if err := a.ide.fs.Write(name, "package main"); err != nil {
+		t.Fatal(err)
+	}
+	a.ide.openFile(name, true)
+	tab := a.ide.cur()
+	if a.lspFor(name) != s || len(a.lspH.roots) != 1 {
+		t.Fatal("语言服务目录未缓存")
+	}
+	s.syncBufferNow(tab, lsp.PathToURI(a.absPath(name)))
+	a.splitEditor(1)
+	a.ide.closeEditorTab(tab)
+	if !s.tracks(name) {
+		t.Fatal("另一个分栏仍在使用文档")
+	}
+	a.ide.closeEditorTab(a.ide.cur())
+	if !s.barrier() || s.tracks(name) || strings.Count(out.String(), "textDocument/didClose") != 1 {
+		t.Fatal("最后一个标签应关闭语言服务文档", out.String())
+	}
+	a.ide.filesCache = []string{name}
+	a.lspWorkspaceScan()
+	a.drainUI()
+	if !s.tracks(name) || a.releaseScanDocuments() <= 0 {
+		t.Fatal("未等待迟到诊断")
+	}
+	a.lspH.releaseAt = a.now()
+	a.releaseScanDocuments()
+	if !s.barrier() || s.tracks(name) {
+		t.Fatal("未释放临时检查文档")
+	}
+}
+
+func TestOutlineUnicodeColumn(t *testing.T) {
+	buf := editor.NewBuffer("中文😀 symbol {\n}\n")
+	items := lspDocSymbols([]lsp.DocSymbol{{Name: "symbol", Range: lsp.Range{Start: lsp.Position{Character: 5}}, BodyEnd: 1}}, buf.Snapshot())
+	if len(items) != 1 || items[0].Col != len("中文😀 ") || items[0].End != 1 {
+		t.Fatal(items)
+	}
+}
+
 func TestWorkspaceResumeLateDiagnostics(test *testing.T) {
 	app, key, session, output := workspaceTestSession(test)
 	if err := os.Mkdir(filepath.Join(app.proj, "src"), 0o755); err != nil {

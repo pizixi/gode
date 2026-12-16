@@ -57,6 +57,7 @@ type DocSymbol struct {
 	Kind     int
 	Detail   string
 	Range    Range // 选中范围(名字所在)
+	BodyEnd  int   // 声明完整范围的末行。
 	Children []DocSymbol
 }
 
@@ -607,6 +608,10 @@ func convSyms(items []rawSym) []DocSymbol {
 			s.Range = *it.Range
 		case it.Location != nil:
 			s.Range = it.Location.Range
+		}
+		s.BodyEnd = s.Range.End.Line
+		if it.Range != nil {
+			s.BodyEnd = it.Range.End.Line
 		}
 		if len(it.Children) > 0 {
 			var ch []rawSym

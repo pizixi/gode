@@ -34,6 +34,8 @@ const (
 )
 
 type lspDoc struct {
+	uri       string
+	temporary bool
 	ver       int
 	bufVer    uint64
 	buffer    weak.Pointer[editor.Buffer]
@@ -107,7 +109,16 @@ func (s *lspSess) barrier() bool {
 	}
 }
 
+type languageRoot struct {
+	root    string
+	epoch   uint64
+	busy    bool
+	checked time.Time
+}
+
 type lspHub struct {
+	roots        map[workspaceServer]*languageRoot
+	releaseAt    time.Time
 	sess         map[string]*lspSess
 	diags        map[string][]lsp.Diagnostic // 项目相对路径 → 诊断(已打开 + publish)
 	wsDiags      map[string][]lsp.Diagnostic // 工作区扫描单独存储
@@ -188,7 +199,34 @@ func (a *App) lspFor(rel string) *lspSess {
 		fallback = filepath.Dir(abs)
 		lspLog.Debug("工作区外文件接语言服务", "path", abs, "root", fallback)
 	}
-	return a.lspForRoot(spec, spec.Root(abs, fallback))
+	hub := &a.lspH
+	key := workspaceServer{spec: spec, root: filepath.Dir(abs)}
+	lookup := hub.roots[key]
+	if lookup == nil {
+		if hub.roots == nil || len(hub.roots) >= 1024 {
+			hub.roots = make(map[workspaceServer]*languageRoot)
+		}
+		lookup = &languageRoot{}
+		hub.roots[key] = lookup
+	}
+	now := a.now()
+	if !lookup.busy && (lookup.root == "" || lookup.epoch != a.ide.filesEpoch || now.Sub(lookup.checked) >= time.Minute) {
+		lookup.busy, lookup.epoch = true, a.ide.filesEpoch
+		a.bg("查找语言服务根目录", func() func() {
+			defer diag.SpanSlow("lsp", "查找语言服务根目录", 100*time.Millisecond)()
+			root := spec.Root(abs, fallback)
+			return func() {
+				if hub.roots[key] != lookup {
+					return
+				}
+				lookup.busy, lookup.checked, lookup.root = false, a.now(), root
+			}
+		})
+	}
+	if lookup.root == "" {
+		return nil
+	}
+	return a.lspForRoot(spec, lookup.root)
 }
 
 func (a *App) lspForRoot(spec *lsp.Spec, root string) *lspSess {
@@ -308,6 +346,10 @@ func (a *App) lspTick(tb *ideTab) time.Duration {
 		return 0
 	}
 	s := a.lspFor(tb.path)
+	if previous := tb.languageSession; previous != nil && s != nil && previous != s {
+		previous.closeDocument(tb.path)
+		delete(a.lspH.outline, tb.path)
+	}
 	tb.languageSession = s
 	if s == nil || s.state != lspReady {
 		return 0
@@ -316,6 +358,9 @@ func (a *App) lspTick(tb *ideTab) time.Duration {
 	a.lspApplyDiags(tb)
 	if wait == 0 {
 		a.lspInlayTick(tb, s)
+		if a.scopeOn() {
+			a.scheduleLspSymbols(tb.path)
+		}
 	}
 	return wait
 }
@@ -363,11 +408,12 @@ func (s *lspSess) syncDiagnosticText(path, uri, text string, done chan struct{})
 			return s.queueDocumentLocked(path, uri, lspDoc{bufVer: snapshot.Version(), buffer: doc.buffer}, snapshot.String, done)
 		}
 	}
-	return s.queueDocumentLocked(path, uri, lspDoc{}, func() string { return text }, done)
+	return s.queueDocumentLocked(path, uri, lspDoc{temporary: done != nil}, func() string { return text }, done)
 }
 
 func (s *lspSess) queueDocumentLocked(path, uri string, next lspDoc, text func() string, done chan struct{}) bool {
 	previous, client := s.docs[path], s.c
+	next.uri = uri
 	next.ver = 1
 	if previous != nil {
 		next.ver = previous.ver + 1
@@ -387,6 +433,46 @@ func (s *lspSess) queueDocumentLocked(path, uri string, next lspDoc, text func()
 	}
 	s.docs[path] = &next
 	return true
+}
+
+func (s *lspSess) closeDocument(path string) bool {
+	s.docsMu.Lock()
+	defer s.docsMu.Unlock()
+	doc, client := s.docs[path], s.c
+	if doc == nil {
+		return true
+	}
+	if client != nil && !s.do(func() {
+		if err := client.DidClose(doc.uri); err != nil {
+			lspLog.Warn("通知文档关闭失败", "err", err)
+		}
+	}) {
+		return false
+	}
+	delete(s.docs, path)
+	return true
+}
+
+func (a *App) closeLanguageFile(path string) {
+	delete(a.lspH.outline, path)
+	delete(a.lspH.diags, path)
+	a.lspH.gen++
+	for key, s := range a.lspH.sess {
+		if scan := a.lspH.wsScan[key]; scan != nil && scan.synced[path] {
+			if scan.Scanning {
+				s.docsMu.Lock()
+				if doc := s.docs[path]; doc != nil {
+					doc.temporary = true
+				}
+				s.docsMu.Unlock()
+				continue
+			}
+			delete(scan.synced, path)
+		}
+		if !s.closeDocument(path) {
+			lspLog.Warn("关闭文档时同步队列已满", "path", path)
+		}
+	}
 }
 
 // lspSaved 文件保存后通知服务器(先把挂起的修改发出去)。

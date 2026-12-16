@@ -227,6 +227,8 @@ func (a *App) renameTabs(from, to string) {
 			d.detachTextLoad(tb)
 			reopen = append(reopen, tb)
 		}
+		a.closeLanguageFile(tb.path)
+		tb.languageSession = nil
 		tb.id, tb.path, tb.hooked = np, np, false
 		tb.syncFileLanguage()
 		reload = reload || tb.restoring

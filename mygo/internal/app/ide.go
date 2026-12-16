@@ -240,26 +240,27 @@ type ide struct {
 	rightTermRename    *rightTermRename
 	rightTermNoProject bool
 
-	onSaved    func(path string) // 保存成功后(语言服务 didSave)
-	beforeSave func(*ideTab)     // 保存前(设置:保存时格式化 / 去行尾空白)
-	onDiskSnap func(*ideTab)     // 打开 / 保存后记录磁盘快照(外部修改检测)
-	onReveal   func()            // 打开 / 激活标签时显示工作台
-	closed     []string          // 最近关闭的文件标签(⇧⌘T 重新打开,最多 20 个)
-	panelTop   float32           // 底部面板上缘(上一帧)
-	bottomTab  string            // term / problems / output
-	probScope  string            // 问题面板分段:open / ws
-	probErr    bool              // 问题面板:仅显示错误
-	termLines  []termLine
-	termSt     ui.ScrollState
-	tps        []*termPanel // 真实终端标签(真实模式),每个一个独立的 shell
-	tpSel      int          // 当前终端标签
-	lastActive *ideTab      // 自动保存(失焦):上一帧的活动标签
-	diffSave   *ideTab      // 正在后台写入的差异编辑。
-	textSaves  map[string]*textSave
-	termTabSt  ui.ScrollState
-	termTabIx  int             // 标签条已滚入可见的终端下标
-	termTabW   map[int]float32 // 各终端标签上一帧宽度
-	panelW     float32         // 底部面板内容区宽度(上一帧)
+	onSaved      func(path string) // 保存成功后(语言服务 didSave)
+	onFileClosed func(string)
+	beforeSave   func(*ideTab) // 保存前(设置:保存时格式化 / 去行尾空白)
+	onDiskSnap   func(*ideTab) // 打开 / 保存后记录磁盘快照(外部修改检测)
+	onReveal     func()        // 打开 / 激活标签时显示工作台
+	closed       []string      // 最近关闭的文件标签(⇧⌘T 重新打开,最多 20 个)
+	panelTop     float32       // 底部面板上缘(上一帧)
+	bottomTab    string        // term / problems / output
+	probScope    string        // 问题面板分段:open / ws
+	probErr      bool          // 问题面板:仅显示错误
+	termLines    []termLine
+	termSt       ui.ScrollState
+	tps          []*termPanel // 真实终端标签(真实模式),每个一个独立的 shell
+	tpSel        int          // 当前终端标签
+	lastActive   *ideTab      // 自动保存(失焦):上一帧的活动标签
+	diffSave     *ideTab      // 正在后台写入的差异编辑。
+	textSaves    map[string]*textSave
+	termTabSt    ui.ScrollState
+	termTabIx    int             // 标签条已滚入可见的终端下标
+	termTabW     map[int]float32 // 各终端标签上一帧宽度
+	panelW       float32         // 底部面板内容区宽度(上一帧)
 
 	diffSelTab    *ideTab
 	diffSelRange  editor.DiffLineRange
@@ -747,6 +748,12 @@ func (model *ide) releaseTab(tab *ideTab) {
 		model.diffSelTab = nil
 	}
 	if tab.buf != nil && !tab.diff {
+		if model.onFileClosed != nil {
+			left, right := model.tabOn(tab.id, model.tabs), model.tabOn(tab.id, model.tabs2)
+			if (left == nil || left == tab) && (right == nil || right == tab) {
+				model.onFileClosed(tab.path)
+			}
+		}
 		delete(model.symCache, tab.path)
 		model.symEpoch++
 	}
