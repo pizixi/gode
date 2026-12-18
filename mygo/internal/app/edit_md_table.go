@@ -30,11 +30,12 @@ type mdSeg struct {
 	raw           string
 	post          string
 
-	doc   *richtext.Document // 正文段的富文本文档
-	split mdBodySplit        // 正文段读入时切的块(写回时只替换变了的块)
-	h     float32            // 正文段编辑器当前高度(随内容量出来,逐帧收敛)
-	tbl   *mdTable           // 表格段的数据
-	dirty bool               // 这一段的内容被改过(写回时才补段间空行)
+	doc      *richtext.Document // 正文段的富文本文档
+	split    mdBodySplit        // 正文段读入时切的块(写回时只替换变了的块)
+	h        float32            // 正文段编辑器当前高度(随内容量出来,逐帧收敛)
+	tbl      *mdTable           // 表格段的数据
+	codeEdit *mdCodeEdit        // 代码块原位编辑状态
+	dirty    bool               // 这一段的内容被改过(写回时才补段间空行)
 }
 
 // mdTable 是一张 GFM 表格。单元格内容按 Markdown 源码原样保存(**粗体**、`代码`、链接都不被改写)。

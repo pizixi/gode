@@ -16,7 +16,7 @@ import (
 //
 // @author ixxxxoooo
 
-// mdCellOptionsFor 返回(并缓存)单元格用的 Markdown 选项：字号固定取预览的 13px，块间距为 0。
+// mdCellOptionsFor 返回(并缓存)单元格用的 Markdown 选项：字号与预览正文一致，块间距为 0。
 func (a *App) mdCellOptionsFor(tab *ideTab) *markdown.Options {
 	base := a.mdOptions() // 先让主题键保持最新
 	path := ""
@@ -26,7 +26,7 @@ func (a *App) mdCellOptionsFor(tab *ideTab) *markdown.Options {
 	key := a.mdThemeKey + "|cell|" + path
 	if a.mdCell == nil || a.mdCellKey != key {
 		th := a.mdTheme()
-		th.FontSize = theme.FsRead
+		th.FontSize = a.mdPreviewFontSize()
 		th.LineHeight = 1.5
 		th.BlockSpacing = 0
 		onLink := base.OnLink
@@ -49,6 +49,12 @@ func (a *App) mdCellOptionsFor(tab *ideTab) *markdown.Options {
 		a.mdCellKey = key
 	}
 	return a.mdCell
+}
+
+// mdCellHeight 让渲染态和输入态共用同一行高，字号放大时不会裁掉文字。
+func (a *App) mdCellHeight() float32 {
+	line := a.mdPreviewFontSize() * 1.5
+	return max(theme.Px(mdCellH), line+theme.Px(10))
 }
 
 // mdCellOptions 保留调用方无需文档上下文时的默认入口。
@@ -79,7 +85,7 @@ func mdCellSource(raw string, header bool) string {
 // last 为真表示这一列没有右边框;grow 是这一列的宽度权重(mdColWeights);enter 在被点击时调用。
 func (a *App) mdCellView(c *ui.Context, tab *ideTab, key, raw string, header bool, align byte, last bool, grow float32, enter func()) {
 	t := a.tk
-	box := ui.Column(c.Key(key+"-v")).Grow(grow).Basis(0).MinWidth(0).MinHeight(mdCellH).Padding(5, 8).Justify(ui.Center)
+	box := ui.Column(c.Key(key+"-v")).Grow(grow).Basis(0).MinWidth(0).MinHeight(a.mdCellHeight()).Padding(theme.Px(5), theme.Px(8)).Justify(ui.Center)
 	if !last {
 		box.BorderWidth(0, 1, 0, 0).BorderColor(t.Bd1)
 	}

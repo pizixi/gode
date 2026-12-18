@@ -81,7 +81,7 @@ func (a *App) mmCardTitle(src string) string {
 	return "Mermaid"
 }
 
-func (a *App) foldMermaidBlock(c *ui.Context, b *markdown.CodeBlockView) {
+func (a *App) foldMermaidBlock(c *ui.Context, b *markdown.CodeBlockView, edit ...func()) {
 	src := strings.TrimRight(b.Code(), "\n")
 	t := a.tk
 	tile := a.mmCardTitle(src)
@@ -98,6 +98,9 @@ func (a *App) foldMermaidBlock(c *ui.Context, b *markdown.CodeBlockView) {
 				kit.Ib(c, "max", kit.IbOpt{Small: true, Tip: "全屏查看"}).OnClick(func() {
 					a.openMmViewer(tile, src)
 				})
+			}
+			if len(edit) > 0 && edit[0] != nil {
+				kit.Btn(c, "编辑", kit.BtnOpt{Small: true, Variant: kit.BtnGhost, Tip: "在预览中编辑此图表"}).OnClick(edit[0])
 			}
 			kit.Btn(c, map[bool]string{true: "查看图", false: "查看源码"}[*showSrc], kit.BtnOpt{Small: true, Variant: kit.BtnGhost}).OnClick(func() {
 				*showSrc = !*showSrc

@@ -37,6 +37,9 @@
 .md-code-card { margin: .65em 0; border: 1px solid var(--bd-1); border-radius: var(--r-md); overflow: hidden; background: var(--bg-sunken); }
 .md-code-card header { min-height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 10px; font-size: var(--fs-cap); color: var(--tx-2); background: var(--fill-1); border-bottom: 1px solid var(--bd-1); }
 .md-code-card pre { max-height: 360px; margin: 0; padding: 10px 12px; overflow: auto; white-space: pre; tab-size: 4; font: var(--fs-mono)/1.55 var(--font-mono); }
+.md-code-edit { padding: 8px 10px 10px; background: var(--bg); }
+.md-code-edit textarea { display: block; width: 100%; min-height: 88px; resize: vertical; padding: 8px 10px; border: 1px solid var(--ac); border-radius: var(--r-sm); background: var(--bg); color: var(--tx-1); font: var(--fs-mono)/1.55 var(--font-mono); tab-size: 4; white-space: pre; overflow: auto; }
+.md-code-edit .f { justify-content: flex-end; margin-top: 6px; }
 .md-code-card b { color: var(--syn-kw); } .md-code-card em { color: var(--syn-str); font-style: normal; }
 .preview-cell-grid td { border: 1px solid var(--bd-1); padding: 4px 8px; }
 .preview-cell-grid .ell { display: block; }

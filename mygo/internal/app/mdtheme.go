@@ -8,11 +8,14 @@ import (
 	"gode/internal/theme"
 )
 
-// mdTheme 把设计稿的 .md 样式(13px / 1.65、h3 14px、行内代码 11.5px)映射成 markdown.Theme。
+// mdPreviewFontSize 是 Markdown 正文与可编辑预览共用的字号，随界面字号和阅读字号偏好变化。
+func (a *App) mdPreviewFontSize() float32 { return theme.FsRead * a.ChatFontScale() }
+
+// mdTheme 把设计稿的 Markdown 样式映射成 markdown.Theme，正文使用阅读字号，h3 与行内代码按相对比例缩放。
 func (a *App) mdTheme() *markdown.Theme {
 	t := a.tk
 	th := markdown.DefaultTheme(t.UITheme())
-	th.FontSize = theme.FsRead * a.ChatFontScale()
+	th.FontSize = a.mdPreviewFontSize()
 	th.LineHeight = 1.65
 	th.Text, th.Strong, th.Muted = t.Tx1, t.Tx1, t.Tx3
 	th.Link = t.AcTx

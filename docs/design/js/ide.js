@@ -15,7 +15,7 @@
       return bar + `<div class="code"><div class="gut">${lines.map((_, index) => `<div class="ln">${index + 1}</div>`).join('')}</div><div class="src-wrap"><div class="src">${lines.map(line => `<div class="ln">${U.esc(line) || '&nbsp;'}</div>`).join('')}</div></div></div>`;
     }
     if (mode === 'lines') return bar + '<article class="md-page md-guide"><h1>交接记录</h1><p>负责人：文档组<br>状态：<strong>待复核</strong><br>下一步：检查示例。</p><blockquote>保留段内换行。<br>空行仍然分段。</blockquote><ul><li>核对配置<br>在本地确认结果。</li><li>提交变更</li></ul></article>';
-    return bar + (mixed ? IDE.mixedMarkdown(mode, dark) : IDE.markdownGuide(mode, state.mdPart));
+    return bar + (mixed ? IDE.mixedMarkdown(mode, dark) : IDE.markdownGuide(mode, state.mdPart, state.mdCodeEdit));
   };
 
   IDE.mixedMarkdown = (mode, dark) => {
@@ -24,10 +24,15 @@
   };
 
   IDE.longMarkdownCode = '保留缩进：\t这条记录包含完整的内容。\n'.repeat(210) + '最后一行\n';
-  IDE.markdownGuide = (mode, part) => {
+  IDE.markdownGuide = (mode, part, codeEdit = false) => {
     if (mode === 'loading') return '<div class="draft-note" role="status">正在排版 Markdown…</div>';
     if (mode === 'error') return '<div class="draft-note" role="alert"><span class="grow">未能排版 Markdown，原文未修改。</span><button class="btn sm" data-action="md-retry">重试</button></div>';
-    const code = (lang, text, pages = '') => `<section class="md-code-card" ${pages ? 'data-large="1"' : ''}><header>${ic('code', 's12')}<strong>${lang}</strong><span class="grow"></span>${ib('edit', 'sm', '在源码中编辑此代码块', 'data-action="md-edit-code"')}<button class="btn ghost sm" data-action="md-copy-code">复制</button></header>${pages}<pre><code>${text}</code></pre></section>`;
+    const code = (lang, text, pages = '') => {
+      const body = codeEdit
+        ? `<div class="md-code-edit"><textarea aria-label="编辑代码块">${U.esc(text.replace(/<[^>]+>/g, ''))}</textarea><div class="f g1"><button class="btn sm ghost" data-action="md-inline-code-cancel">取消</button><button class="btn sm pri" data-action="md-inline-code-save">保存</button></div></div>`
+        : `${pages}<pre><code>${text}</code></pre>`;
+      return `<section class="md-code-card" ${pages && !codeEdit ? 'data-large="1"' : ''}><header>${ic('code', 's12')}<strong>${lang}</strong><span class="grow"></span>${ib('edit', 'sm', '在源码中编辑此代码块', 'data-action="md-edit-code"')}${codeEdit ? '' : btn('预览中编辑', 'sm ghost', '', 'data-action="md-inline-code-edit"')}<button class="btn ghost sm" data-action="md-copy-code">复制</button></header>${body}</section>`;
+    };
     if (mode === 'large') {
       const source = IDE.longMarkdownCode, half = source.indexOf('\n', source.length / 2) + 1;
       const pages = `<div class="dv-bar"><span>大代码块 · ${part + 1} / 2</span><button class="btn sm" data-action="md-page-prev" ${part ? '' : 'disabled'}>上一段</button><button class="btn sm" data-action="md-page-next" ${part ? 'disabled' : ''}>下一段</button></div>`;

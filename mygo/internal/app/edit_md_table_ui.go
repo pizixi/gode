@@ -112,7 +112,7 @@ func (a *App) mdSegsView(c *ui.Context, tb *ideTab, md *mdState, gutter float32)
 				}
 				ed := richtext.EditorBase(c.Key("mdseg-"+tb.id+"-"+itoa(i)), s.doc, richtext.EditorOptions{
 					Label:        "Markdown 文档",
-					Font:         rtFont(),
+					Font:         a.rtFont(),
 					Theme:        a.rtTheme(),
 					Spans:        a.rtSpans,
 					SpansVersion: 1,
@@ -185,7 +185,7 @@ func (a *App) mdTableView(c *ui.Context, tb *ideTab, md *mdState, idx int, s *md
 		ui.Column(c).Key(base+"grid").Radius(t.RSm()).Border(1, t.Bd2).Clip().Children(func() {
 			for r := -1; r < len(tbl.rows); r++ {
 				rr := r
-				row := ui.Row(c).MinHeight(mdCellH).Shrink(0).AlignItems(ui.Stretch)
+				row := ui.Row(c).MinHeight(a.mdCellHeight()).Shrink(0).AlignItems(ui.Stretch)
 				if rr < 0 {
 					row.Background(t.Fill1)
 				} else {
@@ -204,9 +204,9 @@ func (a *App) mdTableView(c *ui.Context, tb *ideTab, md *mdState, idx int, s *md
 							continue
 						}
 						a.mdCellTab(c, md, tbl, rr, cc, keyOf)
-						in := ui.TextInputBase(c.Key(key), p).Grow(weights[cc]).Basis(0).MinWidth(0).Height(mdCellH).PaddingX(8).FontSize(theme.Px(13)).FocusRing(false)
+						in := ui.TextInputBase(c.Key(key), p).Grow(weights[cc]).Basis(0).MinWidth(0).Height(a.mdCellHeight()).PaddingX(theme.Px(8)).FontSize(a.mdPreviewFontSize()).LineHeight(1.5).FocusRing(false)
 						if rr < 0 {
-							in.FontWeight(650)
+							in.FontWeight(600)
 						}
 						switch tbl.align[cc] {
 						case 'c':
@@ -245,7 +245,7 @@ func (a *App) mdTableView(c *ui.Context, tb *ideTab, md *mdState, idx int, s *md
 						}
 						kit.CtxMenu(in, func(m *ui.Menu) { a.cellDetailItem(m, tb, *p); a.mdTableMenu(m, md, s, rr, cc) })
 					}
-					ui.Row(c).Width(mdDelW).Shrink(0).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
+					ui.Row(c).Width(theme.Px(mdDelW)).Shrink(0).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
 						if rr >= 0 {
 							kit.Ib(c, "x", kit.IbOpt{Small: true, Tip: "删除这一行", Color: t.Tx4}).OnClick(func() {
 								a.mdQueue(md, s, "删除行", func() { tbl.deleteRow(rr) })

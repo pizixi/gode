@@ -31,7 +31,7 @@ func (a *App) mdDocumentOptionsAt(tab *ideTab, md *mdState, sourceOffset int) *m
 		return md.viewOptions
 	}
 	look := *base.Theme
-	look.Font, look.FontSize, look.LineHeight = "system-ui", theme.FsRead, 1.65
+	look.Font, look.FontSize, look.LineHeight = "system-ui", a.mdPreviewFontSize(), 1.65
 	look.BlockSpacing, look.ItemSpacing = .8, .24
 	look.CodeSize, look.InlineCodeSize, look.CodeLineHeight = .9, .9, 1.55
 	look.CodeColors, look.CodeBlockPadding = a.editorTheme(), .85
@@ -46,7 +46,7 @@ func (a *App) mdDocumentOptionsAt(tab *ideTab, md *mdState, sourceOffset int) *m
 		Math: func(c *ui.Context, tex string) {
 			ui.Column(c).FillWidth().MinWidth(0).Background(a.tk.Fill1).Radius(a.tk.RSm()).Label("块级公式（TeX）").Children(func() {
 				kit.HScroll(c).MinWidth(0).Children(func() {
-					ui.Text(c, tex).Font(theme.CodeFont()).FontSize(theme.FsRead).LineHeight(1.5).NoWrap().Padding(8, 12)
+					ui.Text(c, tex).Font(theme.CodeFont()).FontSize(a.mdPreviewFontSize()).LineHeight(1.5).NoWrap().Padding(theme.Px(8), theme.Px(12))
 				})
 			})
 		},
@@ -65,7 +65,7 @@ func (a *App) mdDocumentOptionsAt(tab *ideTab, md *mdState, sourceOffset int) *m
 			}
 		},
 	}
-	a.setDocumentCodeRenderer(options, nil)
+	a.setDocumentCodeRenderer(options, nil, nil, nil)
 	if !sameImages {
 		_, document := mdDocumentRoot(a.ide.fs, tab.path)
 		md.images = &mdImageContext{key: new(byte), project: a.ide.fs, document: document, load: mdDocumentImages(a.ide.fs, tab.path)}
@@ -199,6 +199,9 @@ func (a *App) mdNativeSection(c *ui.Context, tab *ideTab, md *mdState, segment *
 		if tab.md != md || tab.st == nil || md.ver != tab.buf.Version() {
 			return
 		}
+		if segment.codeEdit != nil && segment.codeEdit.active {
+			a.mdCancelCodeEdit(segment.codeEdit)
+		}
 		offset := len(md.front) + segment.offset
 		if offset > tab.buf.Len() {
 			return
@@ -216,7 +219,12 @@ func (a *App) mdNativeSection(c *ui.Context, tab *ideTab, md *mdState, segment *
 	if segment.code && segment.base != base {
 		segment.base = base
 		segment.options = &markdown.Options{Theme: base.Theme, Extensions: base.Extensions}
-		a.setDocumentCodeRenderer(segment.options, edit)
+		var beginCodeEdit func(language, code string)
+		if _, ok := mdReplaceCodeBody(segment.raw, ""); ok {
+			beginCodeEdit = func(language, code string) { a.mdBeginCodeEdit(tab, md, segment, language, code) }
+		}
+		codeEditState := func() *mdCodeEdit { return segment.codeEdit }
+		a.setDocumentCodeRenderer(segment.options, edit, beginCodeEdit, codeEditState)
 	}
 	if segment.options != nil {
 		base = segment.options
@@ -234,7 +242,7 @@ func codeCardLabel(language string) string {
 	return clipRunes(language, 32)
 }
 
-func (a *App) documentCodeCard(c *ui.Context, language string, edit func(), tools, body func()) {
+func (a *App) documentCodeCard(c *ui.Context, language string, edit, editCode func(), tools, body func()) {
 	tokens := a.tk
 	card := ui.Column(c).MinWidth(0).FillWidth().Direction(ui.LeftToRight).Background(tokens.Sunken).
 		Border(1, tokens.Bd1).Radius(tokens.RMd()).Clip().Role(ui.RoleGroup).Label("代码块：" + language)
@@ -246,19 +254,43 @@ func (a *App) documentCodeCard(c *ui.Context, language string, edit func(), tool
 			if edit != nil {
 				kit.Ib(c, "edit", kit.IbOpt{Small: true, Tip: "在源码中编辑此代码块"}).OnClick(edit)
 			}
+			if editCode != nil {
+				kit.Btn(c, "编辑", kit.BtnOpt{Small: true, Variant: kit.BtnGhost, Tip: "在预览中编辑此代码块"}).OnClick(editCode)
+			}
 			tools()
 		})
 		body()
 	})
 }
 
-func (a *App) setDocumentCodeRenderer(options *markdown.Options, edit func()) {
+func (a *App) setDocumentCodeRenderer(options *markdown.Options, edit func(), beginCodeEdit func(language, code string), codeEditState func() *mdCodeEdit) {
+	startCodeEdit := func(language, code string) func() {
+		if beginCodeEdit == nil {
+			return nil
+		}
+		return func() { beginCodeEdit(language, code) }
+	}
+	editing := func(c *ui.Context, language string) bool {
+		if codeEditState == nil {
+			return false
+		}
+		state := codeEditState()
+		if state == nil || !state.active {
+			return false
+		}
+		a.documentCodeEditor(c, codeCardLabel(language), state)
+		return true
+	}
 	options.CodeBlock = func(c *ui.Context, block *markdown.CodeBlockView) {
-		if isMermaidInfo(block.Info) {
-			a.foldMermaidBlock(c, block)
+		if editing(c, block.Language) {
 			return
 		}
-		a.documentCodeCard(c, codeCardLabel(block.Language), edit, func() {
+		editCode := startCodeEdit(block.Language, block.Code())
+		if isMermaidInfo(block.Info) {
+			a.foldMermaidBlock(c, block, editCode)
+			return
+		}
+		a.documentCodeCard(c, codeCardLabel(block.Language), edit, editCode, func() {
 			if kit.Btn(c, "复制", kit.BtnOpt{Small: true, Tip: "复制完整代码"}).Clicked() {
 				a.copyOut(block.Code(), "代码")
 			}
@@ -281,8 +313,12 @@ func (a *App) setDocumentCodeRenderer(options *markdown.Options, edit func()) {
 			*page = codePage{source: raw, text: doc.Lines(index)}
 		}
 		box.Children(func() {
+			if editing(c, block.Language()) {
+				return
+			}
+			editCode := startCodeEdit(block.Language(), page.text)
 			shown, count := previewPart(page.text, page.part)
-			a.documentCodeCard(c, codeCardLabel(block.Language()), edit, func() {
+			a.documentCodeCard(c, codeCardLabel(block.Language()), edit, editCode, func() {
 				kit.Btn(c, "复制", kit.BtnOpt{Small: true, Tip: "复制完整代码"}).OnClick(func() { a.copyOut(page.text, "代码") })
 			}, func() {
 				ui.Row(c).Gap(6).Padding(4, 10).AlignItems(ui.Center).Children(func() {
@@ -291,8 +327,8 @@ func (a *App) setDocumentCodeRenderer(options *markdown.Options, edit func()) {
 					kit.Btn(c, "下一段", kit.BtnOpt{Small: true, Disabled: page.part+1 >= count}).OnClick(func() { page.part = min(count-1, page.part+1) })
 				})
 				kit.XYScroll(c).Key("md-code-page-" + itoa(page.part)).MinWidth(0).MaxHeight(theme.Px(360)).Children(func() {
-					ui.Column(c).Shrink(0).Padding(8, 12).Selectable().Children(func() {
-						ui.Text(c, shown).NoWrap().Font(theme.CodeFont()).FontSize(theme.FsMono).TabSize(4).LineHeight(1.55)
+					ui.Column(c).Shrink(0).Padding(theme.Px(8), theme.Px(12)).Selectable().Children(func() {
+						ui.Text(c, shown).NoWrap().Font(theme.CodeFont()).FontSize(a.FlowMonoSize()).TabSize(4).LineHeight(1.55)
 					})
 				})
 			})

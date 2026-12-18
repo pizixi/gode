@@ -410,13 +410,13 @@ func (a *App) rtTheme() *richtext.Theme {
 	}
 	th.Headings[5].Color = t.Tx2
 	th.ParagraphSpacing = .6
-	th.CodeBlockRadius = float32(t.RMd()) / theme.FsRead
+	th.CodeBlockRadius = float32(t.RMd()) / a.mdPreviewFontSize()
 	a.ux.rt = th
 	return th
 }
 
 // rtFont 是预览正文的字体:设计稿 .md 的 13px / 行高 1.7。
-func rtFont() ui.Font { return ui.Font{Size: theme.FsRead, LineHeight: 1.7} }
+func (a *App) rtFont() ui.Font { return ui.Font{Size: a.mdPreviewFontSize(), LineHeight: 1.7} }
 
 // rtSpans 微调预览里个别段落的着色:代码块恢复正文色(行内代码取强调色,不能殃及代码块),
 // 已完成任务不加删除线、不变灰(设计稿里只靠实心勾框区分)。
@@ -506,7 +506,7 @@ func (a *App) mdView(c *ui.Context, tb *ideTab) {
 				ed := richtext.EditorBase(c.Key("md-"+tb.id), md.doc, richtext.EditorOptions{
 					Label:        "Markdown 文档",
 					Placeholder:  "开始写点什么……  # 空格 变标题,- 空格 变列表",
-					Font:         rtFont(),
+					Font:         a.rtFont(),
 					Theme:        a.rtTheme(),
 					Spans:        a.rtSpans,
 					SpansVersion: 1,
