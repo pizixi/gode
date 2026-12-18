@@ -50,6 +50,21 @@ func TestFontPresetManualChanges(test *testing.T) {
 	}
 }
 
+func TestMarkdownPreviewFontScale(t *testing.T) {
+	a := New(Options{})
+	for _, scale := range []int{85, 100, 150} {
+		a.prefs.Set(pFontScale, scale)
+		size := theme.FsRead * (float32(scale) / 100)
+		preview, cell := a.mdOptions().Theme, a.mdCellOptions().Theme
+		if preview.FontSize != size || cell.FontSize != size || a.rtFont().Size != size {
+			t.Fatalf("预览缩放 %d%% 时，正文、列表与表格应同时更新到 %g", scale, size)
+		}
+		if preview.CodeSize != 1 || preview.InlineCodeSize != 1 || cell.InlineCodeSize != 1 || a.rtTheme().CodeSize != 1 {
+			t.Fatalf("预览缩放 %d%% 时，代码应使用正文字号", scale)
+		}
+	}
+}
+
 // 预设行点「还原」要把界面大小与正文字号一起还原(此前只还原了预设键本身,界面仍停在放大状态)。
 func TestFontPresetResetRestoresScales(t *testing.T) {
 	a := New(Options{})

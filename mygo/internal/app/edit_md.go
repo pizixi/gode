@@ -325,9 +325,7 @@ func (a *App) mdWrite(tb *ideTab, md *mdState) {
 	uxLog.Debug("Markdown 写回", "path", tb.path, "blocks", len(md.body.parts))
 }
 
-// rtTheme 把当前令牌映射成富文本编辑器的外观(随主题缓存),对照设计稿 ide-md 的 .md 样式:
-// 正文 13px / 行高 1.7,H1 21 · H2 15 · H3 14,行内代码取强调色(字 ac-tx、底 ac 11%),
-// 列表符 tx-4,引用左侧 3px 条 + tx-2 字,任务框用成功色。
+// rtTheme 与整篇排版共用标题比例、代码字号和列表缩进。
 func (a *App) rtTheme() *richtext.Theme {
 	if a.ux.rt != nil {
 		return a.ux.rt
@@ -337,13 +335,13 @@ func (a *App) rtTheme() *richtext.Theme {
 	th.Text, th.Muted, th.Link = t.Tx1, t.Tx3, t.AcTx
 	th.Caret, th.Selection = t.Ac, t.Ac.Alpha(.22)
 	th.Code, th.CodeBackground = a.inlineCodeColors()
-	th.CodeSize, th.CodeFont = .9, theme.CodeFont()
+	th.CodeSize, th.CodeFont = 1, theme.CodeFont()
 	th.CodeBlockBackground = t.Sunken
 	th.CodeBlockPadding = [2]float32{.8, .55}
-	th.Marker, th.Checkbox = t.Tx4, t.Ok
+	th.Marker, th.Checkbox = t.Tx3, t.Ok
 	th.QuoteBar, th.QuoteText = t.Bd3, t.Tx2
 	th.QuoteBarWidth = 3
-	th.Indent = 1.4
+	th.Indent = mdListIndentEm
 	for level, size := range mdHeadingScale {
 		th.Headings[level] = richtext.HeadingStyle{Size: size, Weight: 600, Color: t.Tx1, Top: .85, Bottom: .4}
 	}
@@ -354,8 +352,10 @@ func (a *App) rtTheme() *richtext.Theme {
 	return th
 }
 
-// rtFont 是预览正文的字体:设计稿 .md 的 13px / 行高 1.7。
-func (a *App) rtFont() ui.Font { return ui.Font{Size: a.mdPreviewFontSize(), LineHeight: 1.7} }
+// 富文本编辑器用段落字体绘制有序列表的序号。
+func (a *App) rtFont() ui.Font {
+	return ui.Font{Size: a.mdPreviewFontSize(), LineHeight: mdTextLineHeight}
+}
 
 // rtSpans 微调预览里个别段落的着色:代码块恢复正文色(行内代码取强调色,不能殃及代码块),
 // 已完成任务不加删除线、不变灰(设计稿里只靠实心勾框区分)。

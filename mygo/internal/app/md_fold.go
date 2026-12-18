@@ -93,15 +93,21 @@ func (a *App) foldBodyHL(c *ui.Context, key, full string, live bool, mono bool, 
 		}
 		body.Children(func() {
 			wrap := a.wsNarrow()
+			size := a.mdPreviewFontSize()
+			lineHeight := mdTextLineHeight
+			if mono {
+				lineHeight = mdCodeLineHeight
+			}
 			for i, ln := range show {
 				var row ui.Element
 				if wrap {
-					row = ui.Row(c).Key(i).MinHeight(a.FlowMonoSize() * 1.6).AlignItems(ui.Start)
+					row = ui.Row(c).Key(i).MinHeight(size * lineHeight).AlignItems(ui.Start)
 				} else {
-					row = ui.Row(c).Key(i).Height(a.FlowMonoSize() * 1.6).AlignItems(ui.Center)
+					row = ui.Row(c).Key(i).Height(size * lineHeight).AlignItems(ui.Center)
 				}
+				row.FontSize(size).LineHeight(lineHeight)
 				if mono {
-					sp := a.codeLineSpans(hl, i, ln)
+					sp := a.codeLineSpans(hl, i, ln, size)
 					row.Children(func() {
 						if wrap {
 							ui.RichText(c, sp...).Grow(1).MinWidth(0)
@@ -113,7 +119,7 @@ func (a *App) foldBodyHL(c *ui.Context, key, full string, live bool, mono bool, 
 						}
 					})
 				} else {
-					ui.Text(c, ln).FontSize(a.FlowCapFont()).LineHeight(1.6).TextColor(t.Tx1)
+					row.Children(func() { ui.Text(c, ln).TextColor(t.Tx1) })
 				}
 			}
 		})
@@ -157,7 +163,7 @@ func (a *App) hookMDFold(o *markdown.Options) {
 		}
 		t := a.tk
 		lang := mdCodeLang(b.Info)
-		hl := a.mdCodeLines(lang, b.Code(), a.FlowMonoSize(), b.Open)
+		hl := a.mdCodeLines(lang, b.Code(), a.mdPreviewFontSize(), b.Open)
 		// 参照 BaoCode:纯文本块没有标题栏,复制钮悬停时浮在右上角;带语言的块有一条标题栏(语言名 + 悬停才出现的复制钮)
 		box := ui.Column(c).Background(t.Sunken).Clip()
 		hov := box.Hovered()
@@ -182,11 +188,11 @@ func (a *App) hookMDFold(o *markdown.Options) {
 }
 
 // codeLineSpans 取第 i 行的着色:有语言着色用它,否则按命令 / 输出的通用规则。
-func (a *App) codeLineSpans(hl [][]ui.Span, i int, ln string) []ui.Span {
+func (a *App) codeLineSpans(hl [][]ui.Span, i int, ln string, size float32) []ui.Span {
 	if i < len(hl) {
 		return hl[i]
 	}
-	return a.termLineSz(ln, a.FlowMonoSize())
+	return a.termLineSz(ln, size)
 }
 
 // codeBlockLang 取围栏信息串的第一个词作语言名(```python title="a.py" → python)。

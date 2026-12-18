@@ -8,25 +8,32 @@ import (
 	"gode/internal/theme"
 )
 
-// mdPreviewFontSize 是 Markdown 正文与可编辑预览共用的字号，随界面字号和阅读字号偏好变化。
+const (
+	mdTextLineHeight float32 = 1.65
+	mdCodeLineHeight float32 = 1.55
+	mdListIndentEm   float32 = 2.8 // 以正文字号为单位，给三位序号、句点和间距留位
+)
+
+// mdPreviewFontSize 是正文、列表序号和代码共用的字号，随界面大小与预览字号变化。
 func (a *App) mdPreviewFontSize() float32 { return theme.FsRead * a.ChatFontScale() }
 
-// mdTheme 把设计稿的 Markdown 样式映射成 markdown.Theme，正文使用阅读字号，h3 与行内代码按相对比例缩放。
+// mdTheme 把设计稿的 Markdown 样式映射成 markdown.Theme。
 func (a *App) mdTheme() *markdown.Theme {
 	t := a.tk
 	th := markdown.DefaultTheme(t.UITheme())
 	th.FontSize = a.mdPreviewFontSize()
-	th.LineHeight = 1.65
+	th.LineHeight = mdTextLineHeight
 	th.Text, th.Strong, th.Muted = t.Tx1, t.Tx1, t.Tx3
 	th.Link = t.AcTx
 	th.CodeFont = theme.CodeFont() // 行内代码与代码块用同一条代码字体链(设置 → 编辑器 → 字体)
-	th.CodeSize = 11.5 / theme.FsRead
+	th.CodeSize, th.InlineCodeSize = 1, 1
+	th.CodeLineHeight = mdCodeLineHeight
 	// 行内代码跟随主题强调色(设计稿 .md code):字色 AcTx,底色强调色 11%。
 	th.Code, th.CodeBackground = a.inlineCodeColors()
 	th.BlockSpacing = .46
 	th.ItemSpacing = .08
-	th.ListIndent = 1.4
-	th.Headings[2] = markdown.HeadingStyle{Size: 14.0 / theme.FsRead, Weight: 650, Top: .6, Bottom: .3}
+	th.ListIndent = mdListIndentEm
+	th.Headings[2] = markdown.HeadingStyle{Size: 1, Weight: 650, Top: .6, Bottom: .3}
 	th.CodeBlockBackground = t.Sunken
 	th.CodeBlockBorder = t.Bd1
 	th.CodeBlockRadius = t.RMd()
@@ -46,8 +53,8 @@ func (a *App) inlineCodeColors() (fg, bg ui.Color) {
 
 // mdOptions 缓存 Markdown 预览的选项。
 func (a *App) mdOptions() *markdown.Options {
-	// 缓存键含强调色:行内代码与链接都取强调色,只改强调色(主题不变)也要重建。
-	key := a.pal.ID + "|" + itoa(a.prefs.Int(pFontScale, 100)) + "|" + fmt.Sprint(a.tk.Ac) + "|" + theme.CodeFont()
+	// 实际字号包含界面和预览两种缩放，单元格与整篇排版共用这份缓存键。
+	key := fmt.Sprintf("%s|%g|%v|%s", a.pal.ID, a.mdPreviewFontSize(), a.tk.Ac, theme.CodeFont())
 	if a.md == nil || a.mdThemeKey != key {
 		a.mdThemeKey = key
 		opts := &markdown.Options{Theme: a.mdTheme(), OnLink: a.openMdLink, LinkMenu: a.linkMenu, HTML: a.mdHTMLBlock}

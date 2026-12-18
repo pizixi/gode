@@ -56,12 +56,6 @@ func (a *App) ChatFontScale() float32 {
 	return float32(a.prefs.Int(pFontScale, 100)) / 100
 }
 
-// FlowCapFont 是 Markdown 预览的辅助文案字号。
-func (a *App) FlowCapFont() float32 { return theme.FsCap * a.ChatFontScale() }
-
-// FlowMonoSize 是 Markdown 预览中代码块的字号。
-func (a *App) FlowMonoSize() float32 { return theme.FsMono * a.ChatFontScale() }
-
 // applyBehavior 把会立刻影响行为的偏好套到运行时(applyPrefs 末尾调用)。
 func (a *App) applyBehavior() {
 	a.refreshShortcutBindings()

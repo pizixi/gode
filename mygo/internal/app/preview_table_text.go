@@ -45,7 +45,7 @@ func (a *App) previewTableText(c *ui.Context, text string, source bool) {
 		ui.Column(c).MinWidth(0).Selectable().Children(func() {
 			label := ui.Text(c, shown).MinWidth(0).FontSize(theme.FsRead).LineHeight(1.5).TextColor(a.tk.Tx1)
 			if source {
-				label.Font(theme.CodeFont())
+				label.Font(theme.CodeFont()).FontSize(a.mdPreviewFontSize()).LineHeight(mdCodeLineHeight)
 			}
 		})
 	})

@@ -25,8 +25,7 @@ func (a *App) mdCellOptionsFor(tab *ideTab) *markdown.Options {
 	}
 	key := a.mdThemeKey + "|cell|" + path
 	if a.mdCell == nil || a.mdCellKey != key {
-		th := a.mdTheme()
-		th.FontSize = a.mdPreviewFontSize()
+		th := *base.Theme
 		th.LineHeight = 1.5
 		th.BlockSpacing = 0
 		onLink := base.OnLink
@@ -35,7 +34,7 @@ func (a *App) mdCellOptionsFor(tab *ideTab) *markdown.Options {
 		}
 		// Options 含 sync.Map,不能整体复制:新建并带上基础选项的回调。
 		a.mdCell = &markdown.Options{
-			Theme:      th,
+			Theme:      &th,
 			Extensions: mdExtensions,
 			OnLink:     onLink,
 			LinkMenu:   base.LinkMenu,

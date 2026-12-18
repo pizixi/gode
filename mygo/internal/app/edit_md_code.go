@@ -133,9 +133,10 @@ func (a *App) documentCodeEditor(c *ui.Context, language string, state *mdCodeEd
 			ui.Text(c, language).Grow(1).MinWidth(0).SingleLine().FontWeight(500).FontSize(theme.FsCap).TextColor(t.Tx2).Unselectable()
 		})
 		lines := strings.Count(state.draft, "\n") + 1
-		height := clamp(float32(lines)*a.FlowMonoSize()*1.55+theme.Px(16), theme.Px(88), theme.Px(420))
+		size := a.mdPreviewFontSize()
+		height := clamp(float32(lines)*size*mdCodeLineHeight+theme.Px(16), theme.Px(88), theme.Px(420))
 		in := ui.TextArea(c.Key(state.key), &state.draft).Height(height).NoWrap().Padding(theme.Px(8), theme.Px(12)).
-			Background(t.BG).BorderWidth(0).Font(theme.CodeFont()).FontSize(a.FlowMonoSize()).LineHeight(1.55).TabSize(4).
+			Background(t.BG).BorderWidth(0).Font(theme.CodeFont()).FontSize(size).LineHeight(mdCodeLineHeight).TabSize(4).
 			TextColor(t.Tx1).FocusRing(false)
 		in.OnTextKey(func(key ui.TextKey) bool {
 			if key.Key == ui.KeyEscape && key.Mods == 0 {

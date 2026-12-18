@@ -28,9 +28,8 @@ func (a *App) mdDocumentOptionsAt(tab *ideTab, md *mdState, sourceOffset int) *m
 		return md.viewOptions
 	}
 	look := *base.Theme
-	look.Font, look.FontSize, look.LineHeight = "system-ui", a.mdPreviewFontSize(), 1.65
+	look.Font = "system-ui"
 	look.BlockSpacing, look.ItemSpacing = .8, .24
-	look.CodeSize, look.InlineCodeSize, look.CodeLineHeight = .9, .9, 1.55
 	look.CodeColors, look.CodeBlockPadding = a.editorTheme(), .85
 	look.Rule, look.Checkbox = a.tk.Bd1, a.tk.AcTx
 	look.TableStripe = a.tk.Tx1.Alpha(.025)
@@ -165,7 +164,10 @@ func (a *App) mdFragmentEditor(c *ui.Context, tab *ideTab, md *mdState, index in
 		a.frameSoon()
 	}
 	in := ui.TextArea(c.Key("md-fragment-"+tab.id+"-"+itoa(index)), &s.raw).FillWidth().Lines(1, 12).
-		FontSize(a.mdPreviewFontSize()).LineHeight(1.65).Padding(6, 8).Label("编辑 Markdown 区块")
+		FontSize(a.mdPreviewFontSize()).LineHeight(mdTextLineHeight).Padding(6, 8).Label("编辑 Markdown 区块")
+	if s.code {
+		in.Font(theme.CodeFont()).LineHeight(mdCodeLineHeight).TabSize(4).NoWrap()
+	}
 	in.OnTextKey(func(event ui.TextKey) bool {
 		if event.Key != ui.KeyEscape || event.Mods != 0 {
 			return false
@@ -374,7 +376,7 @@ func (a *App) setDocumentCodeRenderer(options *markdown.Options, beginCodeEdit f
 				})
 				kit.XYScroll(c).Key("md-code-page-" + itoa(page.part)).MinWidth(0).MaxHeight(theme.Px(360)).Children(func() {
 					ui.Column(c).Shrink(0).Padding(theme.Px(8), theme.Px(12)).Selectable().Children(func() {
-						ui.Text(c, shown).NoWrap().Font(theme.CodeFont()).FontSize(a.FlowMonoSize()).TabSize(4).LineHeight(1.55)
+						ui.Text(c, shown).NoWrap().Font(theme.CodeFont()).FontSize(a.mdPreviewFontSize()).TabSize(4).LineHeight(mdCodeLineHeight)
 					})
 				})
 			})

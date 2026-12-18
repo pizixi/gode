@@ -33,13 +33,17 @@
 .md-guide h1, .md-guide h2, .md-guide h3 { margin: 1em 0 .4em; line-height: 1.3; font-weight: 600; }
 .md-guide h1 { font-size: 1.75em; } .md-guide h1:first-child { margin-top: 0; }
 .md-guide h2 { font-size: 1.45em; } .md-guide h3 { font-size: 1.2em; }
+.md-guide :is(ol, ul) { padding-inline-start: 2.8em; }
+.md-guide li::marker { font-size: inherit; font-variant-numeric: tabular-nums; color: var(--tx-3); }
+.md-guide code { font-family: var(--font-mono); font-size: inherit; }
 .md-guide p { margin: .55em 0; } .md-guide blockquote, .md-guide aside { margin: .8em 0; padding: .4em 1em; border-inline-start: 3px solid var(--bd-2); color: var(--tx-2); }
 .md-guide aside { border-color: var(--ac); } .md-guide hr { border: 0; border-top: 1px solid var(--bd-1); }
 .md-code-card { margin: .65em 0; overflow: hidden; background: var(--bg-sunken); }
 .md-code-card header { min-height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 10px; font-size: var(--fs-cap); color: var(--tx-2); background: var(--fill-1); border-bottom: 1px solid var(--bd-1); }
-.md-code-card pre { max-height: 360px; margin: 0; padding: 10px 12px; overflow: auto; white-space: pre; tab-size: 4; font: var(--fs-mono)/1.55 var(--font-mono); }
+.md-code-card pre, .md-code-edit textarea { font: 1em/1.55 var(--font-mono); white-space: pre; tab-size: 4; overflow: auto; }
+.md-code-card pre { max-height: 360px; margin: 0; padding: 10px 12px; }
 .md-code-edit { padding: 8px 10px 10px; background: var(--bg); }
-.md-code-edit textarea { display: block; width: 100%; min-height: 88px; resize: vertical; padding: 8px 10px; border: 1px solid var(--ac); border-radius: var(--r-sm); background: var(--bg); color: var(--tx-1); font: var(--fs-mono)/1.55 var(--font-mono); tab-size: 4; white-space: pre; overflow: auto; }
+.md-code-edit textarea { display: block; width: 100%; min-height: 88px; resize: vertical; padding: 8px 10px; border: 1px solid var(--ac); border-radius: var(--r-sm); background: var(--bg); color: var(--tx-1); }
 .md-code-card b { color: var(--syn-kw); } .md-code-card em { color: var(--syn-str); font-style: normal; }
 .preview-cell-grid td { border: 1px solid var(--bd-1); padding: 4px 8px; }
 .preview-cell-grid .ell { display: block; }
