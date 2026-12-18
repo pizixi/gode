@@ -1,6 +1,6 @@
 (() => {
   const treeType = ['文件图标与中英混排', '参考 Bearded Icons 的扁平彩色风格，复用内置 Material Icon Theme。文件名优先，其次按最长复合扩展名；文件夹按名称和开合状态区分。树中使用 16 px 图标与 6 px 间距，标签使用 14 px。中性色跟随主题，关闭「彩色文件图标」后回到线条图标。文件名用系统比例字体，英文 13.5 px、全大写主名 13 px、中日韩文字 12.5 px，共用基线。过滤只变色并加下划线，选中不改字宽；保留省略、悬停全名与 Git 标记。预览：#page=work&amp;tree-type=1，可加 &amp;tree-filter=api 或 &amp;file-icons=mono。演示：GODE_DEMO_STRESS=1，GODE_ED=open:samples/names/apiClient.ts,expand:samples;samples/names。', '已实现 · 未实机测试'];
-  const markdownMode = ['Markdown 默认源码与段内换行', '未设置偏好时，.md、.markdown 和 .mdc 打开为源码。面包屑右侧「预览／源码」只切换当前标签，设置 → 编辑器可更改默认视图。普通正文、引用、列表续行按源码换行；空行分段，已有硬换行不重复，代码块和表格保留原格式。仅切换视图不改写缓冲区。预览：#page=work&amp;markdown=source 或 lines，#page=editor-settings&amp;md-default=preview。演示：GODE_ED=open:docs/交接记录.md，追加 md:preview 或 md:src。', '已实现 · 未实机测试'];
+  const markdownMode = ['Markdown 默认可编辑预览', '未设置偏好时，.md、.markdown 和 .mdc 打开为预览。可在正文中编辑、点击章节链接跳转。面包屑右侧「预览／源码」只切换当前标签，设置 → 编辑器和标签栏更多菜单可更改默认视图。正文、引用、列表续行按源码换行，空行分段，代码块和表格保留原格式。仅切换视图不改写缓冲区。预览 #page=work&amp;markdown=guide，可加 &amp;tab-menu=1。设置 #page=editor-settings&amp;md-default=source。演示 GODE_ED=open:docs/markdown-guide.md，追加 md:src 查看源码。', '已实现 · 未实机测试'];
   const treeSync = ['文件树自动更新', '终端或其他程序新建、移动、重命名、删除文件后，左右共用的文件树自动更新。成批变更合并处理，保留展开、选中、过滤和正在输入的名称；手动刷新仍可用。系统监听不可用时，在显示文件树时低频核对。预览：#page=work&amp;tree-sync=created、renamed、deleted 或 scanning；演示版：GODE_ED=tree-sync:created、renamed 或 deleted。', '已实现 · 未实机测试'];
   const treeFilterNav = ['过滤结果导航', '过滤时按文件树顺序显示命中文件与祖先目录，只构建视口附近的行。↑↓ 跳过目录、循环选中文件并滚入视口，不自动打开。没有选中命中文件时，↓ 从首项开始，↑ 从末项开始。清空、关闭过滤或开始新建与重命名时释放过滤索引。预览：#page=work&amp;tree-filter=rs，演示版：GODE_ED=treefilter:rs。', '已实现 · Windows x64 过滤回归与微基准通过，未实机测试'];
   const sideScroll = ['左侧栏滚动条', '文件、搜索与源代码管理的滚动轨道贴侧栏右缘；可交互行在滚动区内仍可悬停高亮，高亮和按钮不伸入轨道，标题与拖拽行为不变。预览：#page=work&amp;side-scroll=1。', '已实现 · 未实机测试'];
@@ -11,7 +11,7 @@
     ['符号链接保存回归', 'Windows 可创建符号链接时也检查保存后保留链接并更新目标正文。', '已实现 · 未实机测试'],
     ['最近使用的标签', '可在标签栏更多菜单开启「按最近使用顺序切换标签」，只在焦点组内循环，按住 Ctrl 连续切换时保持初始顺序。默认按标签栏顺序。#page=work&amp;tab-menu=1，演示 GODE_ED=recent-tabs。', '已实现 · 未实机测试'],
     ['专注模式', '命令面板进入专注模式，临时收起导航、右侧和底部面板。状态栏「退出专注」或同一命令恢复原布局，保留终端会话。#page=work&amp;zen=1，演示 GODE_ED=zen。', '已实现 · 未实机测试'],
-    ['Markdown 并排预览', '从命令面板或面包屑的并排预览按钮打开共享缓冲区的只读预览。源码继续接收输入，关掉预览组即可返回。#page=work&amp;markdown=split，演示 GODE_ED=open:README.md,md:split。', '已实现 · 未实机测试'],
+    ['Markdown 并排预览', '从命令面板或面包屑打开并排预览。源码和预览都可以编辑，修改写入同一个缓冲区，初始焦点在源码侧。#page=work&amp;markdown=split，演示 GODE_ED=open:README.md,md:split。', '已实现 · 未实机测试'],
     ['调试器路径', '设置 → 语言服务 → Go 调试可指定本机 Delve 的绝对路径。版本不兼容时在输出面板给出下一步。#page=lsp-settings。', '已实现 · 未实机测试'],
     ['Go 调试', '在项目内的 Go 源文件用 F9 切换行断点，F5 调试当前包或继续执行。输出 → Go 任务提供暂停、继续、单步、进入、跳出和停止。使用本机 dlv dap，项目切换结束调试。#page=work&amp;go-debug=running、paused、error、done，演示 GODE_ED=go-debug:对应状态。', '已实现 · Windows x64 使用 Delve 1.27.2 的断点与单步集成测试通过，窗口未实测'],
     ['Go 构建与测试', '通过命令面板或输出 → Go 任务执行当前模块的构建和测试。在输出查看结果，可停止和重新执行。#page=work&amp;go-task=running、success、failure、canceled、empty。演示 GODE_ED=go-task:对应状态。', '已实现 · 未实机测试'],
@@ -47,7 +47,7 @@
     ['多根演示工作区', '「全栈工作区」在各平台均显示沙盒中的项目根目录，文件树新建与查找使用对应根目录。演示虚拟路径不依赖磁盘上是否存在同名项目。预览：#page=work&amp;tree-context=workspace。', '已实现 · Windows x64 自动回归通过，未实机测试'],
     ['工作区文件读取', '打开文件和搜索仍使用各自的大小上限；文件在读取中增长而超过上限时，拒绝整份内容，不显示截断文本。磁盘读取按已知长度预留空间，减少临时拷贝，不改变编码、行尾或大文件只读入口。', '已实现 · Windows x64 读取基准及边界用例通过，未实机测试'],
     ['Markdown 与 HTML 混排', '按语法识别标题、对齐容器、链接图片、图片组与嵌套 details；离开容器恢复原对齐。围栏和 pre/code 共用代码卡。picture 随应用主题选图，适配分栏宽度；远程图片显示替代文字并保留原链接，不自动联网。折叠不改变引用定义或源码。预览：#page=work&amp;markdown=mixed、mixed-open、mixed-loading 或 mixed-missing。演示：GODE_ED=open:docs/ops/交接手册.md,md:preview，可追加 md:details-open、md:details-closed 或 md:image-loading；open:docs/ops/changes.markdown,md:preview 含缺图和重试。', '已实现 · 未实机测试'],
-    ['Markdown 文档排版', '六级标题、段落、嵌套列表、任务、引用与行内样式使用统一字号层级。代码块在预览中直接进入可编辑状态，修改立即写回当前代码围栏，保留缩进、空行和横向滚动，不需要切换源码视图；大代码块仍可分段阅读。表格单元格渲染态与编辑态共用字号、行高和缩放，编辑时按列宽自动换行。分隔线、提示块、本地图片、内嵌图片、公式和 Mermaid 使用文档渲染，图片按文档目录解析，任务复选框可在可编辑区直接回写，章节链接、引用定义与脚注按整篇解析。公式展示带样式的 TeX，不做专业数学排版。预览：#page=work&amp;markdown=guide、large、empty、loading 或 error，可加 &amp;md-code-edit=1 查看代码编辑态。演示版：GODE_ED=open:docs/markdown-guide.md,md:preview；另有 docs/markdown-notes.md、docs/markdown-large.md、docs/markdown-empty.md，追加 md:loading 或 md:error 可查看加载与重试状态。', '已实现 · 未实机测试'],
+    ['Markdown 文档排版', '六级标题、段落、嵌套列表、任务、引用与行内样式使用统一字号层级。代码块在预览中直接进入可编辑状态，修改立即写回当前代码围栏，保留缩进、空行和横向滚动，不需要切换源码视图；大代码块仍可分段阅读。表格单元格渲染态与编辑态共用字号、行高和缩放，编辑时按列宽自动换行。分隔线、提示块、本地图片、内嵌图片、公式和 Mermaid 使用文档渲染，图片按文档目录解析，任务复选框可在可编辑区直接回写，点击章节链接可在预览内定位。跨段引用和脚注按整篇解析，含引用的段落可按右侧编辑图标就地修改标记，失焦或按 Esc 返回排版。公式展示带样式的 TeX，不做专业数学排版。预览：#page=work&amp;markdown=guide、notes、notes-edit、large、empty、loading 或 error，可加 &amp;md-code-edit=1 查看代码编辑态。演示版：GODE_ED=open:docs/markdown-guide.md,md:preview；另有 docs/markdown-notes.md（追加 md:notes-edit 直达段落编辑）、docs/markdown-large.md、docs/markdown-empty.md，追加 md:loading 或 md:error 可查看加载与重试状态。', '已实现 · 未实机测试'],
     markdownMode,
     treeType,
     ['文档宽度与表格', '正文、代码和表格使用当前编辑分栏的宽度，两侧留白随分栏从 12 至 32 px 调节，不再限制在 900 px。不设「表格／全文」切换；CSV、TSV、XLSX 和 Markdown 预览中的表格直接显示网格。长单元格仍可悬停及右键阅读复制；结构过大的 Markdown 表格保留有界降级。预览：#page=work&amp;table-preview=md 或 long，加 &amp;table-cell=1 可看弹窗。演示版：GODE_ED=open:data/long-fields.csv,table-mode:cell。', '已实现 · 未实机测试'],

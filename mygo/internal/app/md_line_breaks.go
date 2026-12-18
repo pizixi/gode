@@ -113,6 +113,7 @@ func (preview *mdReadPreview) preserveLines(doc *parser.Document) {
 	}
 	preview.body = breaks.project(preview.body, 0, false)
 	preview.tables = mdShiftOffsets(preview.tables, breaks)
+	preview.blocks = mdShiftOffsets(preview.blocks, breaks)
 	if layout := preview.layout; layout != nil {
 		layout.body = preview.body
 		layout.details = mdShiftOffsets(layout.details, breaks)

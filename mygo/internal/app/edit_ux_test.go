@@ -65,17 +65,19 @@ func TestMarkdownHelpers(t *testing.T) {
 	if f, _ := mdSplitFront("---\n没有结束\n"); f != "" {
 		t.Fatal("没有结束线不算 YAML 头")
 	}
-	for src, want := range map[string]string{
-		"| a | b |\n| --- | --- |\n| 1 | 2 |\n": "",   // 顶层表格有可编辑网格,不算
-		"- 项\n  | a |\n  | - |\n":               "表格", // 缩进在列表里的表格写回会丢缩进,仍算
-		"正文\n\n<details>\n</details>\n":         "HTML",
-		"见[^1]\n\n[^1]: 脚注\n":                   "脚注",
-		"```\n| a |\n| - |\n<div>\n```\n":       "", // 代码块里的不算
-		"---\n\n正文 <https://x.dev>\n":           "", // 分隔线与自动链接不算
-		"# 普通\n\n- 列表\n":                        "",
+	for src, whole := range map[string]bool{
+		"| a | b |\n| --- | --- |\n| 1 | 2 |\n": false,
+		"- 项\n  | a |\n  | - |\n":               true,
+		"正文\n\n<details>\n</details>\n":         true,
+		"见[^1]\n\n[^1]: 脚注\n":                   true,
+		"```\n| a |\n| - |\n<div>\n```\n":       false,
+		"---\n\n正文 <https://x.dev>\n":           false,
+		"# 普通\n\n- 列表\n":                        false,
+		"[跳转](#小节)\n\n## 小节\n":                  false,
 	} {
-		if got := mdUnsafe(src); got != want {
-			t.Errorf("mdUnsafe(%q)=%q,想要 %q", src, got, want)
+		state := prepareMdState("手册.md", src, 1)
+		if state.failed || (state.reader != nil) != whole || state.doc == nil && state.segsText() != src {
+			t.Errorf("预览应保留原文，整篇解析应为 %t，内容 %q", whole, src)
 		}
 	}
 }
@@ -86,13 +88,18 @@ func TestMarkdownWysiwyg(t *testing.T) {
 	d.openFile("docs/routing.md", true)
 	tt.Frame()
 	tb := d.cur()
-	if tb == nil || !a.mdSource(tb) || tb.md != nil {
-		t.Fatal("Markdown 应默认打开源码，不提前构建预览")
+	if tb == nil || a.mdSource(tb) || !tb.md.canEdit(tb) || tb.md.doc == nil || tb.dirty() {
+		t.Fatal("Markdown 应默认打开可编辑预览")
 	}
 	version := tb.buf.Version()
 	a.toggleMdView()
 	tt.Frame()
-	if a.mdSource(tb) || tb.md == nil || tb.md.doc == nil || tb.md.unsafe != "" || tb.buf.Version() != version {
+	if !a.mdSource(tb) {
+		t.Fatal("应切换至源码")
+	}
+	a.toggleMdView()
+	tt.Frame()
+	if a.mdSource(tb) || !tb.md.canEdit(tb) || tb.md.doc == nil || tb.buf.Version() != version {
 		t.Fatal("切到预览应建立可编辑文档，不改写源码")
 	}
 	// 文档里改了 → 序列化回缓冲区,文件变脏
@@ -130,16 +137,15 @@ func TestMarkdownWysiwyg(t *testing.T) {
 		t.Fatal("偏好为源码时默认源码")
 	}
 	a.prefs.Reset(pMdView)
-	if !a.mdSource(tb) {
-		t.Fatal("重置偏好应回到源码")
+	if a.mdSource(tb) {
+		t.Fatal("重置偏好应回到预览")
 	}
-	a.prefs.Set(pMdView, 0)
 
 	// 含顶层表格:按段预览(正文 + 可编辑网格),不建整篇文档,打开也不改写文件
 	d.openFile("docs/api.md", true)
 	tt.Frame()
 	api := d.cur()
-	if api.md == nil || api.md.unsafe != "" || api.md.doc != nil || !mdSegsHaveTable(api.md.segs) {
+	if !api.md.canEdit(api) || api.md.doc != nil || !mdSegsHaveTable(api.md.segs) {
 		t.Fatalf("含表格应分段预览:%+v", api.md)
 	}
 	if api.dirty() {
@@ -150,7 +156,7 @@ func TestMarkdownWysiwyg(t *testing.T) {
 	d.openFile("docs/embed.md", true)
 	tt.Frame()
 	emb := d.cur()
-	if emb.md == nil || emb.md.unsafe != "" || emb.md.doc != nil || !mdSegsHaveTable(emb.md.segs) || a.mdPreviewReadOnly(emb) {
+	if !emb.md.canEdit(emb) || emb.md.doc != nil || !mdSegsHaveTable(emb.md.segs) {
 		t.Fatalf("可投影 HTML 应进入混排所见即所得:%+v", emb.md)
 	}
 	if emb.dirty() {

@@ -16,7 +16,7 @@ type mdCodeEdit struct {
 }
 
 func (a *App) mdBeginCodeEdit(tab *ideTab, md *mdState, segment *mdSeg, language, code string) {
-	if tab == nil || tab.buf == nil || tab.st == nil || tab.st.ReadOnly || md == nil || md.readOnly || md.unsafe != "" || md.ver != tab.buf.Version() {
+	if !md.canEdit(tab) {
 		return
 	}
 	state := segment.codeEdit
@@ -36,7 +36,7 @@ func (a *App) mdCommitCodeEdit(tab *ideTab, md *mdState, segment *mdSeg, state *
 	if state == nil || !state.active {
 		return
 	}
-	if tab == nil || tab.buf == nil || md == nil || md.ver != tab.buf.Version() {
+	if !md.canEdit(tab) {
 		a.mdCancelCodeEdit(state)
 		return
 	}

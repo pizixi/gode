@@ -10,11 +10,11 @@
     const name = path?.split('/').pop() || (mixed ? '交接手册.md' : mode === 'lines' ? '交接记录.md' : '文档预览.md');
     const bar = `<div class="etabs"><span class="etab on">${U.fi(name)}${U.esc(name)}</span></div><div class="crumbs"><b class="ell">${U.esc(name)}</b><span class="r">${U.seg(['预览', '源码'], Number(state.mdSource), '', 'md-view')}Markdown　UTF-8</span></div>`;
     if (state.mdSource) {
-      const source = state.mdSourceExample ?? (mode === 'empty' ? '' : mode === 'large' ? IDE.longMarkdownCode : mode === 'lines' ? mdLines : mixed ? '<div align="center">\n\n<h1>交接手册</h1>\n\n适用于 **所有维护者** · [操作步骤](#操作步骤)\n\n</div>' : '# 项目手册\n\n这是含有 **粗体**、*斜体*、~~废弃说明~~、`行内代码` 和链接的文档。\n\n## 快速开始\n\n~~~go\nfunc main() {\n\tfmt.Println("文档预览")\n}\n~~~');
+      const source = state.mdSourceExample ?? (mode === 'empty' ? '' : mode === 'large' ? IDE.longMarkdownCode : mode === 'lines' ? mdLines : mixed ? '<div align="center">\n\n<h1>交接手册</h1>\n\n适用于 **所有维护者** · [操作步骤](#操作步骤)\n\n</div>' : '# 项目手册\n\n这是含有 **粗体**、*斜体*、~~废弃说明~~、`行内代码` 和[检查清单](#检查清单)的文档。\n\n## 快速开始\n\n~~~go\nfunc main() {\n\tfmt.Println("文档预览")\n}\n~~~\n\n### 检查清单\n\n1. 准备环境\n   - 安装工具\n2. 启动项目');
       const lines = source.split('\n');
       return bar + `<div class="code"><div class="gut">${lines.map((_, index) => `<div class="ln">${index + 1}</div>`).join('')}</div><div class="src-wrap"><div class="src">${lines.map(line => `<div class="ln">${U.esc(line) || '&nbsp;'}</div>`).join('')}</div></div></div>`;
     }
-    if (mode === 'lines') return bar + '<article class="md-page md-guide"><h1>交接记录</h1><p>负责人：文档组<br>状态：<strong>待复核</strong><br>下一步：检查示例。</p><blockquote>保留段内换行。<br>空行仍然分段。</blockquote><ul><li>核对配置<br>在本地确认结果。</li><li>提交变更</li></ul></article>';
+    if (mode === 'lines') return bar + '<article class="md-page md-guide" contenteditable="true" aria-label="Markdown 文档"><h1>交接记录</h1><p>负责人：文档组<br>状态：<strong>待复核</strong><br>下一步：检查示例。</p><blockquote>保留段内换行。<br>空行仍然分段。</blockquote><ul><li>核对配置<br>在本地确认结果。</li><li>提交变更</li></ul></article>';
     return bar + (mixed ? IDE.mixedMarkdown(mode, dark) : IDE.markdownGuide(mode, state.mdPart, state.mdCodeEdit));
   };
 
@@ -27,6 +27,12 @@
   IDE.markdownGuide = (mode, part, codeEdit = false) => {
     if (mode === 'loading') return '<div class="draft-note" role="status">正在排版 Markdown…</div>';
     if (mode === 'error') return '<div class="draft-note" role="alert"><span class="grow">未能排版 Markdown，原文未修改。</span><button class="btn sm" data-action="md-retry">重试</button></div>';
+    if (mode === 'notes' || mode === 'notes-edit') {
+      const body = mode === 'notes-edit'
+        ? '<textarea class="md-fragment" aria-label="编辑 Markdown 区块">见[项目手册][guide]和脚注[^1]。</textarea>'
+        : `<button class="btn ghost sm" style="float:right" data-action="md-edit-fragment" title="编辑此段">${ic('edit', 's12')}</button><p>见<a>项目手册</a>和脚注<sup>1</sup>。</p>`;
+      return `<article class="md-page md-guide"><h1 contenteditable="true">引用与脚注</h1>${body}<hr><p>1. 引用在整篇文档中解析。</p></article>`;
+    }
     const code = (lang, text, pages = '') => {
       const body = codeEdit
         ? `<div class="md-code-edit"><textarea aria-label="编辑代码块">${U.esc(text.replace(/<[^>]+>/g, ''))}</textarea></div>`
@@ -39,7 +45,7 @@
       return `<article class="md-page md-guide"><h1>长代码示例</h1>${code('纯文本', U.esc(part ? source.slice(half) : source.slice(0, half)), pages)}</article>`;
     }
     const example = code('Go', '<b>func</b> main() {\n\tfmt.Println(<em>"文档预览"</em>)\n}');
-    return `<article class="md-page md-guide">${mode === 'empty' ? '<p class="t3">开始写点什么……</p>' : `<h1>项目手册</h1><p>这是含有 <strong>粗体</strong>、<em>斜体</em>、<del>废弃说明</del>、<code>行内代码</code> 和链接的文档。</p><h2>快速开始</h2>${example}<h3>检查清单</h3><ol><li>准备环境<ul><li>安装工具</li></ul></li><li>启动项目</li></ol><p>☑ 完成配置　☐ 检查输出</p><blockquote>配置与示例可以一起阅读。</blockquote><aside><strong>提示</strong><p>窄分栏也可以横向查看完整代码行。</p></aside><hr><h2>其他格式</h2>${code('纯文本', '列一\t列二\n保留缩进、空行和标点。')}<p>公式保留 TeX 表达式；图片不可用时保留替代文字。</p>`}</article>`;
+    return `<article class="md-page md-guide">${mode === 'empty' ? '<p class="t3">开始写点什么……</p>' : `<h1 contenteditable="true">项目手册</h1><p contenteditable="true">这是含有 <strong>粗体</strong>、<em>斜体</em>、<del>废弃说明</del>、<code>行内代码</code> 和<a href="#md-checklist">检查清单</a>的文档。</p><h2 contenteditable="true">快速开始</h2>${example}<h3 id="md-checklist" contenteditable="true">检查清单</h3><ol contenteditable="true"><li>准备环境<ul><li>安装工具</li></ul></li><li>启动项目</li></ol><p>☑ 完成配置　☐ 检查输出</p><blockquote>配置与示例可以一起阅读。</blockquote><aside><strong>提示</strong><p>窄分栏也可以横向查看完整代码行。</p></aside><hr><h2>其他格式</h2>${code('纯文本', '列一\t列二\n保留缩进、空行和标点。')}<p>公式保留 TeX 表达式；图片不可用时保留替代文字。</p>`}</article>`;
   };
 
   IDE.tablePreview = ({ tablePreview: kind, tablePart: part, tableCell: cell }) => {

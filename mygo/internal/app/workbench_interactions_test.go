@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/egoist/mygo/ui/richtext"
 )
 
 func TestWorkbenchRenamePreviewKeys(t *testing.T) {
@@ -82,13 +83,18 @@ func TestWorkbenchMarkdownSplit(t *testing.T) {
 	}
 	tt.Frame()
 	source, preview := a.ide.curOn(0), a.ide.curOn(1)
-	if a.ide.paneSel != 0 || preview == nil || source == preview || source.buf != preview.buf || !a.mdSource(source) || !a.mdPreviewReadOnly(preview) {
+	if a.ide.paneSel != 0 || preview == nil || source == preview || source.buf != preview.buf || !a.mdSource(source) || a.mdSource(preview) || !preview.md.canEdit(preview) {
 		t.Fatal("两个分栏应共享正文，焦点仍在源码")
 	}
 	source.buf.Set("# 标题\n\n实时预览测试")
 	tt.Frame()
-	if preview.md.ver != source.buf.Version() || preview.md.reader == nil || !strings.Contains(preview.md.reader.body, "实时预览测试") {
+	if preview.md.ver != source.buf.Version() || preview.md.doc == nil || !strings.Contains(preview.md.doc.Text().String(), "实时预览测试") {
 		t.Fatal("预览没有刷新")
+	}
+	preview.md.doc.SetText(richtext.ParseMarkdown("# 从预览编辑"))
+	a.mdWrite(preview, preview.md)
+	if source.buf.String() != "# 从预览编辑\n" {
+		t.Fatal("预览修改应写回源码分栏")
 	}
 	a.closePane(1)
 	if a.ide.cur() != source || !source.dirty() {

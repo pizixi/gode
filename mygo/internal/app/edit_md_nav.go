@@ -3,12 +3,52 @@ package app
 import (
 	"strings"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/richtext"
 	"gode/internal/symbols"
 )
 
+// 按当前富文本查找锚点，标题改名、加粗或包含行内代码后也能直接跳转。
+func mdAnchorParagraph(text richtext.Text, anchor string) int {
+	index := 0
+	for _, paragraph := range text.Paragraphs() {
+		if paragraph.Style.Heading > 0 {
+			var title strings.Builder
+			for _, run := range paragraph.Runs {
+				title.WriteString(run.Text)
+			}
+			if markdown.Slug(title.String()) == anchor {
+				return index
+			}
+		}
+		index++
+	}
+	return -1
+}
+
 func (md *mdState) revealSegment(tab *ideTab) (*mdSeg, float32) {
+	if md.anchor != "" {
+		anchor := strings.ToLower(md.anchor)
+		md.anchor = ""
+		for _, s := range md.segs {
+			if s.slug == anchor {
+				return s, 0
+			}
+			if s.doc == nil {
+				continue
+			}
+			if index := mdAnchorParagraph(s.doc.Text(), anchor); index >= 0 {
+				for _, box := range s.doc.VisibleParagraphs() {
+					if box.Index == index {
+						return s, max(0, box.Top)
+					}
+				}
+				return s, 0
+			}
+		}
+	}
 	if tab.reveal == nil {
 		return nil, 0
 	}
@@ -129,7 +169,13 @@ func paraStart(doc richtext.Text, p int) int {
 
 // mdApplyReveal 处理标签上的 reveal(大纲 / 跳转):WYSIWYG 内滚动,不切源码。
 func (a *App) mdApplyReveal(tb *ideTab, md *mdState) {
-	if tb.reveal == nil || md == nil {
+	if md.anchor != "" {
+		if index := mdAnchorParagraph(md.doc.Text(), strings.ToLower(md.anchor)); index >= 0 {
+			md.doc.ScrollToParagraph(index, ui.ScrollStart)
+		}
+		md.anchor = ""
+	}
+	if tb.reveal == nil {
 		return
 	}
 	line := tb.reveal[0]

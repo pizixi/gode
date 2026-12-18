@@ -16,9 +16,10 @@ import (
 )
 
 const (
-	mdDefaultView      = 1
-	mdWysiwyg     int8 = 1 // 标签上手动选了所见即所得
-	mdSource      int8 = 2 // 标签上手动选了源码
+	mdDefaultView      = 0
+	mdEditorLimit      = 256 // 同时构建的混排编辑器上限
+	mdWysiwyg     int8 = 1   // 标签上手动选了所见即所得
+	mdSource      int8 = 2   // 标签上手动选了源码
 )
 
 // isMarkdownFile 按扩展名判断是不是 Markdown 文件。
@@ -35,15 +36,14 @@ type mdState struct {
 	doc                   *richtext.Document
 	ver                   uint64      // 文档是按缓冲区的这一版建的
 	front                 string      // 文件开头的 YAML 头(原样保留,不进文档)
-	unsafe                string      // 需要整篇解析或不能无损回写的语法，使用只读文档渲染
 	notes                 int         // 若编辑对应块会被规范化的非空行数
 	edited                bool        // 在所见即所得里改过
 	body                  mdBodySplit // 读入时切分的正文块(写回时只替换变了的块)
 	hasTable              bool
 	largeTable            bool
 	reader                *mdReadPreview
-	readerJob             *byte
-	viewReader            *mdReadPreview
+	fragment              *mdSeg // 正在原位编辑标记的区块
+	fragmentFocused       bool
 	images                *mdImageContext
 	pictureReady          time.Time
 	viewBase, viewOptions *markdown.Options
@@ -53,17 +53,15 @@ type mdState struct {
 	anchor                string
 	anchorVersion         uint64
 	failed                bool
+	observed              uint64
+	due                   time.Time
 
-	loaded   bool     // 已按 ver 这一版读入过(只读预览也没有 doc,不能再靠 doc 判断)
-	segs     []*mdSeg // 含顶层表格时:按「正文 / 表格」切成的段(此时 doc 为 nil),见 edit_md_table.go
+	loaded   bool     // 已按 ver 这一版读入过
+	segs     []*mdSeg // 混排时按正文、代码、表格和其他原生区块分段，此时 doc 为 nil
 	pend     []mdPend // 表格上排队等执行的结构修改
 	tblFocus string   // 下一次构建里要聚焦的表格单元格键
 	tblEdit  string   // 正处于编辑态(显示输入框)的表格单元格键;其余单元格是渲染态(edit_md_cell.go)
 	tblHad   bool     // 编辑态的输入框已经拿到过焦点(之后失焦才退回渲染态)
-	readOnly bool     // 用户手动开启的只读预览(与 mdUnsafe 自动只读共用渲染路径)
-	live     bool
-	observed uint64
-	due      time.Time
 }
 
 func (a *App) splitMarkdown(tab *ideTab) {
@@ -89,8 +87,7 @@ func (a *App) splitMarkdown(tab *ideTab) {
 	}
 	tab.preview, preview.preview = false, false
 	a.setMdMode(tab, true)
-	preview.mdMode = mdWysiwyg
-	preview.md = &mdState{readOnly: true, live: true}
+	a.setMdMode(preview, false)
 	preview.reveal = nil
 	d.paneSel, *d.paneActive(pane), d.sel = pane, tab.id, tab.path
 	a.focusEditor = tab
@@ -114,9 +111,6 @@ func (a *App) mdDefaultSource() bool {
 
 // setMdMode 手动切换视图(切到源码时顺便把光标交还编辑器)。
 func (a *App) setMdMode(tb *ideTab, src bool) {
-	if tb.md != nil && tb.md.live {
-		tb.md = nil
-	}
 	if tb.md != nil && tb.md.doc != nil {
 		tb.md.doc.BreakUndoCoalescing()
 	}
@@ -135,27 +129,10 @@ func (a *App) toggleMdView() {
 	}
 }
 
-// mdPreviewReadOnly 预览是否不可编辑(含自动只读与手动开关;源码视图不算预览)。
-func (a *App) mdPreviewReadOnly(tb *ideTab) bool {
-	if tb == nil || tb.md == nil || a.mdSource(tb) {
-		return false
-	}
-	return tb.md.unsafe != "" || tb.md.readOnly
-}
-
-// toggleMdReadOnly 切换手动只读预览(自动只读时应从菜单置灰,不走这里)。
-func (a *App) toggleMdReadOnly(tb *ideTab) {
-	if tb == nil || tb.buf == nil || !isMarkdownFile(tb.path) {
-		return
-	}
-	md := a.mdEnsure(tb)
-	if md.live {
-		tb.md = nil
-		return
-	}
-	md.readOnly = !md.readOnly
-	md.reader = nil
-	uxLog.Info("Markdown 只读预览", "path", tb.path, "on", md.readOnly)
+// 只允许当前预览写回对应版本的缓冲区，避免覆盖另一分栏刚写入的内容。
+func (md *mdState) canEdit(tab *ideTab) bool {
+	return tab != nil && tab.buf != nil && tab.st != nil && !tab.diskRO && !tab.st.ReadOnly &&
+		md != nil && tab.md == md && md.loaded && !md.failed && md.ver == tab.buf.Version()
 }
 
 // mdSplitFront 把开头的 YAML 头(--- … ---,.mdc 规则文件常见)与正文分开。
@@ -180,61 +157,12 @@ func mdSplitFront(src string) (front, body string) {
 
 var (
 	mdTableSep  = regexp.MustCompile(`^[\s|:\-]+$`)
-	mdHTML      = regexp.MustCompile(`^\s*(<!--|</?[A-Za-z][A-Za-z0-9-]*(\s[^>]*)?/?>)`)
-	mdFootnote  = regexp.MustCompile(`^\[\^[^\]]+\]:`)
-	mdReference = regexp.MustCompile(`^ {0,3}\[[^\]\n]+\]:`)
+	mdReference = regexp.MustCompile(`(?m)^ {0,3}\[[^\]\n]+\]:`)
 )
 
-// mdUnsafe 找无法在所见即所得里无损表示的内容,返回它的名字("" = 没有)。围栏代码块里的不算。
-// 顶层表格有自己的可编辑网格(edit_md_table.go),不算;缩进在列表 / 引用里的表格仍算。
-func mdUnsafe(body string) string {
-	return mdUnsafeSegs(mdSplitSegs(body))
-}
-
-func mdUnsafeSegs(segs []*mdSeg) string {
-	for _, s := range segs {
-		if s.html {
-			return "HTML"
-		}
-		if s.anchor {
-			return "章节链接"
-		}
-		if s.table || s.code {
-			continue
-		}
-		if u := mdUnsafeText(s.raw); u != "" {
-			return u
-		}
-	}
-	return ""
-}
-
-func mdUnsafeText(body string) string {
-	fence := ""
-	for _, ln := range strings.Split(body, "\n") {
-		trim := strings.TrimSpace(ln)
-		if fence != "" {
-			if strings.HasPrefix(trim, fence) {
-				fence = ""
-			}
-			continue
-		}
-		if strings.HasPrefix(trim, "```") || strings.HasPrefix(trim, "~~~") {
-			fence = trim[:3]
-			continue
-		}
-		switch {
-		case mdTableDelimiter(trim):
-			return "表格"
-		case mdHTML.MatchString(ln):
-			return "HTML"
-		case mdFootnote.MatchString(trim):
-			return "脚注"
-		case mdReference.MatchString(ln):
-			return "引用定义"
-		}
-	}
-	return ""
+// 引用定义、脚注和 HTML 容器需要整篇解析，普通章节链接由富文本编辑器直接处理。
+func mdNeedsLayout(s *mdSeg) bool {
+	return s.html || s.markup || !s.code && !s.table && (mdReference.MatchString(s.raw) || mdHasTableDelimiter(s.raw))
 }
 
 func mdTableDelimiter(line string) bool {
@@ -273,21 +201,16 @@ func (a *App) mdEnsure(tb *ideTab) *mdState {
 	if md.loaded && md.ver == version {
 		return md
 	}
-	if (md.live || buffer.Len() > 64<<10) && a.win != nil {
-		if !md.live {
+	shared := a.mdSharedBuffer(tb)
+	if a.win != nil && (shared || buffer.Len() > 64<<10) {
+		if !shared {
 			md.loaded = false
 		}
 		if !a.mdParsing {
 			a.mdParsing = true
-			snapshot, filename, project, live := buffer.Snapshot(), tb.path, a.ide.fs, md.live
+			snapshot, filename, project := buffer.Snapshot(), tb.path, a.ide.fs
 			a.bg("排版 Markdown", func() func() {
-				src := snapshot.String()
-				prepared := prepareMdState(filename, src, version)
-				if live && prepared.reader == nil && !prepared.failed {
-					_, body := mdSplitFront(src)
-					prepared.reader = mdManualReader(body, prepared.largeTable)
-					prepared.failed = prepared.reader == nil
-				}
+				prepared := prepareMdState(filename, snapshot.String(), version)
 				return func() {
 					a.mdParsing = false
 					if a.ide.fs == project && tb.md == md && tb.buf == buffer && buffer.Version() == version {
@@ -302,9 +225,15 @@ func (a *App) mdEnsure(tb *ideTab) *mdState {
 	return md
 }
 
+func (a *App) mdSharedBuffer(tab *ideTab) bool {
+	if a.win == nil || a.ide.splitDir == 0 {
+		return false
+	}
+	active := a.ide.cur()
+	return active != nil && active != tab && active.buf == tab.buf
+}
+
 func (md *mdState) install(prepared *mdState) {
-	prepared.readOnly = md.readOnly
-	prepared.live = md.live
 	prepared.demoReady = md.demoReady
 	prepared.pictureReady = md.pictureReady
 	*md = *prepared
@@ -323,25 +252,21 @@ func prepareMdState(filename, src string, version uint64) (result *mdState) {
 	structure := mdStructure(body)
 	segs := mdSplitParsed(structure)
 	md.front = front
-	md.unsafe = mdUnsafeSegs(segs)
-	md.hasTable = mdSegsHaveTable(segs) || md.unsafe != "" && mdHasTableDelimiter(body)
+	whole := slices.ContainsFunc(segs, mdNeedsLayout)
+	md.hasTable = mdSegsHaveTable(segs) || whole && mdHasTableDelimiter(body)
 	md.largeTable = md.hasTable && mdGridOverBudget(segs)
-	if md.unsafe == "HTML" && mdHTMLProjectionSafe(segs) {
-		if reader := prepareMdReadPreview(structure, md.largeTable, segs); reader != nil && reader.layout != nil {
-			md.reader = reader
-			md.unsafe = ""
-		}
-	}
-	if md.unsafe == "" && len(segs) > 256 {
-		md.unsafe = "大量混排区块"
-	}
-	if md.unsafe != "" {
+	if whole || len(segs) > mdEditorLimit {
+		segs = mdSplitSections(structure, true)
 		md.reader = prepareMdReadPreview(structure, md.largeTable, segs)
-		return md
 	}
 	breaks := mdSoftBreaks(structure)
-	if md.hasTable || slices.ContainsFunc(segs, func(seg *mdSeg) bool { return seg.native != "" }) {
+	if md.reader != nil || md.hasTable || slices.ContainsFunc(segs, func(seg *mdSeg) bool { return seg.native != "" }) {
 		for index, sg := range segs {
+			if md.reader != nil && !sg.html && !sg.table && (mdNeedsLayout(sg) || index >= mdEditorLimit) {
+				// 很长的混排文档按需创建后续编辑器，避免一次构建数千个输入控件。
+				sg.markup = true
+				continue
+			}
 			if sg.native != "" {
 				sg.native = breaks.project(sg.native, sg.offset, false)
 				continue
@@ -349,14 +274,12 @@ func prepareMdState(filename, src string, version uint64) (result *mdState) {
 			if sg.table {
 				continue
 			}
-			if sg.raw == "" && !(index == 0 && len(segs) > 1 && segs[1].table || index == len(segs)-1 && index > 0 && segs[index-1].table) {
+			atTableEdge := index == 0 && len(segs) > 1 && segs[1].table || index == len(segs)-1 && index > 0 && segs[index-1].table
+			if sg.raw == "" && (md.reader != nil || !atTableEdge) {
 				continue
 			}
-			sg.split = mdSplitBodyBlocks(sg.raw)
+			sg.prepareText(breaks)
 			md.notes += mdNormalized(sg.raw)
-			sg.doc = richtext.NewDocument(richtext.ParseMarkdown(breaks.project(sg.raw, sg.offset, true)))
-			sg.doc.SetSelection(0, 0)
-			sg.h = float32(sg.doc.Text().ParagraphCount())*30 + 30
 		}
 		md.segs = segs
 	} else {
@@ -368,34 +291,18 @@ func prepareMdState(filename, src string, version uint64) (result *mdState) {
 	return md
 }
 
-// mdHTMLProjectionSafe 报告 HTML 是否只包含已知的可投影容器。这样的文档可以把
-// HTML 段作为渲染区块，把普通 Markdown 和表格交给所见即所得编辑器。
-func mdHTMLProjectionSafe(segs []*mdSeg) bool {
-	found := false
-	for _, segment := range segs {
-		if segment.html {
-			reader := prepareMdReadPreview(mdStructure(segment.native), false, nil)
-			if reader == nil || reader.layout == nil {
-				return false
-			}
-			found = true
-			continue
-		}
-		if segment.anchor {
-			return false
-		}
-		if segment.table || segment.code {
-			continue
-		}
-		if mdUnsafeText(segment.raw) != "" {
-			return false
-		}
-	}
-	return found
+func (s *mdSeg) prepareText(breaks mdLineBreaks) {
+	s.split = mdSplitBodyBlocks(s.raw)
+	s.doc = richtext.NewDocument(richtext.ParseMarkdown(breaks.project(s.raw, s.offset, true)))
+	s.doc.SetSelection(0, 0)
+	s.h = float32(s.doc.Text().ParagraphCount())*30 + 30
 }
 
 // mdWrite 把文档序列化回缓冲区(所见即所得里的每次修改);只替换被编辑过的块。
 func (a *App) mdWrite(tb *ideTab, md *mdState) {
+	if !md.canEdit(tb) {
+		return
+	}
 	serialized := mdEditedSource(md.doc.Text())
 	_, origBody := mdSplitFront(tb.buf.String())
 	merged := mdPreserveBody(origBody, md.body, serialized)
@@ -472,7 +379,8 @@ func (a *App) rtSpans(p int, st richtext.ParagraphStyle, spans []ui.Span) []ui.S
 func (a *App) mdView(c *ui.Context, tb *ideTab) {
 	defer a.tableCellDialog(c, tb)
 	md := tb.md
-	if md != nil && md.live && md.loaded && a.win != nil && md.ver != tb.buf.Version() {
+	// 另一栏连续输入时合并排版，预览获得焦点后立即追上当前版本。
+	if md != nil && md.loaded && a.mdSharedBuffer(tb) && md.ver != tb.buf.Version() {
 		if md.observed != tb.buf.Version() || md.due.IsZero() {
 			md.observed = tb.buf.Version()
 			md.due = a.now().Add(150 * time.Millisecond)
@@ -501,18 +409,7 @@ func (a *App) mdView(c *ui.Context, tb *ideTab) {
 			})
 			return
 		}
-		switch {
-		case a.mdPreviewReadOnly(tb):
-			if md.unsafe != "" {
-				a.mdBanner(c, tb, false, "只读预览 · 文档含"+md.unsafe+"，请在源码中编辑。", nil)
-			}
-			kit.VScroll(c).Key("mdprev-" + tb.id).Grow(1).MinHeight(0).Children(func() {
-				mdPage(c, gutter).Children(func() {
-					a.mdDoc(c, tb, md)
-				})
-			})
-			return
-		case md.notes > 0 && !md.edited && !a.ux.mdNoteOff[tb.id]:
+		if md.notes > 0 && !md.edited && !a.ux.mdNoteOff[tb.id] {
 			a.mdBanner(c, tb, false, "有 "+itoa(md.notes)+" 行的列表符、强调标记等写法可能在编辑后改变。未改动的段落保持原样。", func() {
 				kit.Btn(c, "知道了", kit.BtnOpt{Variant: kit.BtnGhost, Small: true}).OnClick(func() {
 					if a.ux.mdNoteOff == nil {
@@ -537,6 +434,7 @@ func (a *App) mdView(c *ui.Context, tb *ideTab) {
 			ui.Column(c).Grow(1).MinWidth(0).MinHeight(0).Clip().Children(func() {
 				ed := richtext.EditorBase(c.Key("md-"+tb.id), md.doc, richtext.EditorOptions{
 					Label:        "Markdown 文档",
+					ReadOnly:     !md.canEdit(tb),
 					Placeholder:  "开始写点什么……  # 空格 变标题,- 空格 变列表",
 					Font:         a.rtFont(),
 					Theme:        a.rtTheme(),
@@ -564,7 +462,7 @@ func mdPage(c *ui.Context, gutter float32) ui.Element {
 	return ui.Column(c).FillWidth().MinWidth(0).Padding(theme.Px(16), gutter, theme.Px(24), gutter)
 }
 
-// mdBanner 是视图顶部的一条提示:警告(只读预览)或信息(写法会被规范化),带「用源码编辑」。
+// mdBanner 显示排版进度、错误或写法规范化提示。
 func (a *App) mdBanner(c *ui.Context, tb *ideTab, warn bool, text string, extra func()) {
 	t := a.tk
 	bg, icon, col := t.Fill1, "info", t.Info

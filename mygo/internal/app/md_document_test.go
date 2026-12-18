@@ -11,7 +11,7 @@ func TestMarkdownNativeSectionsPreserveSource(test *testing.T) {
 	const code = "````go title=demo\n\tfmt.Println(`:smile:`)\n\n```\n| not | a table |\n| --- | --- |\n<div>\n````\n"
 	const body = "# 标题\n\n" + code + "\n说明\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n---\n\n> [!TIP]\n> 提示\n\n$x^2$\n"
 	state := prepareMdState("guide.md", body, 1)
-	if state.unsafe != "" || !state.hasTable || state.segsText() != body {
+	if state.failed || !state.hasTable || state.segsText() != body {
 		test.Fatal("混排文档应无损分块，围栏内的 HTML 和表格不影响正文")
 	}
 	var codes, tables, other int
@@ -35,12 +35,11 @@ func TestMarkdownNativeSectionsPreserveSource(test *testing.T) {
 
 func TestMarkdownWholeDocumentReferences(test *testing.T) {
 	for _, source := range []string{
-		"[跳转](#小节)\n\n## 小节\n",
 		"见[文档][guide]\n\n~~~js\nconst t = `a`;\n~~~\n\n[guide]: ./guide.md\n",
 		"正文[^1]\n\n[^1]: 脚注说明\n",
 	} {
 		state := prepareMdState("notes.md", source, 2)
-		if state.unsafe == "" || state.reader == nil || state.reader.body != source {
+		if state.reader == nil || state.reader.body != source || state.segsText() != source || !state.segs[0].markup {
 			test.Fatal("跨块引用应在整篇原文中解析，不修改代码或链接文本")
 		}
 	}

@@ -18,21 +18,13 @@ var mdHeadingScale = [...]float32{1.75, 1.45, 1.2, 1.1, 1, 1}
 
 const mdExtensions = parser.Default | parser.ExtDollarMath
 
-func (a *App) mdDocumentOptions(tab *ideTab, md *mdState) *markdown.Options {
-	return a.mdDocumentOptionsAt(tab, md, 0)
-}
-
 // mdDocumentOptionsAt 创建 Markdown 文档视图的渲染选项。sourceOffset 是当前原生区块
 // 在整份文档正文中的字节偏移，用于把任务复选框的行号准确回写到共享缓冲区。
-func (a *App) mdDocumentOptionsAt(tab *ideTab, md *mdState, sourceOffset int, localReader ...*mdReadPreview) *markdown.Options {
+func (a *App) mdDocumentOptionsAt(tab *ideTab, md *mdState, sourceOffset int) *markdown.Options {
 	base := a.mdOptions()
 	reader := md.reader
-	if len(localReader) > 0 {
-		reader = localReader[0]
-	}
-	projected := reader != nil && reader != md.reader
 	sameImages := md.images != nil && md.images.project == a.ide.fs && md.viewPath == tab.path
-	if sameImages && md.viewBase == base && md.viewReader == reader && md.viewOffset == sourceOffset && md.viewOptions != nil {
+	if sameImages && md.viewBase == base && md.viewOffset == sourceOffset && md.viewOptions != nil {
 		return md.viewOptions
 	}
 	look := *base.Theme
@@ -78,7 +70,7 @@ func (a *App) mdDocumentOptionsAt(tab *ideTab, md *mdState, sourceOffset int, lo
 	// markdown.View 负责渲染带正文的图片。使用同一份文档相对加载器，避免
 	// 内嵌图片按项目根目录解析，也不会因为预览而访问远程地址。
 	options.LoadImage = md.images.load
-	if md != nil && !projected && !md.readOnly && md.unsafe == "" && tab != nil && tab.st != nil && !tab.st.ReadOnly {
+	if reader == nil && md.canEdit(tab) {
 		options.OnTask = func(line int, checked bool) {
 			a.mdToggleTask(tab, md, sourceOffset, line, checked)
 		}
@@ -110,6 +102,20 @@ func (a *App) mdDocumentOptionsAt(tab *ideTab, md *mdState, sourceOffset int, lo
 	codeBlock := options.Block
 	options.Block = func(c *ui.Context, doc *parser.Document, index int) bool {
 		block := doc.Block(index)
+		root := block.Parent == 0 || layout != nil && layout.details[doc.Block(block.Parent).Start] != nil
+		if reader != nil && root && md.canEdit(tab) {
+			if i, ok := reader.blocks[block.Start]; ok {
+				s := md.segs[i]
+				if s.markup || s.doc != nil && layout != nil && mdTextAlign(layout.alignAt(block.Start)) != ui.Start {
+					if a.mdFragmentEditor(c, tab, md, i) {
+						return true
+					}
+				} else if s.doc != nil || s.code && block.Kind == parser.CodeBlock || s.table && block.Kind == parser.Table {
+					a.mdSegment(c, tab, md, i)
+					return true
+				}
+			}
+		}
 		if tables != nil {
 			if raw, ok := tables[block.Start]; ok && block.Kind == parser.CodeBlock {
 				a.previewTableText(c.Key(index), raw, true)
@@ -131,13 +137,53 @@ func (a *App) mdDocumentOptionsAt(tab *ideTab, md *mdState, sourceOffset int, lo
 		if a.mdPictureRow(c, md, doc, index, layout, options) {
 			return true
 		}
-		if layout != nil && (block.Parent == 0 || layout.details[doc.Block(block.Parent).Start] != nil) && mdAlignedBlock(c, doc, index, mdTextAlign(layout.alignAt(block.Start)), aligned) {
+		if layout != nil && root && mdAlignedBlock(c, doc, index, mdTextAlign(layout.alignAt(block.Start)), aligned) {
 			return true
 		}
 		return codeBlock(c, doc, index)
 	}
-	md.viewBase, md.viewPath, md.viewReader, md.viewOffset, md.viewOptions = base, tab.path, reader, sourceOffset, options
+	md.viewBase, md.viewPath, md.viewOffset, md.viewOptions = base, tab.path, sourceOffset, options
 	return options
+}
+
+// 跨段引用和嵌套表格必须保留原始标记。只在编辑当前块时显示原文，
+// 失焦后重新解析引用，未改动的段落始终按原始字节拼接。
+func (a *App) mdFragmentEditor(c *ui.Context, tab *ideTab, md *mdState, index int) bool {
+	s := md.segs[index]
+	if md.fragment != s {
+		kit.Ib(c, "edit", kit.IbOpt{Small: true, Tip: "编辑此段"}).Absolute().Top(0).Right(0).OnClick(func() {
+			md.fragment, md.fragmentFocused = s, false
+			uxLog.Info("编辑 Markdown 区块", "path", tab.path, "index", index)
+		})
+		return false
+	}
+	finish := func() {
+		md.fragment = nil
+		if s.dirty {
+			md.loaded = false
+		}
+		a.frameSoon()
+	}
+	in := ui.TextArea(c.Key("md-fragment-"+tab.id+"-"+itoa(index)), &s.raw).FillWidth().Lines(1, 12).
+		FontSize(a.mdPreviewFontSize()).LineHeight(1.65).Padding(6, 8).Label("编辑 Markdown 区块")
+	in.OnTextKey(func(event ui.TextKey) bool {
+		if event.Key != ui.KeyEscape || event.Mods != 0 {
+			return false
+		}
+		finish()
+		return true
+	})
+	if in.Changed() {
+		s.dirty = true
+		a.mdWriteSegs(tab, md, nil)
+	}
+	if !md.fragmentFocused {
+		in.Focus()
+		md.fragmentFocused = true
+	} else if !in.Focused() {
+		finish()
+	}
+	return true
 }
 
 // mdInlineMath 让行内公式保持在正文基线上，并保留 TeX 源码用于复制。
@@ -199,22 +245,9 @@ func (a *App) openDocumentLink(tab *ideTab, dest string) {
 }
 
 func (a *App) mdNativeSection(c *ui.Context, tab *ideTab, md *mdState, segment *mdSeg) {
-	var localReader *mdReadPreview
-	renderSource := segment.native
-	if segment.html {
-		if segment.reader == nil {
-			segment.reader = prepareMdReadPreview(mdStructure(segment.native), false, nil)
-		}
-		localReader = segment.reader
-		if localReader != nil {
-			renderSource = localReader.body
-		}
-	}
-	var base *markdown.Options
-	if segment.html {
-		base = a.mdDocumentOptionsAt(tab, md, len(md.front)+segment.offset, localReader)
-	} else {
-		base = a.mdDocumentOptionsAt(tab, md, len(md.front)+segment.offset, nil)
+	base := md.viewOptions
+	if md.reader == nil {
+		base = a.mdDocumentOptionsAt(tab, md, len(md.front)+segment.offset)
 	}
 	edit := func() {
 		if tab.md != md || tab.st == nil || md.ver != tab.buf.Version() {
@@ -252,7 +285,7 @@ func (a *App) mdNativeSection(c *ui.Context, tab *ideTab, md *mdState, segment *
 	if segment.options != nil {
 		base = segment.options
 	}
-	box.Children(func() { markdown.View(c, renderSource, base) })
+	box.Children(func() { markdown.View(c, segment.native, base) })
 }
 
 func codeCardLabel(language string) string {

@@ -22,11 +22,11 @@ type mdSeg struct {
 	table         bool
 	native        string
 	code          bool
-	anchor        bool
 	html          bool
+	markup        bool   // 需要原位修改标记的段落
+	slug          string // 含图片、公式等原生内容的标题锚点
 	offset        int
 	base, options *markdown.Options
-	reader        *mdReadPreview
 	pre           string
 	raw           string
 	post          string
@@ -113,7 +113,7 @@ func mdDelimCell(c string) bool {
 }
 
 // mdTableAt 判断第 i 行是不是顶层 GFM 表格的表头:下一行是列数相同的分隔行。返回表格结束的行号(不含),0 = 不是。
-// 只认顶层(缩进为 0)的表格:列表 / 引用里的表格写回时缩进会丢,仍走只读预览。
+// 只认顶层(缩进为 0)的表格，嵌套表格随所在的列表或引用一起处理。
 func mdTableAt(lines []string, i int) int {
 	if i+1 >= len(lines) {
 		return 0
@@ -357,9 +357,24 @@ func mdStructure(body string) *parser.Document {
 }
 
 func mdSplitParsed(doc *parser.Document) []*mdSeg {
+	return mdSplitSections(doc, false)
+}
+
+// 整篇排版时，一个正文段对应渲染器中的一个顶层块。普通文档合并连续正文，
+// 使跨段选择、撤销和键盘移动都在同一份富文本文档内完成。
+func mdSplitSections(doc *parser.Document, byBlock bool) []*mdSeg {
 	body := doc.Source()
 	lines := mdLinesKeep(body)
 	native := mdNativeRanges(doc)
+	var boundary map[int]bool
+	if byBlock {
+		boundary = make(map[int]bool)
+		for i := range doc.Children(0) {
+			b := doc.Block(i)
+			boundary[strings.LastIndexByte(body[:b.Start], '\n')+1] = true
+			boundary[b.End] = true
+		}
+	}
 	var segs []*mdSeg
 	var rich []string
 	flush := func() {
@@ -369,6 +384,9 @@ func mdSplitParsed(doc *parser.Document) []*mdSeg {
 		}
 	}
 	for i, offset := 0, 0; i < len(lines); {
+		if boundary[offset] {
+			flush()
+		}
 		if block, ok := native[offset]; ok {
 			flush()
 			start := offset
@@ -378,7 +396,7 @@ func mdSplitParsed(doc *parser.Document) []*mdSeg {
 			}
 			source := body[start:offset]
 			raw := strings.TrimSuffix(source, "\n")
-			segs = append(segs, &mdSeg{raw: raw, post: source[len(raw):], native: source, code: block.code, anchor: block.anchor, html: block.html, offset: start})
+			segs = append(segs, &mdSeg{raw: raw, post: source[len(raw):], native: source, code: block.code, html: block.html, markup: block.markup, slug: block.slug, offset: start})
 			continue
 		}
 		if j := mdTableAt(lines, i); j > 0 {
@@ -412,8 +430,9 @@ func mdSplitParsed(doc *parser.Document) []*mdSeg {
 type mdNativeRange struct {
 	end    int
 	code   bool
-	anchor bool
 	html   bool
+	markup bool
+	slug   string
 }
 
 func mdNativeRanges(doc *parser.Document) map[int]mdNativeRange {
@@ -424,7 +443,7 @@ func mdNativeRanges(doc *parser.Document) map[int]mdNativeRange {
 		if root.End <= root.Start || root.End > len(body) {
 			continue
 		}
-		native, anchor, hasHTML := mdNativeBlock(doc, index)
+		native, hasHTML, reference := mdNativeBlock(doc, index)
 		if !native {
 			continue
 		}
@@ -432,17 +451,23 @@ func mdNativeRanges(doc *parser.Document) map[int]mdNativeRange {
 		if result == nil {
 			result = make(map[int]mdNativeRange)
 		}
-		result[start] = mdNativeRange{end: root.End, code: root.Kind == parser.CodeBlock, anchor: anchor, html: hasHTML}
+		block := mdNativeRange{end: root.End, code: root.Kind == parser.CodeBlock, html: hasHTML, markup: reference}
+		if root.Kind == parser.Heading {
+			block.slug = mdHeadingSlug(doc.Inlines(index))
+		}
+		result[start] = block
 	}
 	return result
 }
 
-func mdNativeBlock(doc *parser.Document, index int) (native, anchor, hasHTML bool) {
+func mdNativeBlock(doc *parser.Document, index int) (native, hasHTML, reference bool) {
 	for child := index; child < doc.Block(index).Next; child++ {
 		block := doc.Block(child)
 		switch block.Kind {
 		case parser.HTMLBlock:
-			return true, false, true
+			return true, true, false
+		case parser.FootnoteDefinition:
+			native = true
 		case parser.CodeBlock, parser.MathBlock, parser.ThematicBreak:
 			native = true
 		case parser.Quote:
@@ -451,23 +476,23 @@ func mdNativeBlock(doc *parser.Document, index int) (native, anchor, hasHTML boo
 			}
 		case parser.Paragraph, parser.Heading:
 			raw := doc.Source()[block.Start:block.End]
-			if !strings.ContainsAny(raw, "!$\\#<") || mdHasTableDelimiter(raw) {
+			if !strings.ContainsAny(raw, "!$\\<[") || mdHasTableDelimiter(raw) {
 				continue
 			}
 			for _, inline := range doc.Inlines(child) {
 				if inline.Kind == parser.HTML {
-					return true, false, true
+					return true, true, false
 				}
 				if inline.Kind == parser.Image || inline.Kind == parser.Math {
 					native = true
 				}
-				if inline.Kind == parser.Link && strings.HasPrefix(inline.Dest, "#") {
-					return true, true, false
+				if inline.Kind == parser.FootnoteRef || inline.Kind == parser.Link && !inline.Auto && mdReferenceLabel(doc.Source()[inline.Start:inline.End]) != "" {
+					native, reference = true, true
 				}
 			}
 		}
 	}
-	return native, false, false
+	return native, false, reference
 }
 
 func mdSegsHaveTable(segs []*mdSeg) bool {
@@ -527,7 +552,7 @@ func (md *mdState) segsText() string {
 	n := len(md.segs)
 	for i, s := range md.segs {
 		pre, post := s.pre, s.post
-		if !s.table && s.native == "" && s.dirty {
+		if md.reader == nil && !s.table && s.native == "" && s.dirty {
 			if s.raw == "" {
 				if i > 0 && i < n-1 && pre+post == "" {
 					pre = "\n"

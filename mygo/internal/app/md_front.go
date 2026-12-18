@@ -331,36 +331,47 @@ type mdReadPreview struct {
 	body   string
 	tables map[int]string
 	layout *mdHTMLLayout
+	blocks map[int]int // 排版后的起点 → 原文段号。编辑后仍按原段写回。
 }
 
 func prepareMdReadPreview(doc *parser.Document, plain bool, segments []*mdSeg) *mdReadPreview {
-	defer diag.SpanSlow("markdown", "准备只读文档", 30*time.Millisecond)()
+	defer diag.SpanSlow("markdown", "准备文档排版", 30*time.Millisecond)()
 	preview := &mdReadPreview{body: doc.Source()}
 	if plain {
 		preview.tables = make(map[int]string)
 		if segments == nil {
 			segments = mdSplitParsed(doc)
 		}
-		var source strings.Builder
-		for _, segment := range segments {
-			source.WriteString(segment.pre)
-			if segment.table {
+	}
+	var source strings.Builder
+	preview.blocks = make(map[int]int, len(segments))
+	for i, s := range segments {
+		offset := s.offset
+		if plain {
+			source.WriteString(s.pre)
+			offset = source.Len()
+			if s.table {
 				source.WriteString("\n\n")
-				preview.tables[source.Len()] = segment.raw
+				preview.tables[source.Len()] = s.raw
 				source.WriteString("```\n```\n\n")
 			} else {
-				source.WriteString(segment.raw)
+				source.WriteString(s.raw)
 			}
-			source.WriteString(segment.post)
+			source.WriteString(s.post)
 		}
+		if s.raw != "" && !s.html && !(plain && s.table) {
+			indent := len(s.raw) - len(strings.TrimLeft(s.raw, " \t"))
+			preview.blocks[offset+indent] = i
+		}
+	}
+	if plain {
 		preview.body = source.String()
-		if strings.Contains(preview.body, "<") {
-			doc = mdStructure(preview.body)
-		}
+		doc = mdStructure(preview.body)
 	}
 	if strings.Contains(preview.body, "<") {
 		preview.layout = newMDHTMLLayout(doc, preview.tables)
 		if preview.layout != nil {
+			preview.blocks = preview.layout.projectBlocks(preview.blocks)
 			preview.body = preview.layout.body
 			if plain {
 				preview.tables = preview.layout.tables
@@ -371,52 +382,8 @@ func prepareMdReadPreview(doc *parser.Document, plain bool, segments []*mdSeg) *
 	return preview
 }
 
-func mdManualReader(body string, plain bool) (reader *mdReadPreview) {
-	defer func() {
-		if failure := recover(); failure != nil {
-			diag.Report("Markdown 只读排版", failure)
-			reader = nil
-		}
-	}()
-	return prepareMdReadPreview(mdStructure(body), plain, nil)
-}
-
 func (a *App) mdDoc(c *ui.Context, tab *ideTab, md *mdState) {
-	if md.reader == nil {
-		if md.readerJob == nil {
-			_, body := mdSplitFront(strings.TrimPrefix(tab.buf.String(), "\ufeff"))
-			plain := md.largeTable
-			switch {
-			case !plain && !strings.ContainsAny(body, "<\n"):
-				md.reader = &mdReadPreview{body: body}
-			case len(body) > 64<<10 && a.win != nil:
-				job := new(byte)
-				md.readerJob = job
-				buffer, version := tab.buf, tab.buf.Version()
-				a.bg("准备 Markdown 只读预览", func() func() {
-					reader := mdManualReader(body, plain)
-					return func() {
-						if md.readerJob != job {
-							return
-						}
-						md.readerJob = nil
-						if tab.md == md && tab.buf == buffer && buffer.Version() == version && md.readOnly {
-							md.reader, md.failed = reader, reader == nil
-						}
-					}
-				})
-			default:
-				md.reader = mdManualReader(body, plain)
-				md.failed = md.reader == nil
-			}
-		}
-		if md.reader == nil {
-			a.mdBanner(c, tab, false, "正在排版 Markdown…", nil)
-			return
-		}
-	}
-	a.mdFrontCard(c, tab.id, md.front, 0, 0)
-	options := a.mdDocumentOptions(tab, md)
+	options := a.mdDocumentOptionsAt(tab, md, len(md.front))
 	options.Anchor, options.AnchorVersion = md.anchor, md.anchorVersion
 	markdown.View(c, md.reader.body, options)
 }

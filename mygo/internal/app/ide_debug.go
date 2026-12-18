@@ -722,6 +722,14 @@ func (a *App) EditorDemo(spec string) {
 					switch arg {
 					case "image-loading":
 						a.mdEnsure(tb).pictureReady = a.now().Add(2 * time.Second)
+					case "notes-edit":
+						md := a.mdEnsure(tb)
+						for _, s := range md.segs {
+							if s.markup {
+								md.fragment = s
+								break
+							}
+						}
 					case "details-open", "details-closed":
 						if reader := a.mdEnsure(tb).reader; reader != nil && reader.layout != nil {
 							for _, tag := range reader.layout.details {

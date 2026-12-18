@@ -85,9 +85,9 @@ func (a *App) tabStripMenu(m *ui.Menu) {
 	if source := a.mdDefaultSource(); menuItem(m, "默认以预览打开 Markdown").Checked(!source).Disabled(!a.persistPrefs()).Chosen() {
 		var value any
 		if source {
-			value = 0
 			a.toast = "Markdown 默认以预览打开"
 		} else {
+			value = 1
 			a.toast = "Markdown 默认以源码打开"
 		}
 		a.updateSettingPrefs(map[string]any{pMdView: value}, "偏好", pMdView)

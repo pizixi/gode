@@ -42,10 +42,12 @@ func TestMarkdownKeepsGridWithoutViewSwitcher(test *testing.T) {
 	if table == nil || table.tbl == nil || tester.HasText("全文") {
 		test.Fatal("Markdown 预览中应直接显示可编辑网格")
 	}
-	app.toggleMdReadOnly(tab)
+	app.toggleMdView()
+	tester.Frame()
+	app.toggleMdView()
 	tester.Frame()
 	if tab.dirty() || tab.buf.String() != before {
-		test.Fatal("只读预览不应写入文件")
+		test.Fatal("切换预览不应写入文件")
 	}
 }
 

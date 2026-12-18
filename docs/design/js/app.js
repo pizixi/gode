@@ -182,7 +182,7 @@
   state.tablePreview = params.get('table-preview');
   state.markdown = params.get('markdown');
   state.mdCodeEdit = params.get('md-code-edit') !== '0';
-  state.mdDefault = params.get('md-default') === 'preview' ? 0 : 1;
+  state.mdDefault = params.get('md-default') === 'source' ? 1 : 0;
   state.mdSource = state.markdown === 'source';
   if (state.mdSource) state.markdown = 'lines';
   state.mdPart = 0;
@@ -522,7 +522,8 @@
       $('#vmain').innerHTML = `<div class="ide-proto-stage"><div class="ide-proto-window"><div class="ide-proto-wallpaper"></div><div class="ide-proto-content">${toolbar()}${inSettings() ? settings[state.page]() : work(state.page)}<div class="ide-proto-status">${ic('branch', 's12')} main <span class="grow"></span>${state.page === 'work' && state.treeFileOpen && format ? `<button ${action('indent-menu')} aria-haspopup="menu" aria-expanded="${state.indentMenuOpen}">${indentLabel()}</button> · ` : ''}${format}</div></div></div></div>${STATUS_BLOCK(state.page)}`;
       paint();
       if (params.has('tab-menu') && state.page === 'work') {
-        $('.ide-proto-content').insertAdjacentHTML('beforeend', '<div class="pop fc" role="menu" style="position:absolute;right:18px;top:70px;padding:6px"><button class="row" role="menuitemcheckbox" aria-checked="true">✓ 按最近使用顺序切换标签</button><button class="row" role="menuitemcheckbox" aria-checked="false">同名标签显示目录</button></div>');
+        const mdItems = state.markdown ? `<button class="row" role="menuitem" data-act="md-view" data-i="${state.mdSource ? 0 : 1}">切换为${state.mdSource ? '预览' : '源码'}</button><button class="row" role="menuitem">格式化文档</button>` : '';
+        $('.ide-proto-content').insertAdjacentHTML('beforeend', `<div class="pop fc" role="menu" style="position:absolute;right:18px;top:70px;padding:6px"><button class="row" role="menuitemcheckbox" aria-checked="${!state.mdDefault}" data-act="md-default" data-i="${state.mdDefault ? 0 : 1}">${state.mdDefault ? '' : '✓ '}默认以预览打开 Markdown</button><button class="row" role="menuitemcheckbox" aria-checked="true">✓ 按最近使用顺序切换标签</button><button class="row" role="menuitemcheckbox" aria-checked="false">同名标签显示目录</button>${mdItems}</div>`);
       }
       if (state.zen) {
         $('.ide-proto-status').insertAdjacentHTML('afterbegin', '<button data-action="leave-zen">退出专注</button>');
@@ -761,6 +762,12 @@
       state.autosave = Number(autosave.dataset.i);
       return render();
     }
+    const section = event.target.closest('.md-guide a[href^="#md-"]');
+    if (section) {
+      event.preventDefault();
+      section.closest('.md-guide').querySelector(section.hash)?.scrollIntoView({block: 'start'});
+      return;
+    }
     const mdMode = event.target.closest('[data-act="md-default"], [data-act="md-view"]');
     if (mdMode) {
       if (mdMode.dataset.act === 'md-default') state.mdDefault = Number(mdMode.dataset.i);
@@ -782,6 +789,11 @@
         navigator.clipboard?.writeText(code).then(() => { control.textContent = '已复制'; }).catch(() => { control.textContent = '可选择代码复制'; });
         return;
       }
+      case 'md-edit-fragment':
+        state.markdown = 'notes-edit';
+        render();
+        $('.md-fragment')?.focus();
+        return;
       case 'md-retry': state.markdown = 'guide'; break;
       case 'md-image-retry': state.markdown = 'mixed'; break;
       case 'md-page-prev': state.mdPart = 0; break;
@@ -1019,7 +1031,17 @@
     state.rightRename = false;
     render();
   });
+  document.addEventListener('focusout', event => {
+    if (event.target.matches('.md-fragment')) {
+      state.markdown = 'notes';
+      render();
+    }
+  });
   document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && event.target.matches('.md-fragment')) {
+      event.target.blur();
+      return;
+    }
     if (event.isComposing) return;
     if (event.target.id === 'scan-limit') {
       if (event.key === 'Enter') { event.preventDefault(); $('[data-action="scan-apply"]').click(); }

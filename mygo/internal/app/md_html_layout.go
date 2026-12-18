@@ -16,6 +16,23 @@ type mdHTMLLayout struct {
 	details  map[int]*mdHTMLTag
 	pictures map[int]mdPicture
 	tables   map[int]string
+	spans    []mdSourceSpan
+}
+
+// HTML 转换生成的标题、图片和围栏没有可直接写回的位置。只映射原文区间，
+// 折叠段中的每行还需跳过投影时补上的引用前缀。
+type mdSourceSpan struct{ start, end, view int }
+
+func (layout *mdHTMLLayout) projectBlocks(blocks map[int]int) map[int]int {
+	projected := make(map[int]int, len(blocks))
+	for offset, index := range blocks {
+		i := sort.Search(len(layout.spans), func(i int) bool { return layout.spans[i].end > offset })
+		if i < len(layout.spans) && offset >= layout.spans[i].start {
+			span := layout.spans[i]
+			projected[span.view+offset-span.start] = index
+		}
+	}
+	return projected
 }
 
 type mdAlignment struct {
@@ -204,6 +221,25 @@ func mdProjectHTML(source string, tags []mdHTMLTag) *mdHTMLLayout {
 	var alignStack []parser.Align
 	heading := false
 	cursor := 0
+	writeSource := func(text string) {
+		if heading {
+			out.write(strings.ReplaceAll(strings.ReplaceAll(text, "\r", ""), "\n", " "))
+			return
+		}
+		start := cursor
+		write := func(part string) {
+			layout.spans = append(layout.spans, mdSourceSpan{start: start, end: start + len(part), view: out.contentOffset()})
+			out.write(part)
+			start += len(part)
+		}
+		if out.depth == 0 {
+			write(text)
+			return
+		}
+		for line := range strings.Lines(text) {
+			write(line)
+		}
+	}
 	for index := range tags {
 		tag := &tags[index]
 		if tag.kind == "summary" || (tag.kind == "start" || tag.kind == "end") && tag.pair < 0 {
@@ -213,10 +249,7 @@ func mdProjectHTML(source string, tags []mdHTMLTag) *mdHTMLLayout {
 		if line := strings.LastIndexByte(gap, '\n'); line >= 0 && strings.TrimSpace(gap[line+1:]) == "" {
 			gap = gap[:line+1]
 		}
-		if heading {
-			gap = strings.ReplaceAll(strings.ReplaceAll(gap, "\r", ""), "\n", " ")
-		}
-		out.write(gap)
+		writeSource(gap)
 		cursor = tag.end
 		if tag.id != "" {
 			if _, exists := layout.anchors[tag.id]; !exists {
@@ -276,7 +309,7 @@ func mdProjectHTML(source string, tags []mdHTMLTag) *mdHTMLLayout {
 			return nil
 		}
 	}
-	out.write(source[cursor:])
+	writeSource(source[cursor:])
 	if out.Len() > out.limit {
 		return nil
 	}

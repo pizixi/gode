@@ -52,12 +52,12 @@ func TestMarkdownMixedSegmentLines(test *testing.T) {
 
 func TestMarkdownReadPreviewLines(test *testing.T) {
 	const source = "首行\r\n下一行  \r\n反斜线\\\r\n末行\r\n\r\n`行内\r\n代码`\r\n"
-	reader := mdManualReader(source, false)
+	reader := prepareMdReadPreview(mdStructure(source), false, nil)
 	if reader == nil || reader.body != strings.Replace(source, "首行", "首行  ", 1) {
-		test.Fatal("只读预览只应转换普通段内换行，不改硬换行、空行或行内代码")
+		test.Fatal("整篇排版只应转换普通段内换行，不改硬换行、空行或行内代码")
 	}
 	const mixed = "段首\n段尾\n\n<details><summary>展开</summary>\n\n## 小节\n\n行一\n行二\n\n</details>\n"
-	reader = mdManualReader(mixed, false)
+	reader = prepareMdReadPreview(mdStructure(mixed), false, nil)
 	if reader == nil || reader.layout == nil || !strings.Contains(reader.body, "行一  \n> 行二") {
 		test.Fatal("折叠段内部的换行也应保留")
 	}

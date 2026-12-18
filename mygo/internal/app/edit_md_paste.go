@@ -24,7 +24,7 @@ const mdPasteImageMax = 10 << 20 // 10 MiB
 func (a *App) mdTryPasteImage(c *ui.Context, tb *ideTab, md *mdState, segment *mdSeg) bool {
 	source := a.mdSource(tb)
 	var doc *richtext.Document
-	if tb.diskRO || tb.st == nil || !source && (md == nil || !md.loaded || a.mdPreviewReadOnly(tb)) {
+	if tb.diskRO || tb.st == nil || tb.st.ReadOnly || !source && !md.canEdit(tb) {
 		return false
 	}
 	if !source {
@@ -65,7 +65,7 @@ func (a *App) mdTryPasteImage(c *ui.Context, tb *ideTab, md *mdState, segment *m
 				return
 			}
 			a.ide.dropLists()
-			if tb.path != filename || buffer.Version() != version || a.mdSource(tb) != source || doc != nil && (tb.md != md || !md.loaded || a.mdPreviewReadOnly(tb)) {
+			if tb.path != filename || buffer.Version() != version || a.mdSource(tb) != source || tb.diskRO || tb.st == nil || tb.st.ReadOnly || doc != nil && !md.canEdit(tb) {
 				a.toast = "图片已保存为 " + rel + "；文档已变化，未插入引用"
 				return
 			}

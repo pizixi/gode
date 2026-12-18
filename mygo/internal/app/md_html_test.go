@@ -42,7 +42,7 @@ func TestMarkdownRepositoryDocumentsKeepNativeBlocks(test *testing.T) {
 		preview := blocks(state.reader.body)
 		for key, count := range blocks(source) {
 			if preview[key] < count {
-				test.Fatalf("%s 的只读投影丢失了%s", filename, key)
+				test.Fatalf("%s 的预览丢失了%s", filename, key)
 			}
 		}
 	}
@@ -81,7 +81,7 @@ func TestMixedMarkdownFollowsStructureNotFilename(test *testing.T) {
 `
 	for _, name := range []string{"手册.md", "docs/v2/NOTES.markdown", "team/rules/project.mdc"} {
 		state := prepareMdState(name, body, 1)
-		if state.reader == nil || state.reader.layout == nil || state.unsafe != "" {
+		if state.reader == nil || state.reader.layout == nil || state.segsText() != body {
 			test.Fatalf("%s 应使用可编辑混排预览", name)
 		}
 		layout := state.reader.layout
@@ -239,7 +239,17 @@ func TestMarkdownDetailsOnlyChangesPreview(test *testing.T) {
 	version := tab.buf.Version()
 	tester.Frame()
 	for step, expanded := range []bool{false, true, false} {
-		if tester.HasText("展开后的正文") != expanded || !tester.HasText("固定正文") || tab.buf.String() != source || tab.buf.Version() != version {
+		editors := 0
+		for _, label := range tester.Texts() {
+			if label == "Markdown 文档" {
+				editors++
+			}
+		}
+		want := 1
+		if expanded {
+			want++
+		}
+		if editors != want || tab.buf.String() != source || tab.buf.Version() != version {
 			test.Fatal("切换折叠不能改写缓冲区或影响后续正文")
 		}
 		if step < 2 {

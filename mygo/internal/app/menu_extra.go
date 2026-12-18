@@ -2,7 +2,6 @@ package app
 
 import (
 	"github.com/egoist/mygo/ui"
-	"gode/internal/kit"
 	"gode/internal/projects"
 )
 
@@ -11,7 +10,7 @@ import (
 
 // ───────── Markdown 标签 ···(同标签条,附加) ─────────
 
-// mdMenuItems 在标签条「···」里追加 Markdown 专属项:切换所见即所得 / 源码、只读预览状态、格式化文档。
+// mdMenuItems 在标签条「···」里追加 Markdown 视图切换和格式化。
 // 当前标签不是 Markdown 时什么也不加。
 func (a *App) mdMenuItems(m *ui.Menu) {
 	tb := a.ide.cur()
@@ -26,21 +25,6 @@ func (a *App) mdMenuItems(m *ui.Menu) {
 	}
 	if menuItem(m, label).Chosen() {
 		a.setMdMode(tb, !src)
-	}
-	autoRO := tb.md != nil && tb.md.unsafe != ""
-	manualRO := tb.md != nil && tb.md.readOnly
-	roOn := !src && (autoRO || manualRO)
-	why := "开启后预览只浏览、不编辑;再次点击恢复"
-	if autoRO {
-		why = "含 " + tb.md.unsafe + ",在预览里编辑会改写它,所以自动只读;切到源码再编辑"
-	}
-	it := menuItem(m, "只读预览").Icon(kit.MenuIcon("eye")).Checked(roOn).Tooltip(why)
-	if src {
-		it = it.Disabled(true).Tooltip("源码视图下请直接编辑文本")
-	} else if autoRO {
-		it = it.Disabled(true)
-	} else if it.Chosen() {
-		a.toggleMdReadOnly(tb)
 	}
 	if menuItem(m, "格式化文档  ⇧⌥F").Chosen() {
 		a.formatDoc()

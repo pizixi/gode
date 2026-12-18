@@ -9,7 +9,7 @@ import (
 var mdTaskLinePrefix = regexp.MustCompile("^((?:[ \\t]*>[ \\t]?)*[ \\t]*(?:[-+*]|[0-9]+[.)])[ \\t]+)\\[[ xX]\\]")
 
 func (a *App) mdToggleTask(tab *ideTab, md *mdState, sourceOffset, line int, checked bool) {
-	if tab == nil || tab.buf == nil || md == nil || md.readOnly || md.unsafe != "" || md.ver != tab.buf.Version() {
+	if !md.canEdit(tab) {
 		return
 	}
 	source := tab.buf.String()

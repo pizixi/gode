@@ -1,12 +1,13 @@
 package app
 
 import (
-	"gode/internal/theme"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/richtext"
 	"gode/internal/kit"
+	"gode/internal/theme"
 )
 
 const (
@@ -53,6 +54,9 @@ func (a *App) mdRunPend(tb *ideTab, md *mdState) {
 
 // mdWriteSegs 把改过的一段写回缓冲区(其余段原样拼回);s 为 nil 时只拼接。
 func (a *App) mdWriteSegs(tb *ideTab, md *mdState, s *mdSeg) {
+	if !md.canEdit(tb) {
+		return
+	}
 	if s != nil {
 		switch {
 		case s.table:
@@ -69,7 +73,7 @@ func (a *App) mdWriteSegs(tb *ideTab, md *mdState, s *mdSeg) {
 		}
 	}
 	out := md.front + md.segsText()
-	if out != "" && !strings.HasSuffix(out, "\n") {
+	if md.reader == nil && out != "" && !strings.HasSuffix(out, "\n") {
 		out += "\n"
 	}
 	if out == tb.buf.String() {
@@ -81,57 +85,61 @@ func (a *App) mdWriteSegs(tb *ideTab, md *mdState, s *mdSeg) {
 	uxLog.Debug("Markdown 分段写回", "path", tb.path, "段数", len(md.segs))
 }
 
-// mdSegsView 是含表格的 Markdown 的预览:一个整页滚动容器,里面按顺序放正文编辑器与表格网格。
+// 普通分段与需要整篇解析的文档共用同一套正文、表格和围栏编辑器。
 func (a *App) mdSegsView(c *ui.Context, tb *ideTab, md *mdState, gutter float32) {
 	a.mdRunPend(tb, md)
-	target, top := md.revealSegment(tb)
 	kit.VScroll(c).Key("mdsegs-" + tb.id).Grow(1).MinHeight(0).Children(func() {
 		mdPage(c, gutter).Children(func() {
-			var changed *mdSeg
+			if md.reader != nil {
+				a.mdDoc(c, tb, md)
+				return
+			}
+			target, top := md.revealSegment(tb)
 			for i, s := range md.segs {
 				if s == target {
 					ui.Box(c.Key("md-section-marker")).Height(0).Shrink(0).Children(func() {
 						ui.Box(c).Absolute().Top(top).Size(1, 1).IgnoreInput(true).ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollStart})
 					})
 				}
-				if s.native != "" {
-					a.mdNativeSection(c.Key("md-block-"+tb.id+"-"+itoa(i)), tb, md, s)
-					continue
-				}
-				if s.table {
-					if md.largeTable {
-						ui.Text(c, "表格较大，按原文分段显示").FontSize(theme.FsCap).TextColor(a.tk.Tx3)
-						a.previewTableText(c.Key("md-raw-"+tb.id+"-"+itoa(i)), s.raw, true)
-					} else if a.mdTableView(c, tb, md, i, s) {
-						changed = s
-					}
-					continue
-				}
-				if s.doc == nil {
-					continue
-				}
-				ed := richtext.EditorBase(c.Key("mdseg-"+tb.id+"-"+itoa(i)), s.doc, richtext.EditorOptions{
-					Label:        "Markdown 文档",
-					Font:         a.rtFont(),
-					Theme:        a.rtTheme(),
-					Spans:        a.rtSpans,
-					SpansVersion: 1,
-					OnLink:       func(dest string) { a.openDocumentLink(tb, dest) },
-					OnKey: func(key ui.Key, mods ui.Modifiers) bool {
-						return key == ui.KeyV && mods == ui.Cmd && a.mdTryPasteImage(c, tb, md, s)
-					},
-					NoScrollbar: true,
-				}).FillWidth().Height(s.h)
-				if ed.Changed() {
-					changed = s
-				}
-				a.mdSegFit(s)
-			}
-			if changed != nil {
-				a.mdWriteSegs(tb, md, changed)
+				a.mdSegment(c, tb, md, i)
 			}
 		})
 	})
+}
+
+func (a *App) mdSegment(c *ui.Context, tb *ideTab, md *mdState, i int) {
+	s := md.segs[i]
+	switch {
+	case s.native != "":
+		a.mdNativeSection(c.Key("md-block-"+tb.id+"-"+itoa(i)), tb, md, s)
+	case s.table:
+		if md.largeTable {
+			ui.Text(c, "表格较大，按原文分段显示").FontSize(theme.FsCap).TextColor(a.tk.Tx3)
+			a.previewTableText(c.Key("md-raw-"+tb.id+"-"+itoa(i)), s.raw, true)
+		} else if !md.canEdit(tb) {
+			markdown.View(c.Key("md-table-"+tb.id+"-"+itoa(i)), s.raw, a.mdDocumentOptionsAt(tb, md, len(md.front)+s.offset))
+		} else if a.mdTableView(c, tb, md, i, s) {
+			a.mdWriteSegs(tb, md, s)
+		}
+	case s.doc != nil:
+		ed := richtext.EditorBase(c.Key("mdseg-"+tb.id+"-"+itoa(i)), s.doc, richtext.EditorOptions{
+			Label:        "Markdown 文档",
+			ReadOnly:     !md.canEdit(tb),
+			Font:         a.rtFont(),
+			Theme:        a.rtTheme(),
+			Spans:        a.rtSpans,
+			SpansVersion: 1,
+			OnLink:       func(dest string) { a.openDocumentLink(tb, dest) },
+			OnKey: func(key ui.Key, mods ui.Modifiers) bool {
+				return key == ui.KeyV && mods == ui.Cmd && a.mdTryPasteImage(c, tb, md, s)
+			},
+			NoScrollbar: true,
+		}).FillWidth().Height(s.h)
+		if ed.Changed() {
+			a.mdWriteSegs(tb, md, s)
+		}
+		a.mdSegFit(s)
+	}
 }
 
 // mdSegFit 按上一帧量到的段落位置,把正文段编辑器的高度调到刚好放下全部内容(整页统一滚动,编辑器自己不滚)。
