@@ -16,21 +16,43 @@ import (
 //
 // @author ixxxxoooo
 
-// mdCellOptions 返回(并缓存)单元格用的 Markdown 选项：字号固定取预览的 13px，块间距为 0。
-func (a *App) mdCellOptions() *markdown.Options {
+// mdCellOptionsFor 返回(并缓存)单元格用的 Markdown 选项：字号固定取预览的 13px，块间距为 0。
+func (a *App) mdCellOptionsFor(tab *ideTab) *markdown.Options {
 	base := a.mdOptions() // 先让主题键保持最新
-	key := a.mdThemeKey + "|cell"
+	path := ""
+	if tab != nil {
+		path = tab.path
+	}
+	key := a.mdThemeKey + "|cell|" + path
 	if a.mdCell == nil || a.mdCellKey != key {
 		th := a.mdTheme()
 		th.FontSize = theme.FsRead
 		th.LineHeight = 1.5
 		th.BlockSpacing = 0
+		onLink := base.OnLink
+		if tab != nil {
+			onLink = func(dest string) { a.openDocumentLink(tab, dest) }
+		}
 		// Options 含 sync.Map,不能整体复制:新建并带上基础选项的回调。
-		a.mdCell = &markdown.Options{Theme: th, OnLink: base.OnLink, LinkMenu: base.LinkMenu}
+		a.mdCell = &markdown.Options{
+			Theme:      th,
+			Extensions: mdExtensions,
+			OnLink:     onLink,
+			LinkMenu:   base.LinkMenu,
+			InlineMath: a.mdInlineMath,
+		}
+		if tab != nil && a.ide.fs != nil {
+			a.mdCell.LoadImage = mdDocumentImages(a.ide.fs, tab.path)
+		} else {
+			a.mdCell.LoadImage = base.LoadImage
+		}
 		a.mdCellKey = key
 	}
 	return a.mdCell
 }
+
+// mdCellOptions 保留调用方无需文档上下文时的默认入口。
+func (a *App) mdCellOptions() *markdown.Options { return a.mdCellOptionsFor(nil) }
 
 // mdCellBlockStart 匹配会被当成块级语法的单元格开头(标题 / 引用 / 列表 / 围栏):单元格里只该有行内语法。
 var mdCellBlockStart = regexp.MustCompile("^([#>]|[-+*](\\s|$)|\\d+[.)](\\s|$)|```|~~~)")
@@ -67,7 +89,7 @@ func (a *App) mdCellView(c *ui.Context, tab *ideTab, key, raw string, header boo
 			display = clipRunes(raw, 160)
 		}
 		if src := mdCellSource(display, header); src != "" {
-			v := markdown.View(c, src, a.mdCellOptions())
+			v := markdown.View(c, src, a.mdCellOptionsFor(tab))
 			switch align {
 			case 'c':
 				v.AlignSelf(ui.Center)

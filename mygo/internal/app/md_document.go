@@ -19,9 +19,15 @@ var mdHeadingScale = [...]float32{1.75, 1.45, 1.2, 1.1, 1, 1}
 const mdExtensions = parser.Default | parser.ExtDollarMath
 
 func (a *App) mdDocumentOptions(tab *ideTab, md *mdState) *markdown.Options {
+	return a.mdDocumentOptionsAt(tab, md, 0)
+}
+
+// mdDocumentOptionsAt 创建 Markdown 文档视图的渲染选项。sourceOffset 是当前原生区块
+// 在整份文档正文中的字节偏移，用于把任务复选框的行号准确回写到共享缓冲区。
+func (a *App) mdDocumentOptionsAt(tab *ideTab, md *mdState, sourceOffset int) *markdown.Options {
 	base := a.mdOptions()
 	sameImages := md.images != nil && md.images.project == a.ide.fs && md.viewPath == tab.path
-	if sameImages && md.viewBase == base && md.viewReader == md.reader && md.viewOptions != nil {
+	if sameImages && md.viewBase == base && md.viewReader == md.reader && md.viewOffset == sourceOffset && md.viewOptions != nil {
 		return md.viewOptions
 	}
 	look := *base.Theme
@@ -44,7 +50,8 @@ func (a *App) mdDocumentOptions(tab *ideTab, md *mdState) *markdown.Options {
 				})
 			})
 		},
-		OnLink: func(dest string) { a.openDocumentLink(tab, dest) },
+		InlineMath: a.mdInlineMath,
+		OnLink:     func(dest string) { a.openDocumentLink(tab, dest) },
 		LinkMenu: func(menu *ui.Menu, dest string) {
 			if target, memory := a.documentLinkPath(tab, dest); memory {
 				if menuItem(menu, "在工作区打开").Chosen() {
@@ -63,6 +70,14 @@ func (a *App) mdDocumentOptions(tab *ideTab, md *mdState) *markdown.Options {
 		_, document := mdDocumentRoot(a.ide.fs, tab.path)
 		md.images = &mdImageContext{key: new(byte), project: a.ide.fs, document: document, load: mdDocumentImages(a.ide.fs, tab.path)}
 	}
+	// markdown.View 负责渲染带正文的图片。使用同一份文档相对加载器，避免
+	// 内嵌图片按项目根目录解析，也不会因为预览而访问远程地址。
+	options.LoadImage = md.images.load
+	if md != nil && !md.readOnly && md.unsafe == "" && tab != nil && tab.st != nil && !tab.st.ReadOnly {
+		options.OnTask = func(line int, checked bool) {
+			a.mdToggleTask(tab, md, sourceOffset, line, checked)
+		}
+	}
 	var layout *mdHTMLLayout
 	var tables map[int]string
 	if reader := md.reader; reader != nil {
@@ -74,7 +89,18 @@ func (a *App) mdDocumentOptions(tab *ideTab, md *mdState) *markdown.Options {
 	var aligned *markdown.Options
 	if layout != nil {
 		options.AnchorBlock = layout.anchor
-		aligned = &markdown.Options{Theme: &look, Extensions: options.Extensions, OnLink: options.OnLink, LinkMenu: options.LinkMenu, ShareSelection: true}
+		aligned = &markdown.Options{
+			Theme:          &look,
+			Extensions:     options.Extensions,
+			OnLink:         options.OnLink,
+			LinkMenu:       options.LinkMenu,
+			LoadImage:      options.LoadImage,
+			CodeBlock:      options.CodeBlock,
+			Math:           options.Math,
+			InlineMath:     options.InlineMath,
+			HTML:           options.HTML,
+			ShareSelection: true,
+		}
 	}
 	codeBlock := options.Block
 	options.Block = func(c *ui.Context, doc *parser.Document, index int) bool {
@@ -105,8 +131,34 @@ func (a *App) mdDocumentOptions(tab *ideTab, md *mdState) *markdown.Options {
 		}
 		return codeBlock(c, doc, index)
 	}
-	md.viewBase, md.viewPath, md.viewReader, md.viewOptions = base, tab.path, md.reader, options
+	md.viewBase, md.viewPath, md.viewReader, md.viewOffset, md.viewOptions = base, tab.path, md.reader, sourceOffset, options
 	return options
+}
+
+// mdInlineMath 让行内公式保持在正文基线上，并保留 TeX 源码用于复制。
+// 这里使用等宽斜体呈现公式，避免引入平台相关的数学字体或联网服务。
+func (a *App) mdInlineMath(tex string, size float32) (markdown.InlineObject, bool) {
+	tex = strings.TrimSpace(tex)
+	if tex == "" || len(tex) > 4096 {
+		return markdown.InlineObject{}, false
+	}
+	fontSize := max(size*.88, theme.Px(10))
+	layout := ui.ShapeText(tex, ui.Font{Family: theme.CodeFont(), Size: fontSize, Italic: true}, 0)
+	width, height := layout.Size()
+	if width <= 0 || height <= 0 || width > 4096 {
+		return markdown.InlineObject{}, false
+	}
+	padX := max(theme.Px(3), size*.18)
+	depth := max(size*.18, height*.18)
+	return markdown.InlineObject{
+		Width:  width + padX*2,
+		Height: height,
+		Depth:  depth,
+		Draw: func(p *ui.Painter, rect ui.Rect) {
+			p.Fill(rect, a.tk.Ac.Alpha(.09), a.tk.RXs())
+			p.TextLayout(layout, rect.X+padX, rect.Y+(rect.H-height)/2, a.tk.AcTx)
+		},
+	}, true
 }
 
 func (a *App) documentLinkPath(tab *ideTab, dest string) (string, bool) {
@@ -142,7 +194,7 @@ func (a *App) openDocumentLink(tab *ideTab, dest string) {
 }
 
 func (a *App) mdNativeSection(c *ui.Context, tab *ideTab, md *mdState, segment *mdSeg) {
-	base := a.mdDocumentOptions(tab, md)
+	base := a.mdDocumentOptionsAt(tab, md, len(md.front)+segment.offset)
 	edit := func() {
 		if tab.md != md || tab.st == nil || md.ver != tab.buf.Version() {
 			return

@@ -48,6 +48,7 @@ type mdState struct {
 	pictureReady          time.Time
 	viewBase, viewOptions *markdown.Options
 	viewPath              string
+	viewOffset            int
 	demoReady             time.Time
 	anchor                string
 	anchorVersion         uint64
