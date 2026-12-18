@@ -71,7 +71,7 @@ func TestMarkdownCodeBlockIsEditableInPreview(test *testing.T) {
 	app.setMdMode(tab, false)
 	source := tab.buf.String()
 	tester.Frame()
-	if tab.md == nil || !tester.HasText("Rust") || !tester.HasText("保存") || tester.HasText("在源码中编辑此代码块") || tab.dirty() {
+	if tab.md == nil || !tester.HasText("Rust") || tester.HasText("在源码中编辑此代码块") || tab.dirty() {
 		test.Fatal("预览应直接显示可编辑代码块，不应提供源码跳转按钮或提前写回文件")
 	}
 	if tab.buf.String() != source {

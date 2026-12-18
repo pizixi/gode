@@ -146,15 +146,15 @@ func TestMarkdownWysiwyg(t *testing.T) {
 		t.Fatal("只浏览不能弄脏文件")
 	}
 
-	// 含 HTML:只读预览,不建文档、不改写文件
+	// 可投影的 HTML:按段预览,HTML 保持渲染态,普通正文和表格仍可编辑
 	d.openFile("docs/embed.md", true)
 	tt.Frame()
 	emb := d.cur()
-	if emb.md == nil || emb.md.unsafe != "HTML" || emb.md.doc != nil || emb.md.segs != nil {
-		t.Fatalf("含 HTML 应只读预览:%+v", emb.md)
+	if emb.md == nil || emb.md.unsafe != "" || emb.md.doc != nil || !mdSegsHaveTable(emb.md.segs) || a.mdPreviewReadOnly(emb) {
+		t.Fatalf("可投影 HTML 应进入混排所见即所得:%+v", emb.md)
 	}
 	if emb.dirty() {
-		t.Fatal("只读预览不能弄脏文件")
+		t.Fatal("打开混排预览不应弄脏文件")
 	}
 
 	// 带 YAML 头的规则文件:头原样保留

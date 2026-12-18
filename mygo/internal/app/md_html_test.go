@@ -81,8 +81,8 @@ func TestMixedMarkdownFollowsStructureNotFilename(test *testing.T) {
 `
 	for _, name := range []string{"手册.md", "docs/v2/NOTES.markdown", "team/rules/project.mdc"} {
 		state := prepareMdState(name, body, 1)
-		if state.reader == nil || state.reader.layout == nil || state.unsafe == "" {
-			test.Fatalf("%s 应使用混排预览", name)
+		if state.reader == nil || state.reader.layout == nil || state.unsafe != "" {
+			test.Fatalf("%s 应使用可编辑混排预览", name)
 		}
 		layout := state.reader.layout
 		for text, align := range map[string]parser.Align{"值班手册": parser.AlignCenter, "维护组": parser.AlignRight, "回到居中": parser.AlignCenter, "普通段落": parser.AlignNone} {

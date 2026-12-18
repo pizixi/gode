@@ -326,6 +326,12 @@ func prepareMdState(filename, src string, version uint64) (result *mdState) {
 	md.unsafe = mdUnsafeSegs(segs)
 	md.hasTable = mdSegsHaveTable(segs) || md.unsafe != "" && mdHasTableDelimiter(body)
 	md.largeTable = md.hasTable && mdGridOverBudget(segs)
+	if md.unsafe == "HTML" && mdHTMLProjectionSafe(segs) {
+		if reader := prepareMdReadPreview(structure, md.largeTable, segs); reader != nil && reader.layout != nil {
+			md.reader = reader
+			md.unsafe = ""
+		}
+	}
 	if md.unsafe == "" && len(segs) > 256 {
 		md.unsafe = "大量混排区块"
 	}
@@ -360,6 +366,32 @@ func prepareMdState(filename, src string, version uint64) (result *mdState) {
 		md.doc.SetSelection(0, 0) // 光标在开头:编辑器会滚到光标处,默认落在末尾会一上来就滚到文末
 	}
 	return md
+}
+
+// mdHTMLProjectionSafe 报告 HTML 是否只包含已知的可投影容器。这样的文档可以把
+// HTML 段作为渲染区块，把普通 Markdown 和表格交给所见即所得编辑器。
+func mdHTMLProjectionSafe(segs []*mdSeg) bool {
+	found := false
+	for _, segment := range segs {
+		if segment.html {
+			reader := prepareMdReadPreview(mdStructure(segment.native), false, nil)
+			if reader == nil || reader.layout == nil {
+				return false
+			}
+			found = true
+			continue
+		}
+		if segment.anchor {
+			return false
+		}
+		if segment.table || segment.code {
+			continue
+		}
+		if mdUnsafeText(segment.raw) != "" {
+			return false
+		}
+	}
+	return found
 }
 
 // mdWrite 把文档序列化回缓冲区(所见即所得里的每次修改);只替换被编辑过的块。

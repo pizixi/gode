@@ -24,10 +24,15 @@ func (a *App) mdDocumentOptions(tab *ideTab, md *mdState) *markdown.Options {
 
 // mdDocumentOptionsAt 创建 Markdown 文档视图的渲染选项。sourceOffset 是当前原生区块
 // 在整份文档正文中的字节偏移，用于把任务复选框的行号准确回写到共享缓冲区。
-func (a *App) mdDocumentOptionsAt(tab *ideTab, md *mdState, sourceOffset int) *markdown.Options {
+func (a *App) mdDocumentOptionsAt(tab *ideTab, md *mdState, sourceOffset int, localReader ...*mdReadPreview) *markdown.Options {
 	base := a.mdOptions()
+	reader := md.reader
+	if len(localReader) > 0 {
+		reader = localReader[0]
+	}
+	projected := reader != nil && reader != md.reader
 	sameImages := md.images != nil && md.images.project == a.ide.fs && md.viewPath == tab.path
-	if sameImages && md.viewBase == base && md.viewReader == md.reader && md.viewOffset == sourceOffset && md.viewOptions != nil {
+	if sameImages && md.viewBase == base && md.viewReader == reader && md.viewOffset == sourceOffset && md.viewOptions != nil {
 		return md.viewOptions
 	}
 	look := *base.Theme
@@ -73,14 +78,14 @@ func (a *App) mdDocumentOptionsAt(tab *ideTab, md *mdState, sourceOffset int) *m
 	// markdown.View 负责渲染带正文的图片。使用同一份文档相对加载器，避免
 	// 内嵌图片按项目根目录解析，也不会因为预览而访问远程地址。
 	options.LoadImage = md.images.load
-	if md != nil && !md.readOnly && md.unsafe == "" && tab != nil && tab.st != nil && !tab.st.ReadOnly {
+	if md != nil && !projected && !md.readOnly && md.unsafe == "" && tab != nil && tab.st != nil && !tab.st.ReadOnly {
 		options.OnTask = func(line int, checked bool) {
 			a.mdToggleTask(tab, md, sourceOffset, line, checked)
 		}
 	}
 	var layout *mdHTMLLayout
 	var tables map[int]string
-	if reader := md.reader; reader != nil {
+	if reader != nil {
 		layout, tables = reader.layout, reader.tables
 		if tables != nil {
 			options.Extensions &^= parser.ExtTables
@@ -131,7 +136,7 @@ func (a *App) mdDocumentOptionsAt(tab *ideTab, md *mdState, sourceOffset int) *m
 		}
 		return codeBlock(c, doc, index)
 	}
-	md.viewBase, md.viewPath, md.viewReader, md.viewOffset, md.viewOptions = base, tab.path, md.reader, sourceOffset, options
+	md.viewBase, md.viewPath, md.viewReader, md.viewOffset, md.viewOptions = base, tab.path, reader, sourceOffset, options
 	return options
 }
 
@@ -194,7 +199,23 @@ func (a *App) openDocumentLink(tab *ideTab, dest string) {
 }
 
 func (a *App) mdNativeSection(c *ui.Context, tab *ideTab, md *mdState, segment *mdSeg) {
-	base := a.mdDocumentOptionsAt(tab, md, len(md.front)+segment.offset)
+	var localReader *mdReadPreview
+	renderSource := segment.native
+	if segment.html {
+		if segment.reader == nil {
+			segment.reader = prepareMdReadPreview(mdStructure(segment.native), false, nil)
+		}
+		localReader = segment.reader
+		if localReader != nil {
+			renderSource = localReader.body
+		}
+	}
+	var base *markdown.Options
+	if segment.html {
+		base = a.mdDocumentOptionsAt(tab, md, len(md.front)+segment.offset, localReader)
+	} else {
+		base = a.mdDocumentOptionsAt(tab, md, len(md.front)+segment.offset, nil)
+	}
 	edit := func() {
 		if tab.md != md || tab.st == nil || md.ver != tab.buf.Version() {
 			return
@@ -211,11 +232,13 @@ func (a *App) mdNativeSection(c *ui.Context, tab *ideTab, md *mdState, segment *
 		a.focusEditor = tab
 	}
 	box := ui.Column(c).FillWidth().MinWidth(0).Margin(theme.Px(4), 0)
-	kit.CtxMenu(box, func(menu *ui.Menu) {
-		if menuItem(menu, "在源码中编辑此块").Chosen() {
-			edit()
-		}
-	})
+	if !segment.code {
+		kit.CtxMenu(box, func(menu *ui.Menu) {
+			if menuItem(menu, "在源码中编辑此块").Chosen() {
+				edit()
+			}
+		})
+	}
 	if segment.code && segment.base != base {
 		segment.base = base
 		segment.options = &markdown.Options{Theme: base.Theme, Extensions: base.Extensions}
@@ -229,7 +252,7 @@ func (a *App) mdNativeSection(c *ui.Context, tab *ideTab, md *mdState, segment *
 	if segment.options != nil {
 		base = segment.options
 	}
-	box.Children(func() { markdown.View(c, segment.native, base) })
+	box.Children(func() { markdown.View(c, renderSource, base) })
 }
 
 func codeCardLabel(language string) string {
@@ -245,7 +268,7 @@ func codeCardLabel(language string) string {
 func (a *App) documentCodeCard(c *ui.Context, language string, tools, body func()) {
 	tokens := a.tk
 	card := ui.Column(c).MinWidth(0).FillWidth().Direction(ui.LeftToRight).Background(tokens.Sunken).
-		Border(1, tokens.Bd1).Radius(tokens.RMd()).Clip().Role(ui.RoleGroup).Label("代码块：" + language)
+		Clip().Role(ui.RoleGroup).Label("代码块：" + language)
 	card.Children(func() {
 		ui.Row(c).Height(theme.Px(28)).Shrink(0).PaddingX(theme.Px(10)).Gap(6).AlignItems(ui.Center).
 			Background(tokens.Fill1).BorderWidth(0, 0, 1, 0).BorderColor(tokens.Bd1).Children(func() {

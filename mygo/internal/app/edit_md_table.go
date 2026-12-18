@@ -26,6 +26,7 @@ type mdSeg struct {
 	html          bool
 	offset        int
 	base, options *markdown.Options
+	reader        *mdReadPreview
 	pre           string
 	raw           string
 	post          string

@@ -786,9 +786,6 @@
       case 'md-image-retry': state.markdown = 'mixed'; break;
       case 'md-page-prev': state.mdPart = 0; break;
       case 'md-page-next': state.mdPart = 1; break;
-      case 'md-inline-code-edit': state.mdCodeEdit = true; break;
-      case 'md-inline-code-cancel': state.mdCodeEdit = true; break;
-      case 'md-inline-code-save': state.mdCodeEdit = true; break;
       case 'md-edit-code': {
         const card = control.closest('.md-code-card');
         const language = card.querySelector('strong').textContent;

@@ -52,16 +52,20 @@ func (a *App) mdCommitCodeEdit(tab *ideTab, md *mdState, segment *mdSeg, state *
 		a.toast = "无法识别代码围栏，请切到源码编辑"
 		return
 	}
-	updated := source[:start] + replacement + source[start+len(state.source):]
+	if replacement == state.source {
+		return
+	}
+	segment.raw = replacement
+	segment.native = replacement + segment.post
+	segment.dirty = true
+	updated := md.front + md.segsText()
 	if updated != source {
 		tab.buf.Set(updated)
+		md.ver = tab.buf.Version()
 		md.edited = true
-		md.loaded = false
-		md.reader, md.viewReader, md.viewOptions, md.viewBase = nil, nil, nil, nil
-		uxLog.Info("保存 Markdown 代码块", "path", tab.path, "bytes", len(state.draft))
+		uxLog.Info("写入 Markdown 代码块", "path", tab.path, "bytes", len(state.draft))
 	}
-	segment.codeEdit = nil
-	a.mdCancelCodeEdit(state)
+	state.source, state.original = replacement, state.draft
 }
 
 func (a *App) mdCancelCodeEdit(state *mdCodeEdit) {
@@ -121,14 +125,12 @@ func (a *App) documentCodeEditor(c *ui.Context, language string, state *mdCodeEd
 	}
 	t := a.tk
 	card := ui.Column(c).MinWidth(0).FillWidth().Direction(ui.LeftToRight).Background(t.Sunken).
-		Border(1, t.Ac).Radius(t.RMd()).Clip().Role(ui.RoleGroup).Label("编辑代码块：" + language)
+		Clip().Role(ui.RoleGroup).Label("编辑代码块：" + language)
 	card.Children(func() {
 		ui.Row(c).Height(theme.Px(28)).Shrink(0).PaddingX(theme.Px(10)).Gap(6).AlignItems(ui.Center).
 			Background(t.Fill1).BorderWidth(0, 0, 1, 0).BorderColor(t.Bd1).Children(func() {
 			kit.Ic(c, "code", kit.S12).TextColor(t.AcTx)
 			ui.Text(c, language).Grow(1).MinWidth(0).SingleLine().FontWeight(500).FontSize(theme.FsCap).TextColor(t.Tx2).Unselectable()
-			kit.Btn(c, "保存", kit.BtnOpt{Small: true, Variant: kit.BtnPri, Tip: "保存代码块 ⌘↩"}).OnClick(state.commit)
-			kit.Btn(c, "取消", kit.BtnOpt{Small: true, Variant: kit.BtnGhost, Tip: "取消编辑 Esc"}).OnClick(state.cancel)
 		})
 		lines := strings.Count(state.draft, "\n") + 1
 		height := clamp(float32(lines)*a.FlowMonoSize()*1.55+theme.Px(16), theme.Px(88), theme.Px(420))
@@ -136,16 +138,16 @@ func (a *App) documentCodeEditor(c *ui.Context, language string, state *mdCodeEd
 			Background(t.BG).BorderWidth(0).Font(theme.CodeFont()).FontSize(a.FlowMonoSize()).LineHeight(1.55).TabSize(4).
 			TextColor(t.Tx1).FocusRing(false)
 		in.OnTextKey(func(key ui.TextKey) bool {
-			switch {
-			case key.Key == ui.KeyEnter && key.Mods == ui.Cmd:
-				state.commit()
-				return true
-			case key.Key == ui.KeyEscape && key.Mods == 0:
+			if key.Key == ui.KeyEscape && key.Mods == 0 {
 				state.cancel()
+				state.commit()
 				return true
 			}
 			return false
 		})
+		if in.Changed() {
+			state.commit()
+		}
 		if state.focus {
 			state.focus = false
 			in.Focus()

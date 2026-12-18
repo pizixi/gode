@@ -29,7 +29,7 @@
     if (mode === 'error') return '<div class="draft-note" role="alert"><span class="grow">未能排版 Markdown，原文未修改。</span><button class="btn sm" data-action="md-retry">重试</button></div>';
     const code = (lang, text, pages = '') => {
       const body = codeEdit
-        ? `<div class="md-code-edit"><textarea aria-label="编辑代码块">${U.esc(text.replace(/<[^>]+>/g, ''))}</textarea><div class="f g1"><button class="btn sm ghost" data-action="md-inline-code-cancel">取消</button><button class="btn sm pri" data-action="md-inline-code-save">保存</button></div></div>`
+        ? `<div class="md-code-edit"><textarea aria-label="编辑代码块">${U.esc(text.replace(/<[^>]+>/g, ''))}</textarea></div>`
         : `${pages}<pre><code>${text}</code></pre>`;
       return `<section class="md-code-card" ${pages && !codeEdit ? 'data-large="1"' : ''}><header>${ic('code', 's12')}<strong>${lang}</strong><span class="grow"></span><button class="btn ghost sm" data-action="md-copy-code">复制</button></header>${body}</section>`;
     };

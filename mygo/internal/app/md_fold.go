@@ -159,7 +159,7 @@ func (a *App) hookMDFold(o *markdown.Options) {
 		lang := mdCodeLang(b.Info)
 		hl := a.mdCodeLines(lang, b.Code(), a.FlowMonoSize(), b.Open)
 		// 参照 BaoCode:纯文本块没有标题栏,复制钮悬停时浮在右上角;带语言的块有一条标题栏(语言名 + 悬停才出现的复制钮)
-		box := ui.Column(c).Background(t.Sunken).Radius(t.RLg()).Border(1, t.Bd1).Clip()
+		box := ui.Column(c).Background(t.Sunken).Clip()
 		hov := box.Hovered()
 		plain := codeBlockPlain(b.Info)
 		box.Children(func() {

@@ -25,8 +25,8 @@ func TestMarkdownManualReadOnly(t *testing.T) {
 	a.ide.openFile("docs/embed.md", true)
 	tt.Frame()
 	emb := a.ide.cur()
-	if emb.md.unsafe != "HTML" || !a.mdPreviewReadOnly(emb) {
-		t.Fatalf("HTML 应自动只读:%+v", emb.md)
+	if emb.md.unsafe != "" || a.mdPreviewReadOnly(emb) {
+		t.Fatalf("可投影 HTML 应进入可编辑混排预览:%+v", emb.md)
 	}
 	emb.md.readOnly = true
 	if !a.mdPreviewReadOnly(emb) {
