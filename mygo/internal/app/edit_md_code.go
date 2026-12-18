@@ -10,9 +10,9 @@ import (
 
 // mdCodeEdit 保存一个代码围栏的原位编辑状态，提交时只替换围栏正文。
 type mdCodeEdit struct {
-	key, source, draft string
-	active, focus      bool
-	commit, cancel     func()
+	key, source, original, draft string
+	active, focus                bool
+	commit, cancel               func()
 }
 
 func (a *App) mdBeginCodeEdit(tab *ideTab, md *mdState, segment *mdSeg, language, code string) {
@@ -24,8 +24,8 @@ func (a *App) mdBeginCodeEdit(tab *ideTab, md *mdState, segment *mdSeg, language
 		state = &mdCodeEdit{key: "md-code-edit-" + tab.id + "-" + itoa(segment.offset)}
 		segment.codeEdit = state
 	}
-	state.source, state.draft = segment.raw, code
-	state.active, state.focus = true, true
+	state.source, state.original, state.draft = segment.raw, code, code
+	state.active, state.focus = true, false
 	state.commit = func() { a.mdCommitCodeEdit(tab, md, segment, state) }
 	state.cancel = func() { a.mdCancelCodeEdit(state) }
 	uxLog.Info("开始编辑 Markdown 代码块", "path", tab.path, "language", language)
@@ -60,6 +60,7 @@ func (a *App) mdCommitCodeEdit(tab *ideTab, md *mdState, segment *mdSeg, state *
 		md.reader, md.viewReader, md.viewOptions, md.viewBase = nil, nil, nil, nil
 		uxLog.Info("保存 Markdown 代码块", "path", tab.path, "bytes", len(state.draft))
 	}
+	segment.codeEdit = nil
 	a.mdCancelCodeEdit(state)
 }
 
@@ -67,8 +68,8 @@ func (a *App) mdCancelCodeEdit(state *mdCodeEdit) {
 	if state == nil {
 		return
 	}
-	state.active, state.focus = false, false
-	state.commit, state.cancel = nil, nil
+	state.draft = state.original
+	state.active, state.focus = true, false
 	a.frameSoon()
 }
 

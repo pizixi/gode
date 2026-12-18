@@ -31,7 +31,7 @@
       const body = codeEdit
         ? `<div class="md-code-edit"><textarea aria-label="编辑代码块">${U.esc(text.replace(/<[^>]+>/g, ''))}</textarea><div class="f g1"><button class="btn sm ghost" data-action="md-inline-code-cancel">取消</button><button class="btn sm pri" data-action="md-inline-code-save">保存</button></div></div>`
         : `${pages}<pre><code>${text}</code></pre>`;
-      return `<section class="md-code-card" ${pages && !codeEdit ? 'data-large="1"' : ''}><header>${ic('code', 's12')}<strong>${lang}</strong><span class="grow"></span>${ib('edit', 'sm', '在源码中编辑此代码块', 'data-action="md-edit-code"')}${codeEdit ? '' : btn('预览中编辑', 'sm ghost', '', 'data-action="md-inline-code-edit"')}<button class="btn ghost sm" data-action="md-copy-code">复制</button></header>${body}</section>`;
+      return `<section class="md-code-card" ${pages && !codeEdit ? 'data-large="1"' : ''}><header>${ic('code', 's12')}<strong>${lang}</strong><span class="grow"></span><button class="btn ghost sm" data-action="md-copy-code">复制</button></header>${body}</section>`;
     };
     if (mode === 'large') {
       const source = IDE.longMarkdownCode, half = source.indexOf('\n', source.length / 2) + 1;

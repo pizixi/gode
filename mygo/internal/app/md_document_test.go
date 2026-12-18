@@ -64,20 +64,17 @@ func TestMarkdownRelativeImagesStayInOwningRoot(test *testing.T) {
 	}
 }
 
-func TestMarkdownCodeCardOpensItsSource(test *testing.T) {
+func TestMarkdownCodeBlockIsEditableInPreview(test *testing.T) {
 	app, tester := demoIDE(test)
 	app.ide.openFile("docs/guide.md", true)
 	tab := app.ide.cur()
 	app.setMdMode(tab, false)
 	source := tab.buf.String()
 	tester.Frame()
-	if tab.md == nil || !tester.HasText("Rust") || !tester.HasText("复制") || tab.dirty() {
-		test.Fatal("普通预览应直接显示语言和复制入口，不能写回文件")
+	if tab.md == nil || !tester.HasText("Rust") || !tester.HasText("保存") || tester.HasText("在源码中编辑此代码块") || tab.dirty() {
+		test.Fatal("预览应直接显示可编辑代码块，不应提供源码跳转按钮或提前写回文件")
 	}
-	if err := tester.Click("在源码中编辑此代码块"); err != nil {
-		test.Fatal(err)
-	}
-	if !app.mdSource(tab) || tab.st.Cursor() != strings.Index(source, "```rust") || tab.buf.String() != source {
-		test.Fatal("编辑代码应在原缓冲区定位到对应围栏")
+	if tab.buf.String() != source {
+		test.Fatal("代码块尚未保存时不应改写原缓冲区")
 	}
 }

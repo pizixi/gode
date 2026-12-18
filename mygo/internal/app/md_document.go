@@ -65,7 +65,7 @@ func (a *App) mdDocumentOptionsAt(tab *ideTab, md *mdState, sourceOffset int) *m
 			}
 		},
 	}
-	a.setDocumentCodeRenderer(options, nil, nil, nil)
+	a.setDocumentCodeRenderer(options, nil, nil)
 	if !sameImages {
 		_, document := mdDocumentRoot(a.ide.fs, tab.path)
 		md.images = &mdImageContext{key: new(byte), project: a.ide.fs, document: document, load: mdDocumentImages(a.ide.fs, tab.path)}
@@ -224,7 +224,7 @@ func (a *App) mdNativeSection(c *ui.Context, tab *ideTab, md *mdState, segment *
 			beginCodeEdit = func(language, code string) { a.mdBeginCodeEdit(tab, md, segment, language, code) }
 		}
 		codeEditState := func() *mdCodeEdit { return segment.codeEdit }
-		a.setDocumentCodeRenderer(segment.options, edit, beginCodeEdit, codeEditState)
+		a.setDocumentCodeRenderer(segment.options, beginCodeEdit, codeEditState)
 	}
 	if segment.options != nil {
 		base = segment.options
@@ -242,7 +242,7 @@ func codeCardLabel(language string) string {
 	return clipRunes(language, 32)
 }
 
-func (a *App) documentCodeCard(c *ui.Context, language string, edit, editCode func(), tools, body func()) {
+func (a *App) documentCodeCard(c *ui.Context, language string, tools, body func()) {
 	tokens := a.tk
 	card := ui.Column(c).MinWidth(0).FillWidth().Direction(ui.LeftToRight).Background(tokens.Sunken).
 		Border(1, tokens.Bd1).Radius(tokens.RMd()).Clip().Role(ui.RoleGroup).Label("代码块：" + language)
@@ -251,30 +251,22 @@ func (a *App) documentCodeCard(c *ui.Context, language string, edit, editCode fu
 			Background(tokens.Fill1).BorderWidth(0, 0, 1, 0).BorderColor(tokens.Bd1).Children(func() {
 			kit.Ic(c, "code", kit.S12).TextColor(tokens.Tx3)
 			ui.Text(c, language).Grow(1).MinWidth(0).SingleLine().FontWeight(500).FontSize(theme.FsCap).TextColor(tokens.Tx2).Unselectable()
-			if edit != nil {
-				kit.Ib(c, "edit", kit.IbOpt{Small: true, Tip: "在源码中编辑此代码块"}).OnClick(edit)
-			}
-			if editCode != nil {
-				kit.Btn(c, "编辑", kit.BtnOpt{Small: true, Variant: kit.BtnGhost, Tip: "在预览中编辑此代码块"}).OnClick(editCode)
-			}
 			tools()
 		})
 		body()
 	})
 }
 
-func (a *App) setDocumentCodeRenderer(options *markdown.Options, edit func(), beginCodeEdit func(language, code string), codeEditState func() *mdCodeEdit) {
-	startCodeEdit := func(language, code string) func() {
-		if beginCodeEdit == nil {
-			return nil
-		}
-		return func() { beginCodeEdit(language, code) }
-	}
-	editing := func(c *ui.Context, language string) bool {
-		if codeEditState == nil {
+func (a *App) setDocumentCodeRenderer(options *markdown.Options, beginCodeEdit func(language, code string), codeEditState func() *mdCodeEdit) {
+	editing := func(c *ui.Context, language, code string) bool {
+		if beginCodeEdit == nil || codeEditState == nil {
 			return false
 		}
 		state := codeEditState()
+		if state == nil {
+			beginCodeEdit(language, code)
+			state = codeEditState()
+		}
 		if state == nil || !state.active {
 			return false
 		}
@@ -282,15 +274,14 @@ func (a *App) setDocumentCodeRenderer(options *markdown.Options, edit func(), be
 		return true
 	}
 	options.CodeBlock = func(c *ui.Context, block *markdown.CodeBlockView) {
-		if editing(c, block.Language) {
-			return
-		}
-		editCode := startCodeEdit(block.Language, block.Code())
 		if isMermaidInfo(block.Info) {
-			a.foldMermaidBlock(c, block, editCode)
+			a.foldMermaidBlock(c, block)
 			return
 		}
-		a.documentCodeCard(c, codeCardLabel(block.Language), edit, editCode, func() {
+		if editing(c, block.Language, block.Code()) {
+			return
+		}
+		a.documentCodeCard(c, codeCardLabel(block.Language), func() {
 			if kit.Btn(c, "复制", kit.BtnOpt{Small: true, Tip: "复制完整代码"}).Clicked() {
 				a.copyOut(block.Code(), "代码")
 			}
@@ -313,12 +304,11 @@ func (a *App) setDocumentCodeRenderer(options *markdown.Options, edit func(), be
 			*page = codePage{source: raw, text: doc.Lines(index)}
 		}
 		box.Children(func() {
-			if editing(c, block.Language()) {
+			if editing(c, block.Language(), page.text) {
 				return
 			}
-			editCode := startCodeEdit(block.Language(), page.text)
 			shown, count := previewPart(page.text, page.part)
-			a.documentCodeCard(c, codeCardLabel(block.Language()), edit, editCode, func() {
+			a.documentCodeCard(c, codeCardLabel(block.Language()), func() {
 				kit.Btn(c, "复制", kit.BtnOpt{Small: true, Tip: "复制完整代码"}).OnClick(func() { a.copyOut(page.text, "代码") })
 			}, func() {
 				ui.Row(c).Gap(6).Padding(4, 10).AlignItems(ui.Center).Children(func() {

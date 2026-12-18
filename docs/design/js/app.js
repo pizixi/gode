@@ -181,7 +181,7 @@
   state.openText = params.get('file-open');
   state.tablePreview = params.get('table-preview');
   state.markdown = params.get('markdown');
-  state.mdCodeEdit = params.get('md-code-edit') === '1';
+  state.mdCodeEdit = params.get('md-code-edit') !== '0';
   state.mdDefault = params.get('md-default') === 'preview' ? 0 : 1;
   state.mdSource = state.markdown === 'source';
   if (state.mdSource) state.markdown = 'lines';
@@ -787,14 +787,14 @@
       case 'md-page-prev': state.mdPart = 0; break;
       case 'md-page-next': state.mdPart = 1; break;
       case 'md-inline-code-edit': state.mdCodeEdit = true; break;
-      case 'md-inline-code-cancel': state.mdCodeEdit = false; break;
-      case 'md-inline-code-save': state.mdCodeEdit = false; break;
+      case 'md-inline-code-cancel': state.mdCodeEdit = true; break;
+      case 'md-inline-code-save': state.mdCodeEdit = true; break;
       case 'md-edit-code': {
         const card = control.closest('.md-code-card');
         const language = card.querySelector('strong').textContent;
         const body = card.dataset.large ? IDE.longMarkdownCode : card.querySelector('code').textContent;
         state.mdSourceExample = `~~~${language === '纯文本' ? '' : language.toLowerCase()}\n${body}\n~~~`;
-        state.mdCodeEdit = false;
+        state.mdCodeEdit = true;
         state.mdSource = true; break;
       }
       case 'table-cell-open': state.tableCell = control.dataset.coords.split(':').map(Number); state.tablePart = 0; break;
@@ -830,7 +830,7 @@
             state.markdown = /\.(md|markdown|mdc)$/i.test(path) ? 'lines' : null;
             state.mdSource = !!state.mdDefault;
             state.mdSourceExample = null;
-            state.mdCodeEdit = false;
+            state.mdCodeEdit = true;
           }
           tree.opened = path === 'src/router.rs' ? '' : path;
           if (!tree.opened) state.treeFileOpen = true;

@@ -204,7 +204,7 @@ func (a *App) mdTableView(c *ui.Context, tb *ideTab, md *mdState, idx int, s *md
 							continue
 						}
 						a.mdCellTab(c, md, tbl, rr, cc, keyOf)
-						in := ui.TextInputBase(c.Key(key), p).Grow(weights[cc]).Basis(0).MinWidth(0).Height(a.mdCellHeight()).PaddingX(theme.Px(8)).FontSize(a.mdPreviewFontSize()).LineHeight(1.5).FocusRing(false)
+						in := ui.TextAreaBase(c.Key(key), p).Grow(weights[cc]).Basis(0).MinWidth(0).MinHeight(a.mdCellHeight()).Lines(1, 5).Padding(theme.Px(5), theme.Px(8)).FontSize(a.mdPreviewFontSize()).LineHeight(1.5).FocusRing(false)
 						if rr < 0 {
 							in.FontWeight(600)
 						}
@@ -232,7 +232,10 @@ func (a *App) mdTableView(c *ui.Context, tb *ideTab, md *mdState, idx int, s *md
 							changed = true
 							tbl.edited = true
 						}
-						if in.Submitted() { // ⏎:跳到下一行同列;已是最后一行就新增一行
+						in.OnTextKey(func(event ui.TextKey) bool {
+							if event.Key != ui.KeyEnter || event.Mods != 0 {
+								return false
+							}
 							if rr+1 < len(tbl.rows) {
 								md.mdGoCell(keyOf(rr+1, cc))
 								a.frameSoon()
@@ -242,7 +245,8 @@ func (a *App) mdTableView(c *ui.Context, tb *ideTab, md *mdState, idx int, s *md
 									md.mdGoCell(keyOf(len(tbl.rows)-1, cc))
 								})
 							}
-						}
+							return true
+						})
 						kit.CtxMenu(in, func(m *ui.Menu) { a.cellDetailItem(m, tb, *p); a.mdTableMenu(m, md, s, rr, cc) })
 					}
 					ui.Row(c).Width(theme.Px(mdDelW)).Shrink(0).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
