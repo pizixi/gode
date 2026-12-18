@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-	"gode/internal/kit"
 	"gode/internal/theme"
 )
 
@@ -124,20 +123,13 @@ func (a *App) documentCodeEditor(c *ui.Context, language string, state *mdCodeEd
 		return
 	}
 	t := a.tk
-	card := ui.Column(c).MinWidth(0).FillWidth().Direction(ui.LeftToRight).Background(t.Sunken).
-		Clip().Role(ui.RoleGroup).Label("编辑代码块：" + language)
-	card.Children(func() {
-		ui.Row(c).Height(theme.Px(28)).Shrink(0).PaddingX(theme.Px(10)).Gap(6).AlignItems(ui.Center).
-			Background(t.Fill1).BorderWidth(0, 0, 1, 0).BorderColor(t.Bd1).Children(func() {
-			kit.Ic(c, "code", kit.S12).TextColor(t.AcTx)
-			ui.Text(c, language).Grow(1).MinWidth(0).SingleLine().FontWeight(500).FontSize(theme.FsCap).TextColor(t.Tx2).Unselectable()
-		})
+	a.documentCodeCard(c, language, func() string { return state.draft }, func() {
 		lines := strings.Count(state.draft, "\n") + 1
 		size := a.mdPreviewFontSize()
 		height := clamp(float32(lines)*size*mdCodeLineHeight+theme.Px(16), theme.Px(88), theme.Px(420))
 		in := ui.TextArea(c.Key(state.key), &state.draft).Height(height).NoWrap().Padding(theme.Px(8), theme.Px(12)).
 			Background(t.BG).BorderWidth(0).Font(theme.CodeFont()).FontSize(size).LineHeight(mdCodeLineHeight).TabSize(4).
-			TextColor(t.Tx1).FocusRing(false)
+			TextColor(t.Tx1).FocusRing(false).Label("编辑代码块：" + language)
 		in.OnTextKey(func(key ui.TextKey) bool {
 			if key.Key == ui.KeyEscape && key.Mods == 0 {
 				state.cancel()

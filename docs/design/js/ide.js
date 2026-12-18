@@ -20,10 +20,17 @@
 
   IDE.mixedMarkdown = (mode, dark) => {
     const diagram = mode === 'mixed-missing' ? '<span class="md-image-note">示意图 · 图片不可用 <button class="btn sm" data-action="md-image-retry">重试</button></span>' : mode === 'mixed-loading' ? '<span class="md-image-note" role="status">示意图 · 正在载入图片…</span>' : `<svg viewBox="0 0 240 160" width="160" class="md-figure" role="img" aria-label="示意图"><rect width="240" height="160" rx="24" fill="${dark ? '#293653' : '#e8eeff'}"/><circle cx="84" cy="80" r="40" fill="#4f6bed"/><rect x="132" y="48" width="64" height="64" rx="12" fill="#f5a524"/></svg>`;
-    return `<article class="md-guide md-page md-mixed"><header><h1>交接手册</h1><p>适用于 <strong>所有维护者</strong> · <a href="#md-steps">操作步骤</a></p>${diagram}<div class="md-image-row"><a class="md-image-note" href="https://example.org/status" title="外部图片未加载 · 打开链接">服务状态</a><span class="md-image-note" title="外部图片未加载">文档版本</span></div></header><p class="md-align-end">维护组 · 交接记录</p><h2 id="md-steps">操作步骤</h2><ol><li>检查工作区。</li><li>核对变更记录。</li></ol><details ${mode === 'mixed-open' ? 'open' : ''}><summary>展开操作示例</summary><div class="md-code-card"><header>Shell</header><pre>git status --short</pre></div><details><summary>更多说明</summary><p>命令只读取当前状态。</p></details></details></article>`;
+    return `<article class="md-guide md-page md-mixed"><header><h1>交接手册</h1><p>适用于 <strong>所有维护者</strong> · <a href="#md-steps">操作步骤</a></p>${diagram}<div class="md-image-row"><a class="md-image-note" href="https://example.org/status" title="外部图片未加载 · 打开链接">服务状态</a><span class="md-image-note" title="外部图片未加载">文档版本</span></div></header><p class="md-align-end">维护组 · 交接记录</p><h2 id="md-steps">操作步骤</h2><ol><li>检查工作区。</li><li>核对变更记录。</li></ol><details ${mode === 'mixed-open' ? 'open' : ''}><summary>展开操作示例</summary>${mdCodeCard('Shell', 'git status --short', true)}<details><summary>更多说明</summary><p>命令只读取当前状态。</p></details></details></article>`;
   };
 
   IDE.longMarkdownCode = '保留缩进：\t这条记录包含完整的内容。\n'.repeat(210) + '最后一行\n';
+  function mdCodeCard(lang, text, codeEdit, pages = '') {
+    const body = codeEdit
+      ? `<div class="md-code-edit"><textarea aria-label="编辑代码块">${U.esc(text.replace(/<[^>]+>/g, ''))}</textarea></div>`
+      : `${pages}<pre><code>${text}</code></pre>`;
+    return `<section class="md-code-card" ${pages && !codeEdit ? 'data-large="1"' : ''}><header>${ic('code', 's12')}<strong>${lang}</strong><span class="grow"></span><button class="btn ghost sm" data-action="md-copy-code" title="复制完整代码">复制</button></header>${body}</section>`;
+  }
+
   IDE.markdownGuide = (mode, part, codeEdit = false) => {
     if (mode === 'loading') return '<div class="draft-note" role="status">正在排版 Markdown…</div>';
     if (mode === 'error') return '<div class="draft-note" role="alert"><span class="grow">未能排版 Markdown，原文未修改。</span><button class="btn sm" data-action="md-retry">重试</button></div>';
@@ -33,16 +40,11 @@
         : `<button class="btn ghost sm" style="float:right" data-action="md-edit-fragment" title="编辑此段">${ic('edit', 's12')}</button><p>见<a>项目手册</a>和脚注<sup>1</sup>。</p>`;
       return `<article class="md-page md-guide"><h1 contenteditable="true">引用与脚注</h1>${body}<hr><p>1. 引用在整篇文档中解析。</p></article>`;
     }
-    const code = (lang, text, pages = '') => {
-      const body = codeEdit
-        ? `<div class="md-code-edit"><textarea aria-label="编辑代码块">${U.esc(text.replace(/<[^>]+>/g, ''))}</textarea></div>`
-        : `${pages}<pre><code>${text}</code></pre>`;
-      return `<section class="md-code-card" ${pages && !codeEdit ? 'data-large="1"' : ''}><header>${ic('code', 's12')}<strong>${lang}</strong><span class="grow"></span><button class="btn ghost sm" data-action="md-copy-code">复制</button></header>${body}</section>`;
-    };
+    const code = (lang, text, pages) => mdCodeCard(lang, text, codeEdit, pages);
     if (mode === 'large') {
       const source = IDE.longMarkdownCode, half = source.indexOf('\n', source.length / 2) + 1;
       const pages = `<div class="dv-bar"><span>大代码块 · ${part + 1} / 2</span><button class="btn sm" data-action="md-page-prev" ${part ? '' : 'disabled'}>上一段</button><button class="btn sm" data-action="md-page-next" ${part ? 'disabled' : ''}>下一段</button></div>`;
-      return `<article class="md-page md-guide"><h1>长代码示例</h1>${code('纯文本', U.esc(part ? source.slice(half) : source.slice(0, half)), pages)}</article>`;
+      return `<article class="md-page md-guide"><h1>长代码示例</h1>${code('纯文本', U.esc(codeEdit ? source : part ? source.slice(half) : source.slice(0, half)), pages)}</article>`;
     }
     const example = code('Go', '<b>func</b> main() {\n\tfmt.Println(<em>"文档预览"</em>)\n}');
     return `<article class="md-page md-guide">${mode === 'empty' ? '<p class="t3">开始写点什么……</p>' : `<h1 contenteditable="true">项目手册</h1><p contenteditable="true">这是含有 <strong>粗体</strong>、<em>斜体</em>、<del>废弃说明</del>、<code>行内代码</code> 和<a href="#md-checklist">检查清单</a>的文档。</p><h2 contenteditable="true">快速开始</h2>${example}<h3 id="md-checklist" contenteditable="true">检查清单</h3><ol contenteditable="true"><li>准备环境<ul><li>安装工具</li></ul></li><li>启动项目</li></ol><p>☑ 完成配置　☐ 检查输出</p><blockquote>配置与示例可以一起阅读。</blockquote><aside><strong>提示</strong><p>窄分栏也可以横向查看完整代码行。</p></aside><hr><h2>其他格式</h2>${code('纯文本', '列一\t列二\n保留缩进、空行和标点。')}<p>公式保留 TeX 表达式；图片不可用时保留替代文字。</p>`}</article>`;

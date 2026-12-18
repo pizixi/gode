@@ -76,4 +76,15 @@ func TestMarkdownCodeBlockIsEditableInPreview(test *testing.T) {
 	if tab.buf.String() != source {
 		test.Fatal("代码块尚未保存时不应改写原缓冲区")
 	}
+	const body = "\tlet n = 1;\n\n\tlet next = n + 1;\n"
+	tab.buf.Set("~~~rust\n" + body + "~~~\n")
+	tester.Frame()
+	version := tab.buf.Version()
+	if err := tester.Click("复制"); err != nil {
+		test.Fatal(err)
+	}
+	tester.Frame()
+	if tester.Clipboard() != body || tab.buf.Version() != version || app.mdSource(tab) {
+		test.Fatal("编辑态复制应保留完整代码和缩进，排除围栏，并保持当前视图和文档版本")
+	}
 }
