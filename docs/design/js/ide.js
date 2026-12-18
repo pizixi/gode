@@ -26,7 +26,7 @@
   IDE.longMarkdownCode = '保留缩进：\t这条记录包含完整的内容。\n'.repeat(210) + '最后一行\n';
   function mdCodeCard(lang, text, codeEdit, pages = '') {
     const body = codeEdit
-      ? `<div class="md-code-edit"><textarea aria-label="编辑代码块">${U.esc(text.replace(/<[^>]+>/g, ''))}</textarea></div>`
+      ? `<div class="md-code-edit"><pre><code contenteditable="plaintext-only" spellcheck="false" aria-label="编辑代码块">${text}</code></pre></div>`
       : `${pages}<pre><code>${text}</code></pre>`;
     return `<section class="md-code-card" ${pages && !codeEdit ? 'data-large="1"' : ''}><header>${ic('code', 's12')}<strong>${lang}</strong><span class="grow"></span><button class="btn ghost sm" data-action="md-copy-code" title="复制完整代码">复制</button></header>${body}</section>`;
   }
@@ -46,7 +46,7 @@
       const pages = `<div class="dv-bar"><span>大代码块 · ${part + 1} / 2</span><button class="btn sm" data-action="md-page-prev" ${part ? '' : 'disabled'}>上一段</button><button class="btn sm" data-action="md-page-next" ${part ? 'disabled' : ''}>下一段</button></div>`;
       return `<article class="md-page md-guide"><h1>长代码示例</h1>${code('纯文本', U.esc(codeEdit ? source : part ? source.slice(half) : source.slice(0, half)), pages)}</article>`;
     }
-    const example = code('Go', '<b>func</b> main() {\n\tfmt.Println(<em>"文档预览"</em>)\n}');
+    const example = code('Go', '<b>func</b> <span class="md-fn">main</span>() {\n\tfmt.<span class="md-fn">Println</span>(<em>"文档预览"</em>)\n}');
     return `<article class="md-page md-guide">${mode === 'empty' ? '<p class="t3">开始写点什么……</p>' : `<h1 contenteditable="true">项目手册</h1><p contenteditable="true">这是含有 <strong>粗体</strong>、<em>斜体</em>、<del>废弃说明</del>、<code>行内代码</code> 和<a href="#md-checklist">检查清单</a>的文档。</p><h2 contenteditable="true">快速开始</h2>${example}<h3 id="md-checklist" contenteditable="true">检查清单</h3><ol contenteditable="true"><li>准备环境<ul><li>安装工具</li></ul></li><li>启动项目</li></ol><p>☑ 完成配置　☐ 检查输出</p><blockquote>配置与示例可以一起阅读。</blockquote><aside><strong>提示</strong><p>窄分栏也可以横向查看完整代码行。</p></aside><hr><h2>其他格式</h2>${code('纯文本', '列一\t列二\n保留缩进、空行和标点。')}<p>公式保留 TeX 表达式；图片不可用时保留替代文字。</p>`}</article>`;
   };
 

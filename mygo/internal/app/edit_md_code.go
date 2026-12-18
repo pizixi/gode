@@ -4,76 +4,53 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 	"gode/internal/theme"
 )
 
-// mdCodeEdit 保存一个代码围栏的原位编辑状态，提交时只替换围栏正文。
+// 每个围栏持有独立的编辑器，跨帧保留词法状态、选区、滚动位置和撤销记录。
+// version 只记录已同步到外层 Markdown 的代码版本。
 type mdCodeEdit struct {
-	key, source, original, draft string
-	active, focus                bool
-	commit, cancel               func()
+	view    editor.State
+	version uint64
 }
 
-func (a *App) mdBeginCodeEdit(tab *ideTab, md *mdState, segment *mdSeg, language, code string) {
-	if !md.canEdit(tab) {
-		return
-	}
+func (a *App) mdCommitCodeEdit(tab *ideTab, md *mdState, segment *mdSeg) {
 	state := segment.codeEdit
-	if state == nil {
-		state = &mdCodeEdit{key: "md-code-edit-" + tab.id + "-" + itoa(segment.offset)}
-		segment.codeEdit = state
-	}
-	state.source, state.original, state.draft = segment.raw, code, code
-	state.active, state.focus = true, false
-	state.commit = func() { a.mdCommitCodeEdit(tab, md, segment, state) }
-	state.cancel = func() { a.mdCancelCodeEdit(state) }
-	uxLog.Info("开始编辑 Markdown 代码块", "path", tab.path, "language", language)
-	a.frameSoon()
-}
-
-func (a *App) mdCommitCodeEdit(tab *ideTab, md *mdState, segment *mdSeg, state *mdCodeEdit) {
-	if state == nil || !state.active {
-		return
-	}
-	if !md.canEdit(tab) {
-		a.mdCancelCodeEdit(state)
+	buffer := state.view.Buffer
+	version := buffer.Version()
+	if version == state.version || !md.canEdit(tab) {
 		return
 	}
 	start := len(md.front) + segment.offset
-	source := tab.buf.String()
-	if start < 0 || start+len(state.source) > len(source) || source[start:start+len(state.source)] != state.source {
+	end := start + len(segment.raw)
+	if start < 0 || end > tab.buf.Len() || tab.buf.Slice(start, end) != segment.raw {
 		a.toast = "代码块已被修改，请重新进入编辑"
-		a.mdCancelCodeEdit(state)
+		md.loaded = false
+		a.frameSoon()
 		return
 	}
-	replacement, ok := mdReplaceCodeBody(state.source, state.draft)
+	replacement, ok := mdReplaceCodeBody(segment.raw, buffer.String())
 	if !ok {
 		a.toast = "无法识别代码围栏，请切到源码编辑"
 		return
 	}
-	if replacement == state.source {
+	state.version = version
+	if replacement == segment.raw {
 		return
+	}
+	tab.buf.Edit(editor.Edit{Start: start, End: end, Text: replacement})
+	delta := len(replacement) - len(segment.raw)
+	for _, other := range md.segs {
+		if other.offset > segment.offset {
+			other.offset += delta
+		}
 	}
 	segment.raw = replacement
 	segment.native = replacement + segment.post
 	segment.dirty = true
-	updated := md.front + md.segsText()
-	if updated != source {
-		tab.buf.Set(updated)
-		md.ver = tab.buf.Version()
-		md.edited = true
-		uxLog.Info("写入 Markdown 代码块", "path", tab.path, "bytes", len(state.draft))
-	}
-	state.source, state.original = replacement, state.draft
-}
-
-func (a *App) mdCancelCodeEdit(state *mdCodeEdit) {
-	if state == nil {
-		return
-	}
-	state.draft = state.original
-	state.active, state.focus = true, false
-	a.frameSoon()
+	md.ver, md.edited = tab.buf.Version(), true
+	uxLog.Debug("写入 Markdown 代码块", "path", tab.path, "bytes", buffer.Len())
 }
 
 // mdReplaceCodeBody 保留原围栏和语言信息，只替换代码正文。
@@ -118,32 +95,40 @@ func mdReplaceCodeBody(raw, draft string) (string, bool) {
 	return "", false
 }
 
-func (a *App) documentCodeEditor(c *ui.Context, language string, state *mdCodeEdit) {
-	if state == nil {
-		return
+func (a *App) mdCodeHeight(lines int) float32 {
+	height := float32(lines) * a.mdPreviewFontSize() * mdCodeLineHeight
+	return clamp(height+theme.Px(16), theme.Px(88), theme.Px(420))
+}
+
+func (a *App) documentCodeEditor(c *ui.Context, tab *ideTab, md *mdState, segment *mdSeg, language string, code func() string) bool {
+	if segment == nil || !md.canEdit(tab) {
+		return false
 	}
-	t := a.tk
-	a.documentCodeCard(c, language, func() string { return state.draft }, func() {
-		lines := strings.Count(state.draft, "\n") + 1
-		size := a.mdPreviewFontSize()
-		height := clamp(float32(lines)*size*mdCodeLineHeight+theme.Px(16), theme.Px(88), theme.Px(420))
-		in := ui.TextArea(c.Key(state.key), &state.draft).Height(height).NoWrap().Padding(theme.Px(8), theme.Px(12)).
-			Background(t.BG).BorderWidth(0).Font(theme.CodeFont()).FontSize(size).LineHeight(mdCodeLineHeight).TabSize(4).
-			TextColor(t.Tx1).FocusRing(false).Label("编辑代码块：" + language)
-		in.OnTextKey(func(key ui.TextKey) bool {
-			if key.Key == ui.KeyEscape && key.Mods == 0 {
-				state.cancel()
-				state.commit()
-				return true
-			}
+	label := codeCardLabel(language)
+	if segment.codeEdit == nil {
+		if _, ok := mdReplaceCodeBody(segment.raw, ""); !ok {
 			return false
+		}
+		buffer := editor.NewBuffer(code())
+		buffer.SetLanguage(mdCodeLang(language))
+		segment.codeEdit = &mdCodeEdit{
+			version: buffer.Version(),
+			view: editor.State{
+				Buffer: buffer, Label: "编辑代码块：" + label,
+				TabSize: 4, LineHeight: mdCodeLineHeight, LineNumbers: editor.LineNumbersOff,
+				NoFolding: true, NoIndentGuides: true, NoActiveLine: true, NoScrollPastEnd: true,
+			},
+		}
+	}
+	view := &segment.codeEdit.view
+	view.Theme = segment.options.Theme.CodeColors
+	view.Font = codeUIFont(a.mdPreviewFontSize())
+	a.documentCodeCard(c, label, view.Buffer.String, func() {
+		height := a.mdCodeHeight(view.Buffer.LineCount())
+		ui.Column(c).FillWidth().MinWidth(0).Height(height).Padding(theme.Px(8), theme.Px(12)).Background(a.tk.BG).Clip().Children(func() {
+			editor.View(c.Key("md-code-edit"), view).Fill()
 		})
-		if in.Changed() {
-			state.commit()
-		}
-		if state.focus {
-			state.focus = false
-			in.Focus()
-		}
+		a.mdCommitCodeEdit(tab, md, segment)
 	})
+	return true
 }

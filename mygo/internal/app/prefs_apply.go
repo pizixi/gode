@@ -113,28 +113,34 @@ func (a *App) applyEditorPrefs(tb *ideTab) {
 			st.Theme = &th
 		}
 	}
-	// 语法高亮关闭:词法着色全部取正文色(语言仍在,注释 / 括号 / 缩进行为不受影响)
-	if !a.prefs.Bool(pEdSyntax, true) {
-		if st.Theme == nil {
-			st.Theme = a.editorTheme()
-		}
-		// 不能置零:库会把零值颜色补成它自带的默认主题色,所以逐项显式写成正文色
-		var plain [len(st.Theme.Tokens)]editor.TokenStyle
-		for k := range plain {
-			plain[k] = editor.TokenStyle{Color: st.Theme.Text}
-		}
-		if st.Theme.Tokens != plain {
-			th := *st.Theme
-			th.Tokens = plain
-			st.Theme = &th
-		}
-	}
+	st.Theme = a.editorSyntaxTheme(st.Theme)
 	switch a.prefs.Int(pScrollbar, 1) {
 	case kit.ScrollbarAlways:
 		st.KeepScrollbars = true
 	default:
 		st.KeepScrollbars = false
 	}
+}
+
+// 源码和 Markdown 代码块共用语法高亮偏好。关闭着色时仍使用语言的缩进和括号规则。
+func (a *App) editorSyntaxTheme(base *editor.Theme) *editor.Theme {
+	if a.prefs.Bool(pEdSyntax, true) {
+		return base
+	}
+	if base == nil {
+		base = a.editorTheme()
+	}
+	// 零值会被库补成默认语法色，需逐项指定正文色。
+	var plain [len(base.Tokens)]editor.TokenStyle
+	for k := range plain {
+		plain[k] = editor.TokenStyle{Color: base.Text}
+	}
+	if base.Tokens == plain {
+		return base
+	}
+	th := *base
+	th.Tokens = plain
+	return &th
 }
 
 // autosave 自动保存:「延时」= 最后一次修改 1.5 秒后写盘;「失焦」= 切到别的标签时写盘。

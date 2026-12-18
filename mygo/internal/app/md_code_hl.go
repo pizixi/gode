@@ -23,7 +23,8 @@ func mdCodeLang(info string) *editor.Language {
 	if len(f) == 0 {
 		return nil
 	}
-	l := editor.LanguageNamed(strings.TrimPrefix(strings.Split(f[0], "{")[0], "."))
+	name, _, _ := strings.Cut(strings.Trim(f[0], "{}"), "{")
+	l := editor.LanguageNamed(strings.TrimPrefix(name, "."))
 	if l == nil || l.Tokenizer == nil {
 		return nil
 	}
@@ -34,7 +35,7 @@ func mdCodeLang(info string) *editor.Language {
 // 参数 lang 是围栏语言,code 是代码正文,size 是等宽字号,live 为真表示块还在流式写入(不进缓存)。
 // 返回值:语言不认识时为 nil。词法状态跨行延续,所以多行注释 / 多行字符串能正确着色。
 func (a *App) mdCodeLines(lang *editor.Language, code string, size float32, live bool) [][]ui.Span {
-	if lang == nil {
+	if lang == nil || !a.prefs.Bool(pEdSyntax, true) {
 		return nil
 	}
 	key := fmt.Sprintf("%s|%v|%v", a.pal.ID, a.tk.Ac, size)

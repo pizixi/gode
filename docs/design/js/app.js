@@ -786,7 +786,7 @@
     switch (id) {
       case 'md-copy-code': {
         const card = control.closest('.md-code-card');
-        const code = card.dataset.large ? IDE.longMarkdownCode : card.querySelector('textarea')?.value ?? card.querySelector('code').textContent;
+        const code = card.dataset.large ? IDE.longMarkdownCode : card.querySelector('code').innerText;
         navigator.clipboard?.writeText(code).then(() => { control.textContent = '已复制'; }).catch(() => { control.textContent = '可选择代码复制'; });
         return;
       }

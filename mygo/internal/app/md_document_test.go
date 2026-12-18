@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/ui/editor"
 	"gode/internal/workspace"
 )
 
@@ -76,9 +77,20 @@ func TestMarkdownCodeBlockIsEditableInPreview(test *testing.T) {
 	if tab.buf.String() != source {
 		test.Fatal("代码块尚未保存时不应改写原缓冲区")
 	}
-	const body = "\tlet n = 1;\n\n\tlet next = n + 1;\n"
-	tab.buf.Set("~~~rust\n" + body + "~~~\n")
+	const fence = "~~~rust title=example.rs\n"
+	const tail = "~~~\n\n后面的段落\n"
+	tab.buf.Set(fence + "let n = 1;\n" + tail)
 	tester.Frame()
+	code := tab.md.segs[0].codeEdit
+	if code == nil || code.view.Buffer.Language() != editor.LanguageNamed("rust") || code.view.Theme.Tokens[editor.TokenKeyword].Color != app.tk.SynKw {
+		test.Fatal("可编辑围栏应使用 Rust 词法器和当前主题的关键字颜色")
+	}
+	const body = "\tlet n = 1;\n\n\tlet next = n + 1;\n"
+	code.view.Buffer.Set(body)
+	tester.Frame()
+	if tab.buf.String() != fence+body+tail {
+		test.Fatal("代码高亮和编辑应保留围栏参数及后续段落")
+	}
 	version := tab.buf.Version()
 	if err := tester.Click("复制"); err != nil {
 		test.Fatal(err)

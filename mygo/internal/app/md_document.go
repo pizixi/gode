@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/markdown/parser"
 	"gode/internal/kit"
@@ -30,7 +29,7 @@ func (a *App) mdDocumentOptionsAt(tab *ideTab, md *mdState, sourceOffset int) *m
 	look := *base.Theme
 	look.Font = "system-ui"
 	look.BlockSpacing, look.ItemSpacing = .8, .24
-	look.CodeColors, look.CodeBlockPadding = a.editorTheme(), .85
+	look.CodeColors, look.CodeBlockPadding = a.editorSyntaxTheme(a.editorTheme()), .85
 	look.Rule, look.Checkbox = a.tk.Bd1, a.tk.AcTx
 	look.TableStripe = a.tk.Tx1.Alpha(.025)
 	for level, size := range mdHeadingScale {
@@ -61,7 +60,7 @@ func (a *App) mdDocumentOptionsAt(tab *ideTab, md *mdState, sourceOffset int) *m
 			}
 		},
 	}
-	a.setDocumentCodeRenderer(options, nil, nil)
+	a.setDocumentCodeRenderer(options, tab, md, nil)
 	if !sameImages {
 		_, document := mdDocumentRoot(a.ide.fs, tab.path)
 		md.images = &mdImageContext{key: new(byte), project: a.ide.fs, document: document, load: mdDocumentImages(a.ide.fs, tab.path)}
@@ -105,11 +104,15 @@ func (a *App) mdDocumentOptionsAt(tab *ideTab, md *mdState, sourceOffset int) *m
 		if reader != nil && root && md.canEdit(tab) {
 			if i, ok := reader.blocks[block.Start]; ok {
 				s := md.segs[i]
+				if s.code && block.Kind == parser.CodeBlock || s.table && block.Kind == parser.Table {
+					a.mdSegment(c, tab, md, i)
+					return true
+				}
 				if s.markup || s.doc != nil && layout != nil && mdTextAlign(layout.alignAt(block.Start)) != ui.Start {
 					if a.mdFragmentEditor(c, tab, md, i) {
 						return true
 					}
-				} else if s.doc != nil || s.code && block.Kind == parser.CodeBlock || s.table && block.Kind == parser.Table {
+				} else if s.doc != nil {
 					a.mdSegment(c, tab, md, i)
 					return true
 				}
@@ -165,9 +168,6 @@ func (a *App) mdFragmentEditor(c *ui.Context, tab *ideTab, md *mdState, index in
 	}
 	in := ui.TextArea(c.Key("md-fragment-"+tab.id+"-"+itoa(index)), &s.raw).FillWidth().Lines(1, 12).
 		FontSize(a.mdPreviewFontSize()).LineHeight(mdTextLineHeight).Padding(6, 8).Label("编辑 Markdown 区块")
-	if s.code {
-		in.Font(theme.CodeFont()).LineHeight(mdCodeLineHeight).TabSize(4).NoWrap()
-	}
 	in.OnTextKey(func(event ui.TextKey) bool {
 		if event.Key != ui.KeyEscape || event.Mods != 0 {
 			return false
@@ -255,9 +255,6 @@ func (a *App) mdNativeSection(c *ui.Context, tab *ideTab, md *mdState, segment *
 		if tab.md != md || tab.st == nil || md.ver != tab.buf.Version() {
 			return
 		}
-		if segment.codeEdit != nil && segment.codeEdit.active {
-			a.mdCancelCodeEdit(segment.codeEdit)
-		}
 		offset := len(md.front) + segment.offset
 		if offset > tab.buf.Len() {
 			return
@@ -267,6 +264,11 @@ func (a *App) mdNativeSection(c *ui.Context, tab *ideTab, md *mdState, segment *
 		a.focusEditor = tab
 	}
 	box := ui.Column(c).FillWidth().MinWidth(0).Margin(theme.Px(4), 0)
+	// 长文档中推迟创建屏外代码编辑器，按实际字号和行数为代码卡预留空间。
+	if segment.code && segment.markup && segment.codeEdit == nil && !box.InViewMargin(theme.Px(240)) {
+		box.Height(theme.Px(28) + a.mdCodeHeight(strings.Count(segment.raw, "\n")))
+		return
+	}
 	if !segment.code {
 		kit.CtxMenu(box, func(menu *ui.Menu) {
 			if menuItem(menu, "在源码中编辑此块").Chosen() {
@@ -277,12 +279,7 @@ func (a *App) mdNativeSection(c *ui.Context, tab *ideTab, md *mdState, segment *
 	if segment.code && segment.base != base {
 		segment.base = base
 		segment.options = &markdown.Options{Theme: base.Theme, Extensions: base.Extensions}
-		var beginCodeEdit func(language, code string)
-		if _, ok := mdReplaceCodeBody(segment.raw, ""); ok {
-			beginCodeEdit = func(language, code string) { a.mdBeginCodeEdit(tab, md, segment, language, code) }
-		}
-		codeEditState := func() *mdCodeEdit { return segment.codeEdit }
-		a.setDocumentCodeRenderer(segment.options, beginCodeEdit, codeEditState)
+		a.setDocumentCodeRenderer(segment.options, tab, md, segment)
 	}
 	if segment.options != nil {
 		base = segment.options
@@ -294,7 +291,7 @@ func codeCardLabel(language string) string {
 	if codeBlockPlain(language) {
 		return "纯文本"
 	}
-	if known := editor.LanguageNamed(language); known != nil {
+	if known := mdCodeLang(language); known != nil {
 		return known.Name
 	}
 	return clipRunes(language, 32)
@@ -320,28 +317,13 @@ func (a *App) documentCodeCard(c *ui.Context, language string, code func() strin
 	})
 }
 
-func (a *App) setDocumentCodeRenderer(options *markdown.Options, beginCodeEdit func(language, code string), codeEditState func() *mdCodeEdit) {
-	editing := func(c *ui.Context, language string, code func() string) bool {
-		if beginCodeEdit == nil || codeEditState == nil {
-			return false
-		}
-		state := codeEditState()
-		if state == nil {
-			beginCodeEdit(language, code())
-			state = codeEditState()
-		}
-		if state == nil || !state.active {
-			return false
-		}
-		a.documentCodeEditor(c, codeCardLabel(language), state)
-		return true
-	}
+func (a *App) setDocumentCodeRenderer(options *markdown.Options, tab *ideTab, md *mdState, segment *mdSeg) {
 	options.CodeBlock = func(c *ui.Context, block *markdown.CodeBlockView) {
 		if isMermaidInfo(block.Info) {
 			a.foldMermaidBlock(c, block)
 			return
 		}
-		if editing(c, block.Language, block.Code) {
+		if a.documentCodeEditor(c, tab, md, segment, block.Language, block.Code) {
 			return
 		}
 		a.documentCodeCard(c, codeCardLabel(block.Language), block.Code, func() {
@@ -353,6 +335,9 @@ func (a *App) setDocumentCodeRenderer(options *markdown.Options, beginCodeEdit f
 		if block.Kind != parser.CodeBlock || block.End-block.Start <= 32<<10 && doc.LineCount(index) <= 160 {
 			return false
 		}
+		if a.documentCodeEditor(c, tab, md, segment, block.Language(), func() string { return doc.Lines(index) }) {
+			return true
+		}
 		box := ui.Column(c).MinWidth(0).FillWidth()
 		type codePage struct {
 			source, text string
@@ -363,12 +348,8 @@ func (a *App) setDocumentCodeRenderer(options *markdown.Options, beginCodeEdit f
 			*page = codePage{source: raw, text: doc.Lines(index)}
 		}
 		box.Children(func() {
-			code := func() string { return page.text }
-			if editing(c, block.Language(), code) {
-				return
-			}
 			shown, count := previewPart(page.text, page.part)
-			a.documentCodeCard(c, codeCardLabel(block.Language()), code, func() {
+			a.documentCodeCard(c, codeCardLabel(block.Language()), func() string { return page.text }, func() {
 				ui.Row(c).Gap(6).Padding(4, 10).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, "大代码块 · "+itoa(page.part+1)+" / "+itoa(count)).FontSize(theme.FsCap).TextColor(a.tk.Tx3)
 					kit.Btn(c, "上一段", kit.BtnOpt{Small: true, Disabled: page.part == 0}).OnClick(func() { page.part = max(0, page.part-1) })
@@ -376,7 +357,15 @@ func (a *App) setDocumentCodeRenderer(options *markdown.Options, beginCodeEdit f
 				})
 				kit.XYScroll(c).Key("md-code-page-" + itoa(page.part)).MinWidth(0).MaxHeight(theme.Px(360)).Children(func() {
 					ui.Column(c).Shrink(0).Padding(theme.Px(8), theme.Px(12)).Selectable().Children(func() {
-						ui.Text(c, shown).NoWrap().Font(theme.CodeFont()).FontSize(a.mdPreviewFontSize()).TabSize(4).LineHeight(mdCodeLineHeight)
+						size := a.mdPreviewFontSize()
+						lines := a.mdCodeLines(mdCodeLang(block.Language()), shown, size, false)
+						if lines == nil {
+							ui.Text(c, shown).NoWrap().Font(theme.CodeFont()).FontSize(size).TabSize(4).LineHeight(mdCodeLineHeight)
+							return
+						}
+						for _, line := range lines {
+							ui.RichText(c, line...).NoWrap().FontSize(size).TabSize(4).LineHeight(mdCodeLineHeight)
+						}
 					})
 				})
 			})
