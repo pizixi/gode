@@ -187,7 +187,7 @@ func (tab *ideTab) currentWordHighlights() *wordHighlights {
 	}
 	word := ""
 	if cursor >= 0 {
-		word, _, _ = wordAtSnapshot(text, cursor)
+		word = wordAtCursor(text, cursor)
 		if len(word) < 2 || symbols.IsKeyword(word) {
 			word = ""
 		}
@@ -201,6 +201,20 @@ func (tab *ideTab) currentWordHighlights() *wordHighlights {
 		marks.collect(text)
 	}
 	return marks
+}
+
+// wordAtCursor 只在光标位于单词内部时返回单词。
+// wordAtSnapshot 为了支持点击单词末尾,会把光标前的单词也算进去;
+// 同词高亮在编辑时应避免把光标刚离开的文本继续染色。
+func wordAtCursor(text editor.Snapshot, cursor int) string {
+	if cursor < 0 || cursor >= text.Len() {
+		return ""
+	}
+	if next := text.Slice(cursor, cursor+1); len(next) == 0 || !symbols.IsWordByte(next[0]) {
+		return ""
+	}
+	word, _, _ := wordAtSnapshot(text, cursor)
+	return word
 }
 
 func (marks *wordHighlights) collect(text editor.Snapshot) {

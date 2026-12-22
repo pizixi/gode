@@ -221,6 +221,19 @@ func TestWordHighlightsShareAndInvalidate(test *testing.T) {
 	}
 }
 
+func TestWordHighlightsDoNotKeepWordBeforeCursor(test *testing.T) {
+	buffer := editor.NewBuffer("name next")
+	tab := &ideTab{buf: buffer, st: &editor.State{Buffer: buffer}}
+	tab.st.Select(len("name"), len("name"))
+	if marks := tab.currentWordHighlights(); len(marks.starts) != 0 {
+		test.Fatalf("光标在单词末尾时不应继续高亮前一个单词：%v", marks.starts)
+	}
+	tab.st.Select(len("name "), len("name "))
+	if marks := tab.currentWordHighlights(); !slices.Equal(marks.starts, []int{5}) {
+		test.Fatalf("光标进入下一个单词后应恢复整词高亮：%v", marks.starts)
+	}
+}
+
 func TestWordHighlightsBoundDenseLines(test *testing.T) {
 	text := editor.NewBuffer(strings.Repeat("item ", 20000) + "\n" + strings.Repeat("item\n", minimapMarkLines)).Snapshot()
 	marks := wordHighlights{word: "item"}
