@@ -204,16 +204,16 @@ func (tab *ideTab) currentWordHighlights() *wordHighlights {
 }
 
 // wordAtCursor 只在光标位于单词内部时返回单词。
-// wordAtSnapshot 为了支持点击单词末尾,会把光标前的单词也算进去;
+// wordAtSnapshot 在分隔符处会把光标前的单词也算进去,需要用词尾偏移排除它。
 // 同词高亮在编辑时应避免把光标刚离开的文本继续染色。
 func wordAtCursor(text editor.Snapshot, cursor int) string {
 	if cursor < 0 || cursor >= text.Len() {
 		return ""
 	}
-	if next := text.Slice(cursor, cursor+1); len(next) == 0 || !symbols.IsWordByte(next[0]) {
+	word, _, end := wordAtSnapshot(text, cursor)
+	if cursor >= end {
 		return ""
 	}
-	word, _, _ := wordAtSnapshot(text, cursor)
 	return word
 }
 
