@@ -210,12 +210,14 @@ func (a *App) mdTableView(c *ui.Context, tb *ideTab, md *mdState, idx int, s *md
 	tbl := s.tbl
 	weights := mdColWeights(tbl)
 	base := "mdt-" + tb.id + "-" + itoa(idx)
-	minCol := max(theme.Px(96), a.mdPreviewFontSize()*6)
+	minCol := max(theme.Px(110), a.mdPreviewFontSize()*6)
 	minGrid := float32(tbl.cols())*minCol + theme.Px(mdTableToolsW) + 2
 	box := ui.Column(c.Key(base)).FillWidth().MinWidth(0).Margin(8, 0, 10, 0).Shrink(0).Gap(6)
+	// 横向滚动区内没有可供百分比宽度参考的上限，按外层正文宽度分配各列。
+	gridW := max(minGrid, box.LayoutBounds().W)
 	box.Children(func() {
 		kit.HScroll(c).Key(base + "-scroll").MinWidth(0).Shrink(0).Children(func() {
-			ui.Column(c).FillWidth().MinWidth(minGrid).Shrink(0).Radius(t.RSm()).Border(1, t.Bd2).Clip().Children(func() {
+			ui.Column(c).Width(gridW).Shrink(0).Radius(t.RSm()).Border(1, t.Bd2).Clip().Children(func() {
 				for r := -1; r < len(tbl.rows); r++ {
 					row := ui.Row(c).MinHeight(a.mdCellHeight()).Shrink(0).AlignItems(ui.Stretch)
 					if r < 0 {

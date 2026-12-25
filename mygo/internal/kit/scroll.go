@@ -12,7 +12,8 @@ type ScrollBuilder struct {
 	horiz                                                     bool
 	vert                                                      bool
 	both                                                      bool
-	grow                                                      float32
+	grow, shrink                                              float32
+	shrinkOn                                                  bool
 	minH                                                      float32
 	maxH                                                      float32
 	minW, width, height                                       float32
@@ -70,7 +71,11 @@ func (b *ScrollBuilder) Grow(v float32) *ScrollBuilder {
 	return b
 }
 
-func (b *ScrollBuilder) Shrink(v float32) *ScrollBuilder { b.grow, b.growOn = v, true; return b }
+func (b *ScrollBuilder) Shrink(v float32) *ScrollBuilder {
+	b.shrink, b.shrinkOn = v, true
+	return b
+}
+
 func (b *ScrollBuilder) MinHeight(v float32) *ScrollBuilder {
 	b.minH, b.minHOn = v, true
 	return b
@@ -129,6 +134,9 @@ func (b *ScrollBuilder) buildScroll() ui.Element {
 	}
 	if b.growOn {
 		el = el.Grow(b.grow)
+	}
+	if b.shrinkOn {
+		el = el.Shrink(b.shrink)
 	}
 	if b.minHOn {
 		el = el.MinHeight(b.minH)

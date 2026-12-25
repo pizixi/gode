@@ -131,6 +131,132 @@ func TestMdTableCellKeepsSource(t *testing.T) {
 	}
 }
 
+// Find 也能找到被裁掉的文字，必须检查在滚动区内真正可见的矩形。
+func visibleMdTablePart(t *testing.T, tt *ui.Tester, name string) ui.Rect {
+	t.Helper()
+	b, ok := tt.Find(name)
+	if !ok || b.W <= 0 || b.H <= 0 {
+		t.Fatalf("表格中的 %q 不可见，区域 %+v", name, b)
+	}
+	return b
+}
+
+func TestMdTableVisibleCells(t *testing.T) {
+	a, tt := demoIDE(t)
+	a.ide.openFile("docs/api.md", true)
+	tab := a.ide.cur()
+	a.setMdMode(tab, false)
+	tt.Frame()
+	for _, width := range []int{1280, 820, 1180} {
+		tt.SetSize(width, 800)
+		head := visibleMdTablePart(t, tt, "方法")
+		first := visibleMdTablePart(t, tt, "GET")
+		last := visibleMdTablePart(t, tt, "新建用户")
+		tools := visibleMdTablePart(t, tt, "添加行")
+		if head.Y+head.H > first.Y || first.Y+first.H > last.Y || last.Y+last.H > tools.Y {
+			t.Fatalf("表头、数据行和操作栏重叠 %+v %+v %+v %+v", head, first, last, tools)
+		}
+		body := visibleMdTablePart(t, tt, "Markdown 文档")
+		copyBtn := visibleMdTablePart(t, tt, "复制为 Markdown")
+		if copyBtn.X+copyBtn.W < body.X+body.W-a.mdCellHeight() {
+			t.Fatalf("表格应铺满正文，正文 %+v，右上角复制按钮 %+v", body, copyBtn)
+		}
+	}
+	original := tab.buf.String()
+	first := visibleMdTablePart(t, tt, "GET")
+	tt.ClickAt(first.X+first.W/2, first.Y+first.H/2)
+	if n, ok := tt.Access("表格第 2 行第 1 列"); !ok || !n.Focused || n.Offscreen {
+		t.Fatalf("点首格应进入编辑，输入框 %+v", n)
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("PATCH")
+	if tab.buf.String() != strings.Replace(original, "GET", "PATCH", 1) {
+		t.Fatalf("单元格输入应只修改原文中对应位置，得到 %q", tab.buf.String())
+	}
+	tt.Key(0, ui.KeyEscape)
+	visibleMdTablePart(t, tt, "GET")
+	if tab.buf.String() != original {
+		t.Fatal("取消编辑应恢复原文")
+	}
+}
+
+func TestMdTableHorizontalScroll(t *testing.T) {
+	a, tt := demoIDE(t)
+	tt.SetSize(820, 700)
+	a.ide.openFile("docs/table-wide.md", true)
+	a.setMdMode(a.ide.cur(), false)
+	tt.Frame()
+	first := visibleMdTablePart(t, tt, "服务端")
+	before := visibleMdTablePart(t, tt, "添加列")
+	if end, ok := tt.Find("复制为 Markdown"); !ok || end.W > 0 {
+		t.Fatal("宽表的末列应位于视口外")
+	}
+	tt.Scroll(first.X+first.W/2, first.Y+first.H/2, 2000, 0)
+	visibleMdTablePart(t, tt, "复制为 Markdown")
+	visibleMdTablePart(t, tt, "main")
+	if after := visibleMdTablePart(t, tt, "添加列"); after != before {
+		t.Fatalf("横向滚动不应带走工具栏 %+v -> %+v", before, after)
+	}
+}
+
+func TestMdTableWrappedRow(t *testing.T) {
+	a, tt := demoIDE(t)
+	tt.SetSize(820, 700)
+	a.ide.openFile("docs/api.md", true)
+	tab := a.ide.cur()
+	long := strings.Repeat("这段说明需要换行", 7)
+	tab.buf.Set(strings.Replace(tab.buf.String(), "用户列表", long, 1))
+	a.setMdMode(tab, false)
+	tt.Frame()
+	wrapped := visibleMdTablePart(t, tt, long)
+	next := visibleMdTablePart(t, tt, "新建用户")
+	if wrapped.H <= next.H || wrapped.Y+wrapped.H > next.Y {
+		t.Fatalf("换行应撑开行高，不能覆盖下一行 %+v %+v", wrapped, next)
+	}
+}
+
+func TestMdTableEmptyAddUndo(t *testing.T) {
+	a, tt := demoIDE(t)
+	a.ide.openFile("docs/table-empty.md", true)
+	tab := a.ide.cur()
+	original := tab.buf.String()
+	a.setMdMode(tab, false)
+	tt.Frame()
+	visibleMdTablePart(t, tt, "事项")
+	if err := tt.Click("添加行"); err != nil {
+		t.Fatal(err)
+	}
+	if n, ok := tt.Access("表格第 2 行第 1 列"); !ok || !n.Focused || n.Offscreen {
+		t.Fatalf("添加首行后应聚焦可见的首格 %+v", n)
+	}
+	if err := tt.Click("撤销"); err != nil {
+		t.Fatal(err)
+	}
+	visibleMdTablePart(t, tt, "事项")
+	if tab.buf.String() != original {
+		t.Fatal("撤销应恢复只有表头的原文")
+	}
+}
+
+func TestMdTableInMixedDocument(t *testing.T) {
+	a, tt := demoIDE(t)
+	a.ide.openFile("docs/api.md", true)
+	tab := a.ide.cur()
+	src := "[接口][api]\n\n" + mdTableSample + "\n[api]: guide.md\n"
+	tab.buf.Set(src)
+	a.setMdMode(tab, false)
+	tt.Frame()
+	if tab.md.reader == nil {
+		t.Fatal("引用链接应触发整篇文档布局")
+	}
+	visibleMdTablePart(t, tt, "方法")
+	visibleMdTablePart(t, tt, "POST")
+	visibleMdTablePart(t, tt, "添加列")
+	if tab.buf.String() != src {
+		t.Fatal("显示混排文档不应修改原文")
+	}
+}
+
 func TestMdTableKeyboard(t *testing.T) {
 	a, tt := demoIDE(t)
 	a.ide.openFile("docs/api.md", true)
