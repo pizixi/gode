@@ -3,9 +3,11 @@ package app
 import (
 	"regexp"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/egoist/mygo/ui/richtext"
+	"gode/internal/diag"
 )
 
 // mdBlockPart 是正文里的一块 Markdown(段落 / 标题 / 列表项 / 围栏代码等),after 为块后到下一块之间的空白(含换行)。
@@ -22,6 +24,7 @@ type mdBodySplit struct {
 
 // mdPreserveBody 把所见即所得序列化结果与读入时的块对照,只替换语义上变了的块。
 func mdPreserveBody(origBody string, orig mdBodySplit, newBody string) string {
+	defer diag.SpanSlow("edit", "Markdown 合并写回", 30*time.Millisecond)()
 	if origBody == "" && newBody == "" {
 		return ""
 	}
@@ -75,8 +78,13 @@ func mdBlockWouldNormalize(raw string) bool {
 	if trim == "" || mdIsThematicBreak(trim) { // 分隔线序列化会丢,但没改动的块保持原样,编辑别的段落不受影响,不算
 		return false
 	}
-	ser := mdFixMarks(trim, strings.TrimSpace(richtext.ParseMarkdown(raw).Markdown()))
-	return mdLooseKey(trim) != mdLooseKey(ser)
+	key := mdBlockSemKey(raw)
+	ser := mdFixMarks(trim, key)
+	if trim == ser {
+		return false
+	}
+	want := mdLooseKey(trim)
+	return want != mdLooseKey(ser) && want != mdLooseKey(mdRestoreMarkers(raw, ser, key))
 }
 
 // mdIsThematicBreak 是不是分隔线(--- / *** / ___,至少三个同种字符)。
@@ -94,13 +102,12 @@ func mdIsThematicBreak(s string) bool {
 var (
 	mdQuoteLead = regexp.MustCompile(`(?m)^[ \t]*(>[ \t]?)+`)
 	mdSpaceRun  = regexp.MustCompile(`\s+`)
-	mdOrdLead   = regexp.MustCompile(`^(\d+)[.)] `)
 	mdEscape    = regexp.MustCompile("\\\\([!-/:-@\\[-`{-~])")
 )
 
 // mdLooseKey 给「写法不同但内容没变」的块算同一个键,这些差别序列化后虽然字节不同,实际不会改变文档:
 // 段落里的单个换行(软换行,等价于空格)、引用块每行的 ">"、代码围栏的语言标注(编辑时由 mdPatchFenceLangs 补回)。
-// 列表符(* → -)、强调符号这类真会被改写的写法仍然保留差异。
+// 链接、列表符、编号和强调标记由 mdRestoreMarkers 恢复，这里不直接忽略差异。
 func mdLooseKey(s string) string {
 	if strings.HasPrefix(s, "```") || strings.HasPrefix(s, "~~~") {
 		// 围栏块:忽略第一行的语言标注,正文逐字比较(代码里的空白有意义)
@@ -110,24 +117,17 @@ func mdLooseKey(s string) string {
 		return s[:3]
 	}
 	s = mdQuoteLead.ReplaceAllString(s, "")
-	s = mdEscape.ReplaceAllString(s, "$1")   // 反斜杠转义(\< \~ \_ \[ …)渲染结果相同
-	s = strings.ReplaceAll(s, "`", "")       // 行内代码含反引号时分隔符个数会变(` ```x ` → ```` ```x ````),渲染相同
-	s = mdOrdLead.ReplaceAllString(s, "1. ") // 有序列表按项切块后,单独一项的编号(2. / 3.)会被序列化成 1.,是切块的副作用
+	s = mdEscape.ReplaceAllString(s, "$1") // 反斜杠转义(\< \~ \_ \[ …)渲染结果相同
+	s = strings.ReplaceAll(s, "`", "")     // 行内代码含反引号时分隔符个数会变(` ```x ` → ```` ```x ````),渲染相同
 	return strings.TrimSpace(mdSpaceRun.ReplaceAllString(s, " "))
 }
 
-// mdNormalizedBlocks 统计「若编辑该段会被规范化」的非空行数(只计会变的块)。
-func mdNormalizedBlocks(body string) int {
-	sp := mdSplitBodyBlocks(body)
+// normalizedBlocks 按实际写回的块计数，段内换行不重复计数。
+func (sp mdBodySplit) normalizedBlocks() int {
 	n := 0
 	for _, p := range sp.parts {
-		if !mdBlockWouldNormalize(p.raw) {
-			continue
-		}
-		for _, ln := range strings.Split(p.raw, "\n") {
-			if strings.TrimSpace(ln) != "" {
-				n++
-			}
+		if mdBlockWouldNormalize(p.raw) {
+			n++
 		}
 	}
 	return n
@@ -164,7 +164,7 @@ func mdSplitBodyBlocks(body string) mdBodySplit {
 		case mdFenceOpen(lines[i]):
 			raw, i = mdConsumeFence(lines, i)
 		case mdATXHeading(lines[i]):
-			raw, i = mdConsumeUntilBlank(lines, i)
+			raw, i = lines[i:i+1], i+1
 		case mdQuoteLine(lines[i]):
 			raw, i = mdConsumeQuote(lines, i)
 		case mdListItemLine(lines[i]):
@@ -268,16 +268,6 @@ func mdConsumeParagraph(lines []string, i int) (raw []string, next int) {
 	return raw, i
 }
 
-func mdConsumeUntilBlank(lines []string, i int) (raw []string, next int) {
-	raw = append(raw, lines[i])
-	i++
-	for i < len(lines) && lines[i] != "" {
-		raw = append(raw, lines[i])
-		i++
-	}
-	return raw, i
-}
-
 func mdListItemLine(line string) bool {
 	_, ok := mdListIndent(line)
 	return ok
@@ -302,7 +292,7 @@ func mdListIndent(line string) (base int, ok bool) {
 	for j < len(rest) && unicode.IsDigit(rune(rest[j])) {
 		j++
 	}
-	if j > 0 && j < len(rest) && rest[j] == '.' && (j+1 == len(rest) || rest[j+1] == ' ') {
+	if j > 0 && j <= 9 && j < len(rest) && (rest[j] == '.' || rest[j] == ')') && (j+1 == len(rest) || rest[j+1] == ' ') {
 		return i, true
 	}
 	return 0, false
@@ -361,64 +351,62 @@ func mdMergeBlockParts(orig []mdBlockPart, origLead string, neu []mdBlockPart, n
 		nKeys[i] = mdBlockSemKey(p.raw)
 	}
 	align := mdLCSAlign(oKeys, nKeys)
-	if len(align) == 0 && (len(orig) > 1 || len(neu) > 1) {
+	if len(orig) != len(neu) && len(align) == 0 {
 		return mdPreserveRoundTripBody(origBody, newBody)
 	}
-	var out []mdBlockPart
-	lead := origLead
-	if lead == "" {
-		lead = neuLead
-	}
-	oi, ni := 0, 0
-	for _, step := range align {
-		switch step.kind {
-		case lcsOrigDel:
-			oi++
-		case lcsNeuIns:
-			p := neu[ni]
-			if oi > 0 && oi-1 < len(orig) {
-				p.after = orig[oi-1].after
+	keepSpacing := func(index int, after string) {
+		if index+1 < len(neu) {
+			// 文末新增列表项时沿用编辑器给出的换行。取消标题或列表后，
+			// 普通段落之间仍需空行，否则下一段会变成上一段的续行。
+			if after == "" {
+				return
 			}
-			out = append(out, p)
-			ni++
-		case lcsMatch:
-			op, np := orig[oi], neu[ni]
-			if oKeys[oi] == nKeys[ni] {
-				out = append(out, mdBlockPart{raw: op.raw, after: op.after})
-			} else {
-				after := op.after
-				if after == "" {
-					after = np.after
+			if after == "\n" && neu[index].after == "\n\n" && !mdATXHeading(neu[index].raw) {
+				next := neu[index+1].raw
+				if !mdATXHeading(next) && !mdListItemLine(next) && !mdQuoteLine(next) && !mdFenceOpen(next) {
+					return
 				}
-				out = append(out, mdBlockPart{raw: np.raw, after: after})
 			}
-			oi++
-			ni++
 		}
+		neu[index].after = after
 	}
-	for ni < len(neu) {
-		out = append(out, neu[ni])
-		ni++
+	// 相邻匹配块之间是编辑过的内容。只有新旧块能一一对应时才恢复标记，
+	// 增删或拆分段落时不把被删段落的写法套给新段落。末尾也可能只有一个改过的块。
+	oi, ni := 0, 0
+	for _, match := range append(align, mdBlockMatch{old: len(orig), new: len(neu)}) {
+		if match.old-oi == match.new-ni {
+			for ni < match.new {
+				neu[ni].raw = mdRestoreMarkers(orig[oi].raw, neu[ni].raw, nKeys[ni])
+				keepSpacing(ni, orig[oi].after)
+				oi++
+				ni++
+			}
+		}
+		if match.new < len(neu) {
+			neu[match.new].raw = orig[match.old].raw
+			keepSpacing(match.new, orig[match.old].after)
+		}
+		oi, ni = match.old+1, match.new+1
 	}
-	return mdJoinBlocks(mdBodySplit{lead: lead, parts: out})
+	if origLead == "" {
+		origLead = neuLead
+	}
+	return mdJoinBlocks(mdBodySplit{lead: origLead, parts: neu})
 }
 
-type lcsStepKind int
+type mdBlockMatch struct{ old, new int }
 
-const (
-	lcsMatch lcsStepKind = iota
-	lcsOrigDel
-	lcsNeuIns
-)
-
-type lcsStep struct {
-	kind lcsStepKind
-}
-
-func mdLCSAlign(a, b []string) []lcsStep {
+// mdLCSAlign 返回内容没变的块对。先跳过相同的首尾，通常只有光标所在块需要对齐。
+func mdLCSAlign(a, b []string) []mdBlockMatch {
+	var matches []mdBlockMatch
+	for len(a) > 0 && len(b) > 0 && a[0] == b[0] {
+		matches = append(matches, mdBlockMatch{old: len(matches), new: len(matches)})
+		a, b = a[1:], b[1:]
+	}
+	base := len(matches)
 	n, m := len(a), len(b)
-	if n == 0 && m == 0 {
-		return nil
+	for n > 0 && m > 0 && a[n-1] == b[m-1] {
+		n, m = n-1, m-1
 	}
 	dp := make([][]int, n+1)
 	for i := range dp {
@@ -435,43 +423,22 @@ func mdLCSAlign(a, b []string) []lcsStep {
 			}
 		}
 	}
-	var steps []lcsStep
 	i, j := 0, 0
 	for i < n && j < m {
 		if a[i] == b[j] {
-			steps = append(steps, lcsStep{kind: lcsMatch})
+			matches = append(matches, mdBlockMatch{old: base + i, new: base + j})
 			i++
 			j++
 		} else if dp[i+1][j] >= dp[i][j+1] {
-			steps = append(steps, lcsStep{kind: lcsOrigDel})
 			i++
 		} else {
-			steps = append(steps, lcsStep{kind: lcsNeuIns})
 			j++
 		}
 	}
-	for i < n {
-		steps = append(steps, lcsStep{kind: lcsOrigDel})
-		i++
+	for k := 0; k < len(a)-n; k++ {
+		matches = append(matches, mdBlockMatch{old: base + n + k, new: base + m + k})
 	}
-	for j < m {
-		steps = append(steps, lcsStep{kind: lcsNeuIns})
-		j++
-	}
-	match := 0
-	for _, s := range steps {
-		if s.kind == lcsMatch {
-			match++
-		}
-	}
-	denom := len(a)
-	if len(b) > denom {
-		denom = len(b)
-	}
-	if denom > 0 && match*2 < denom {
-		return nil
-	}
-	return steps
+	return matches
 }
 
 func mdPatchFenceLangs(orig, neu string) string {

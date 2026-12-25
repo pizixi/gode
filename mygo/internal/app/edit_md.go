@@ -36,7 +36,7 @@ type mdState struct {
 	doc                   *richtext.Document
 	ver                   uint64      // 文档是按缓冲区的这一版建的
 	front                 string      // 文件开头的 YAML 头(原样保留,不进文档)
-	notes                 int         // 若编辑对应块会被规范化的非空行数
+	notes                 int         // 编辑后仍可能改变写法的正文块数
 	edited                bool        // 在所见即所得里改过
 	body                  mdBodySplit // 读入时切分的正文块(写回时只替换变了的块)
 	hasTable              bool
@@ -184,11 +184,6 @@ func mdHasTableDelimiter(raw string) bool {
 	return false
 }
 
-// mdNormalized 统计编辑时可能被规范化的非空行数(只计会变的块)。
-func mdNormalized(body string) int {
-	return mdNormalizedBlocks(body)
-}
-
 // mdEnsure 保证文档与缓冲区同步:缓冲区版本变了(源码里改过、格式化、磁盘重载)就重新读入。
 func (a *App) mdEnsure(tb *ideTab) *mdState {
 	md := tb.md
@@ -279,12 +274,12 @@ func prepareMdState(filename, src string, version uint64) (result *mdState) {
 				continue
 			}
 			sg.prepareText(breaks)
-			md.notes += mdNormalized(sg.raw)
+			md.notes += sg.split.normalizedBlocks()
 		}
 		md.segs = segs
 	} else {
 		md.body = mdSplitBodyBlocks(body)
-		md.notes = mdNormalized(body)
+		md.notes = md.body.normalizedBlocks()
 		md.doc = richtext.NewDocument(richtext.ParseMarkdown(breaks.project(body, 0, true)))
 		md.doc.SetSelection(0, 0) // 光标在开头:编辑器会滚到光标处,默认落在末尾会一上来就滚到文末
 	}
@@ -409,8 +404,8 @@ func (a *App) mdView(c *ui.Context, tb *ideTab) {
 			})
 			return
 		}
-		if md.notes > 0 && !md.edited && !a.ux.mdNoteOff[tb.id] {
-			a.mdBanner(c, tb, false, "有 "+itoa(md.notes)+" 行的列表符、强调标记等写法可能在编辑后改变。未改动的段落保持原样。", func() {
+		if md.notes > 0 && !md.edited && !a.ux.mdNoteOff[tb.id] && md.canEdit(tb) {
+			a.mdBanner(c, tb, false, "在预览中编辑时，"+itoa(md.notes)+" 个段落的 Markdown 写法可能改变。", func() {
 				kit.Btn(c, "知道了", kit.BtnOpt{Variant: kit.BtnGhost, Small: true}).OnClick(func() {
 					if a.ux.mdNoteOff == nil {
 						a.ux.mdNoteOff = map[string]bool{}

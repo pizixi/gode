@@ -57,3 +57,30 @@ func TestMdSplitBodyBlocksListStar(t *testing.T) {
 		t.Fatalf("列表项切块: %+v", sp.parts)
 	}
 }
+
+func TestMdPreserveEditedMarkers(t *testing.T) {
+	for _, tc := range []struct{ before, edited, want string }{
+		{"打开 <http://localhost:8080>。", "访问 <http://localhost:8080>。", "访问 <http://localhost:8080>。"},
+		{"见 **[手册](guide.md)**。", "详见 [**指南**](guide.md)。", "详见 **[指南](guide.md)**。"},
+		{"[手册](guide.md \"说明\")", "[指南](guide.md)", "[指南](guide.md \"说明\")"},
+		{"<https://example.org>", "[主页](https://example.org)", "[主页](https://example.org)"},
+		{"**[手册](old.md)**", "[**手册**](new.md)", "[**手册**](new.md)"},
+		{"* __旧版__\n", "- **新版**", "* __新版__\n"},
+		{"+ [X] _已核对_", "- [x] *已确认*", "+ [X] _已确认_"},
+		{"+ [X] 已核对", "- [ ] 已核对", "+ [ ] 已核对"},
+		{"7) 甲\n8) 乙", "1. 甲\n2. 丙", "7) 甲\n8) 丙"},
+		{"# 标题\n* 甲\n* 乙\n\n末段", "# 标题\n\n- 丙\n- 丁\n\n末段", "# 标题\n* 丙\n* 丁\n\n末段"},
+		{"__粗体和 _斜体___", "**加粗和 *斜体***", "__加粗和 _斜体___"},
+		{"~旧~ 和 `*示例*`", "~~新~~ 和 `*示例*`", "~新~ 和 `*示例*`"},
+		{"* __旧__", "- 新", "* 新"},
+		{"* 旧", "1. 新", "1. 新"},
+		{"* 甲\n* 乙", "- 甲\n\n乙", "* 甲\n\n乙"},
+		{"# 标题\n正文", "标题\n\n正文", "标题\n\n正文"},
+		{"_word_", "pre*word*", "pre*word*"},
+	} {
+		serialized := mdEditedSource(richtext.ParseMarkdown(tc.edited))
+		if got := mdPreserveBody(tc.before, mdSplitBodyBlocks(tc.before), serialized); got != tc.want {
+			t.Errorf("从 %q 编辑到 %q，写回 %q，期望 %q", tc.before, tc.edited, got, tc.want)
+		}
+	}
+}

@@ -795,6 +795,7 @@
         render();
         $('.md-fragment')?.focus();
         return;
+      case 'md-dismiss': state.mdNoteOff = true; control.closest('.draft-note').remove(); return;
       case 'md-retry': state.markdown = 'guide'; break;
       case 'md-image-retry': state.markdown = 'mixed'; break;
       case 'md-page-prev': state.mdPart = 0; break;
@@ -1132,6 +1133,10 @@
     handle.onlostpointercapture = () => { handle.onpointermove = null; handle.classList.remove('dragging'); };
   });
   document.addEventListener('input', event => {
+    if (state.markdown === 'markers' && event.target.closest('.md-guide')) {
+      $('[data-action="md-dismiss"]')?.click();
+      return;
+    }
     if (event.target.id === 'scan-limit') { scanDraft = event.target.value; syncScanLimit(); return; }
     if (event.target.id === 'scrollback-input') { scrollbackDraft = event.target.value; syncScrollbackField(); return; }
     if (event.target.id === 'tree-filter-input') {

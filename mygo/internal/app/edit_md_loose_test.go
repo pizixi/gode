@@ -2,8 +2,7 @@ package app
 
 import "testing"
 
-// 「写法与预览序列化不完全一致」的提示只统计真会被改写的写法:
-// 段内软换行、引用 > 前缀、围栏语言标注、分隔线、有序列表编号都不算。
+// 可恢复的列表和强调标记、段内软换行、引用前缀、围栏语言标注和分隔线都不提示。
 func TestMdNormalizedIgnoresEquivalentSyntax(t *testing.T) {
 	same := []string{
 		"第一行\n第二行",
@@ -11,6 +10,13 @@ func TestMdNormalizedIgnoresEquivalentSyntax(t *testing.T) {
 		"```sh\ncd mygo\n```",
 		"---",
 		"2. 第二项",
+		"7) 自定义编号",
+		"* 用星号的列表项",
+		"+ [X] __完成__",
+		"_斜体_ 和 ~删除线~",
+		"浏览器打开 <http://localhost:8080>，然后登录。",
+		"部署步骤见 **[手册](guide.md)**。",
+		"阅读[指南](guide.md \"使用说明\")。",
 		"区块标题「<工作区名>」与 node_modules、~28 个、[…]",
 		"画布 ` ```canvas ` 围栏",
 	}
@@ -19,11 +25,21 @@ func TestMdNormalizedIgnoresEquivalentSyntax(t *testing.T) {
 			t.Errorf("%q 内容不会变,不应算「会被规范化」", s)
 		}
 	}
-	if !mdBlockWouldNormalize("* 用星号的列表项") {
-		t.Error("列表符 * → - 会被改写,应算规范化")
-	}
-	if got := mdNormalized("段一\n续行\n\n---\n\n```go\nx\n```\n"); got != 0 {
+	if got := mdSplitBodyBlocks("段一\n续行\n\n---\n\n```go\nx\n```\n").normalizedBlocks(); got != 0 {
 		t.Errorf("只含等价写法的文档应为 0,实际 %d", got)
+	}
+}
+
+func TestMdPreviewCountsOnlyLossyBlocks(t *testing.T) {
+	const list = "# 检查\n* __版本__\n* _平台_\n\n访问 <https://example.org>。\n\n参见 **[手册](guide.md)**。\n"
+	const heading = "准备工作\n========\n\n"
+	for _, tail := range []string{"", "\n| 项目 |\n| --- |\n| 文档 |\n"} {
+		if state := prepareMdState("检查.md", list+tail, 1); state.failed || state.notes != 0 {
+			t.Fatalf("能原样写回的列表不应提示，得到 %d", state.notes)
+		}
+		if state := prepareMdState("检查.md", heading+list+tail, 1); state.failed || state.notes != 1 {
+			t.Fatalf("下划线标题仍可能改变写法，跨两行也只应计一次，得到 %d", state.notes)
+		}
 	}
 }
 
