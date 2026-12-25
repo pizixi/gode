@@ -521,6 +521,9 @@
       const format = !encoding ? 'UTF-8 · LF' : IDE.encodings.has(encoding) ? `<button ${action('encoding-menu')} aria-haspopup="menu" title="文件编码 · 以其他编码重新打开">${IDE.encodings.get(encoding)}</button> · ${encoding === 'cp1252' ? 'LF' : 'CRLF'}` : '';
       $('#vmain').innerHTML = `<div class="ide-proto-stage"><div class="ide-proto-window"><div class="ide-proto-wallpaper"></div><div class="ide-proto-content">${toolbar()}${inSettings() ? settings[state.page]() : work(state.page)}<div class="ide-proto-status">${ic('branch', 's12')} main <span class="grow"></span>${state.page === 'work' && state.treeFileOpen && format ? `<button ${action('indent-menu')} aria-haspopup="menu" aria-expanded="${state.indentMenuOpen}">${indentLabel()}</button> · ` : ''}${format}</div></div></div></div>${STATUS_BLOCK(state.page)}`;
       paint();
+      if (params.has('md-language') && $('[data-action="md-language"]')) {
+        IDE.pickCodeLanguage($('[data-action="md-language"]'), params.get('md-language'));
+      }
       if (params.has('tab-menu') && state.page === 'work') {
         const mdItems = state.markdown ? `<button class="row" role="menuitem" data-act="md-view" data-i="${state.mdSource ? 0 : 1}">切换为${state.mdSource ? '所见即所得' : '源码'}</button><button class="row" role="menuitem">格式化文档</button>` : '';
         $('.ide-proto-content').insertAdjacentHTML('beforeend', `<div class="pop fc" role="menu" style="position:absolute;right:18px;top:70px;padding:6px"><button class="row" role="menuitemcheckbox" aria-checked="${!state.mdDefault}" data-act="md-default" data-i="${state.mdDefault ? 0 : 1}">${state.mdDefault ? '' : '✓ '}默认以所见即所得模式打开 Markdown</button><button class="row" role="menuitemcheckbox" aria-checked="true">✓ 按最近使用顺序切换标签</button><button class="row" role="menuitemcheckbox" aria-checked="false">同名标签显示目录</button>${mdItems}</div>`);
@@ -785,6 +788,7 @@
     }
     switch (id) {
       case 'md-split': state.markdown = 'split'; break;
+      case 'md-language': return IDE.pickCodeLanguage(control);
       case 'md-copy-code': {
         const card = control.closest('.md-code-card');
         const code = card.dataset.large ? IDE.longMarkdownCode : card.querySelector('code').innerText;

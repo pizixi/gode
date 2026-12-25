@@ -154,7 +154,7 @@ func (a *App) hookMDFold(o *markdown.Options) {
 	prev := o.CodeBlock
 	o.CodeBlock = func(c *ui.Context, b *markdown.CodeBlockView) {
 		if isMermaidInfo(b.Info) {
-			a.foldMermaidBlock(c, b)
+			a.foldMermaidBlock(c, b, nil)
 			return
 		}
 		if prev != nil {

@@ -81,7 +81,7 @@ func (a *App) mmCardTitle(src string) string {
 	return "Mermaid"
 }
 
-func (a *App) foldMermaidBlock(c *ui.Context, b *markdown.CodeBlockView) {
+func (a *App) foldMermaidBlock(c *ui.Context, b *markdown.CodeBlockView, picker func()) {
 	src := strings.TrimRight(b.Code(), "\n")
 	t := a.tk
 	tile := a.mmCardTitle(src)
@@ -91,7 +91,11 @@ func (a *App) foldMermaidBlock(c *ui.Context, b *markdown.CodeBlockView) {
 	card.Children(func() {
 		ui.Row(c).Height(theme.Px(28)).PaddingX(8).Gap(6).AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(t.Bd1).Children(func() {
 			kit.Ic(c, "layers", kit.S12).TextColor(t.Tx3)
-			ui.Text(c, tile).FontSize(theme.FsCap).TextColor(t.Tx3)
+			if picker != nil {
+				picker()
+			} else {
+				ui.Text(c, tile).FontSize(theme.FsCap).TextColor(t.Tx3)
+			}
 			ui.Text(c, mmHeadline(src)).Grow(1).SingleLine().FontSize(theme.FsCap).TextColor(t.Tx2)
 			kit.Ib(c, "copy", kit.IbOpt{Small: true, Tip: "复制源码"}).OnClick(func() { a.copyOut(src, "Mermaid 源码") })
 			if entry.ready && entry.err == nil {

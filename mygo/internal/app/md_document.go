@@ -298,7 +298,7 @@ func codeCardLabel(language string) string {
 }
 
 // 编辑、阅读和分页共用同一张代码卡。点击时再取整块正文，包含刚刚输入的内容。
-func (a *App) documentCodeCard(c *ui.Context, language string, code func() string, body func()) {
+func (a *App) documentCodeCard(c *ui.Context, language string, code func() string, picker, body func()) {
 	tokens := a.tk
 	card := ui.Column(c).MinWidth(0).FillWidth().Direction(ui.LeftToRight).Background(tokens.Sunken).
 		Clip().Role(ui.RoleGroup).Label("代码块：" + language)
@@ -307,7 +307,11 @@ func (a *App) documentCodeCard(c *ui.Context, language string, code func() strin
 		ui.Row(c).Height(theme.Px(28)).Shrink(0).PaddingX(theme.Px(10)).Gap(6).AlignItems(ui.Center).
 			Background(tokens.Fill1).BorderWidth(0, 0, 1, 0).BorderColor(tokens.Bd1).Children(func() {
 			kit.Ic(c, "code", kit.S12).TextColor(tokens.Tx3)
-			ui.Text(c, language).Grow(1).MinWidth(0).SingleLine().FontWeight(500).FontSize(theme.FsCap).TextColor(tokens.Tx2).Unselectable()
+			if picker != nil {
+				picker()
+			} else {
+				ui.Text(c, language).Grow(1).MinWidth(0).SingleLine().FontWeight(500).FontSize(theme.FsCap).TextColor(tokens.Tx2).Unselectable()
+			}
 			copyCode = kit.Btn(c, "复制", kit.BtnOpt{Small: true, Variant: kit.BtnGhost, Tip: "复制完整代码"}).Clicked()
 		})
 		body()
@@ -320,13 +324,19 @@ func (a *App) documentCodeCard(c *ui.Context, language string, code func() strin
 func (a *App) setDocumentCodeRenderer(options *markdown.Options, tab *ideTab, md *mdState, segment *mdSeg) {
 	options.CodeBlock = func(c *ui.Context, block *markdown.CodeBlockView) {
 		if isMermaidInfo(block.Info) {
-			a.foldMermaidBlock(c, block)
+			var picker func()
+			if segment != nil && md.canEdit(tab) {
+				if _, ok := mdParseFence(segment.raw); ok {
+					picker = func() { a.mdLanguageButton(c, tab, md, segment, "Mermaid") }
+				}
+			}
+			a.foldMermaidBlock(c, block, picker)
 			return
 		}
-		if a.documentCodeEditor(c, tab, md, segment, block.Language, block.Code) {
+		if a.documentCodeEditor(c, tab, md, segment, block.Code) {
 			return
 		}
-		a.documentCodeCard(c, codeCardLabel(block.Language), block.Code, func() {
+		a.documentCodeCard(c, codeCardLabel(block.Language), block.Code, nil, func() {
 			kit.VScroll(c).MinWidth(0).MaxHeight(theme.Px(360)).Children(func() { block.Body(c) })
 		})
 	}
@@ -335,7 +345,7 @@ func (a *App) setDocumentCodeRenderer(options *markdown.Options, tab *ideTab, md
 		if block.Kind != parser.CodeBlock || block.End-block.Start <= 32<<10 && doc.LineCount(index) <= 160 {
 			return false
 		}
-		if a.documentCodeEditor(c, tab, md, segment, block.Language(), func() string { return doc.Lines(index) }) {
+		if a.documentCodeEditor(c, tab, md, segment, func() string { return doc.Lines(index) }) {
 			return true
 		}
 		box := ui.Column(c).MinWidth(0).FillWidth()
@@ -349,7 +359,7 @@ func (a *App) setDocumentCodeRenderer(options *markdown.Options, tab *ideTab, md
 		}
 		box.Children(func() {
 			shown, count := previewPart(page.text, page.part)
-			a.documentCodeCard(c, codeCardLabel(block.Language()), func() string { return page.text }, func() {
+			a.documentCodeCard(c, codeCardLabel(block.Language()), func() string { return page.text }, nil, func() {
 				ui.Row(c).Gap(6).Padding(4, 10).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, "大代码块 · "+itoa(page.part+1)+" / "+itoa(count)).FontSize(theme.FsCap).TextColor(a.tk.Tx3)
 					kit.Btn(c, "上一段", kit.BtnOpt{Small: true, Disabled: page.part == 0}).OnClick(func() { page.part = max(0, page.part-1) })

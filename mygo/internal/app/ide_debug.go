@@ -720,6 +720,20 @@ func (a *App) EditorDemo(spec string) {
 				}
 				if a.runDemo && isMarkdownFile(tb.path) {
 					switch arg {
+					case "language", "language-custom", "language-error", "language-changed":
+						md := a.mdEnsure(tb)
+						for _, s := range md.segs {
+							if !s.code {
+								continue
+							}
+							if arg == "language-changed" {
+								a.mdSetCodeLanguage(tb, md, s, "python")
+							} else {
+								query := map[string]string{"language-custom": "custom-lang", "language-error": "bad name"}[arg]
+								md.language = &mdLanguagePicker{segment: s, query: query}
+							}
+							break
+						}
 					case "image-loading":
 						a.mdEnsure(tb).pictureReady = a.now().Add(2 * time.Second)
 					case "notes-edit":

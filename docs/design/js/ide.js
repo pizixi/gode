@@ -33,8 +33,72 @@
     const body = codeEdit
       ? `<div class="md-code-edit"><pre><code contenteditable="plaintext-only" spellcheck="false" aria-label="编辑代码块">${text}</code></pre></div>`
       : `${pages}<pre><code>${text}</code></pre>`;
-    return `<section class="md-code-card" ${pages && !codeEdit ? 'data-large="1"' : ''}><header>${ic('code', 's12')}<strong>${lang}</strong><span class="grow"></span><button class="btn ghost sm" data-action="md-copy-code" title="复制完整代码">复制</button></header>${body}</section>`;
+    const label = codeEdit ? `<button class="btn ghost sm" data-action="md-language" title="修改代码块语言"><strong>${lang}</strong>${ic('chevD', 's12')}</button>` : `<strong>${lang}</strong>`;
+    return `<section class="md-code-card" ${pages && !codeEdit ? 'data-large="1"' : ''}><header>${ic('code', 's12')}${label}<span class="grow"></span><button class="btn ghost sm" data-action="md-copy-code" title="复制完整代码">复制</button></header>${body}</section>`;
   }
+
+  IDE.pickCodeLanguage = (button, query = '') => {
+    const languages = ['纯文本', 'Go', 'JavaScript', 'TypeScript', 'JSON', 'Python', 'Rust', 'C', 'C++', 'Java', 'Kotlin', 'C#', 'Shell', 'YAML', 'TOML', 'SQL', 'HTML', 'CSS', 'Markdown', 'Mermaid'];
+    const aliases = {js: 'JavaScript', ts: 'TypeScript', py: 'Python', rs: 'Rust', sh: 'Shell', bash: 'Shell', cpp: 'C++', text: '纯文本'};
+    const title = button.querySelector('strong'), header = button.parentElement;
+    const field = document.createElement('div');
+    field.className = 'md-lang-field';
+    field.innerHTML = '<input role="combobox" aria-expanded="true" aria-label="代码块语言" placeholder="搜索或输入语言"><div class="pop fc" role="listbox"></div>';
+    button.hidden = true;
+    button.after(field);
+    const input = field.firstChild, list = field.lastChild;
+    const close = () => { field.remove(); button.hidden = false; };
+    const choose = lang => {
+      close();
+      if (title.textContent === lang) return;
+      const before = title.textContent;
+      title.textContent = lang;
+      header.querySelector('.md-undo')?.remove();
+      const undo = document.createElement('button');
+      undo.className = 'btn ghost sm md-undo';
+      undo.textContent = '撤销';
+      undo.onclick = () => { title.textContent = before; undo.remove(); };
+      header.lastElementChild.before(undo);
+    };
+    let current;
+    const highlight = i => {
+      current?.classList.remove('active');
+      current = list.children[i];
+      current?.classList.add('active');
+      current?.scrollIntoView({block: 'nearest'});
+    };
+    input.oninput = () => {
+      const text = input.value.trim(), q = text.toLowerCase();
+      const matches = languages.filter(lang => lang.toLowerCase().includes(q) || aliases[q] === lang);
+      if (/^\w[\w+#.-]{0,47}$/.test(text) && !aliases[q] && !matches.some(lang => lang.toLowerCase() === q)) matches.push(text);
+      list.replaceChildren();
+      for (const lang of matches) {
+        const option = document.createElement('button');
+        option.className = 'row';
+        option.textContent = (languages.includes(lang) ? lang : '使用 ' + lang) + (lang === title.textContent ? '　✓' : '');
+        option.onmousedown = e => e.preventDefault();
+        option.onclick = () => choose(lang);
+        list.append(option);
+      }
+      if (!matches.length) list.textContent = '请输入单个语言标记，最多 48 个字符';
+      highlight(0);
+    };
+    input.onblur = close;
+    input.onkeydown = e => {
+      if (e.isComposing) return;
+      if (e.key === 'Escape') { close(); button.focus(); }
+      else if (e.key === 'Enter') current?.click();
+      else if (['ArrowDown', 'ArrowUp'].includes(e.key)) {
+        const i = [...list.children].indexOf(current);
+        highlight(Math.max(0, Math.min(list.childElementCount - 1, i + (e.key === 'ArrowUp' ? -1 : 1))));
+      } else return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    input.value = query;
+    input.focus();
+    input.oninput();
+  };
 
   IDE.markdownGuide = (mode, part, codeEdit = false) => {
     if (mode === 'loading') return '<div class="draft-note" role="status">正在排版 Markdown…</div>';

@@ -100,3 +100,65 @@ func TestMarkdownCodeBlockIsEditableInPreview(test *testing.T) {
 		test.Fatal("编辑态复制应保留完整代码和缩进，排除围栏，并保持当前视图和文档版本")
 	}
 }
+
+func TestMarkdownLanguageEdit(t *testing.T) {
+	a, tt := demoIDE(t)
+	a.ide.openFile("docs/guide.md", true)
+	tab := a.ide.cur()
+	a.setMdMode(tab, false)
+	const front = "---\ntitle: 示例\n---\n"
+	const tail = "\n\tlet x = 1;\n\n~~~~\n\n后文\n\n```js\nalert(1)\n```"
+	const src = front + "~~~~  rust  title=a.rs" + tail
+	tab.buf.Set(src)
+	tt.Frame()
+	md := tab.md
+	first, last := md.segs[0], md.segs[len(md.segs)-1]
+	code := first.codeEdit
+	before := last.offset
+	a.mdSetCodeLanguage(tab, md, first, "python")
+	if tab.buf.String() != front+"~~~~  python  title=a.rs"+tail || last.offset != before+2 || md.ver != tab.buf.Version() {
+		t.Fatal("应只修改语言并同步相邻区块的位置")
+	}
+	if code == nil || first.codeEdit != code || code.view.Buffer.Language() != editor.LanguageNamed("python") {
+		t.Fatal("切换语言应复用编辑器并立即切换高亮")
+	}
+	a.mdSetCodeLanguage(tab, md, first, "")
+	if tab.buf.String() != front+"~~~~  text  title=a.rs"+tail || code.view.Buffer.Language() != nil {
+		t.Fatal("纯文本应保留附加属性并关闭高亮")
+	}
+	a.mdSetCodeLanguage(tab, md, last, "custom-lang")
+	if !strings.HasSuffix(tab.buf.String(), "```custom-lang\nalert(1)\n```") || !tab.buf.Undo() || tab.buf.String() != front+"~~~~  text  title=a.rs"+tail {
+		t.Fatal("后续区块应能独立修改和撤销")
+	}
+	version := tab.buf.Version()
+	a.mdSetCodeLanguage(tab, md, first, "go")
+	if tab.buf.Version() != version {
+		t.Fatal("过期的分栏不应覆盖其他修改")
+	}
+}
+
+func TestMarkdownFenceBoundaries(t *testing.T) {
+	for _, sample := range []struct{ raw, lang string }{
+		{"```\n```", ""},
+		{"  ~~~~ {.go #a}\n  x\n  ~~~~", "go"},
+		{"```js{1,3} title=test\nx\n```", "js"},
+		{"~~~title=demo\n~~~", ""},
+	} {
+		f, ok := mdParseFence(sample.raw)
+		if !ok || sample.raw[f.langStart:f.langEnd] != sample.lang {
+			t.Errorf("语言范围错误 %q", sample.raw)
+		}
+	}
+	const raw = "~~~md\n原文\n~~~"
+	f, _ := mdParseFence(raw)
+	edit := f.bodyEdit(raw, "~~~~\n")
+	if got := raw[:edit.Start] + edit.Text + raw[edit.End:]; got != "~~~~~md\n~~~~\n~~~~~" {
+		t.Fatalf("应同步加长外层围栏，得到 %q", got)
+	}
+	if _, ok := mdParseFence("````go\nx\n```"); ok {
+		t.Fatal("不能修改未闭合围栏")
+	}
+	if choices := mdLanguageOptions("py"); len(choices) == 0 || choices[0].name != "Python" || len(mdLanguageOptions("go bad")) > 0 {
+		t.Fatal("别名应优先匹配，输入多个标记时禁止提交")
+	}
+}
