@@ -82,10 +82,10 @@ func (a *App) tabStripMenu(m *ui.Menu) {
 		a.closeTabsWhere(func(*ideTab) bool { return false })
 	}
 	m.Separator()
-	if source := a.mdDefaultSource(); menuItem(m, "默认以预览打开 Markdown").Checked(!source).Disabled(!a.persistPrefs()).Chosen() {
+	if source := a.mdDefaultSource(); menuItem(m, "默认以所见即所得模式打开 Markdown").Checked(!source).Disabled(!a.persistPrefs()).Chosen() {
 		var value any
 		if source {
-			a.toast = "Markdown 默认以预览打开"
+			a.toast = "Markdown 默认以所见即所得模式打开"
 		} else {
 			value = 1
 			a.toast = "Markdown 默认以源码打开"

@@ -1,6 +1,6 @@
 (() => {
   const treeType = ['文件图标与中英混排', '参考 Bearded Icons 的扁平彩色风格，复用内置 Material Icon Theme。文件名优先，其次按最长复合扩展名；文件夹按名称和开合状态区分。树中使用 16 px 图标与 6 px 间距，标签使用 14 px。中性色跟随主题，关闭「彩色文件图标」后回到线条图标。文件名用系统比例字体，英文 13.5 px、全大写主名 13 px、中日韩文字 12.5 px，共用基线。过滤只变色并加下划线，选中不改字宽；保留省略、悬停全名与 Git 标记。预览：#page=work&amp;tree-type=1，可加 &amp;tree-filter=api 或 &amp;file-icons=mono。演示：GODE_DEMO_STRESS=1，GODE_ED=open:samples/names/apiClient.ts,expand:samples;samples/names。', '已实现 · 未实机测试'];
-  const markdownMode = ['Markdown 默认可编辑预览', '未设置偏好时，.md、.markdown 和 .mdc 打开为预览。可在正文中编辑、点击章节链接跳转。面包屑右侧「预览／源码」只切换当前标签，设置 → 编辑器和标签栏更多菜单可更改默认视图。正文、引用、列表续行按源码换行，空行分段，代码块和表格保留原格式。仅切换视图不改写缓冲区。预览 #page=work&amp;markdown=guide，可加 &amp;tab-menu=1。设置 #page=editor-settings&amp;md-default=source。演示 GODE_ED=open:docs/markdown-guide.md，追加 md:src 查看源码。', '已实现 · 未实机测试'];
+  const markdownMode = ['Markdown 所见即所得', '未设置偏好时，.md、.markdown 和 .mdc 默认以所见即所得模式打开。面包屑右侧「所见即所得／源码」和命令面板只切换当前标签，设置 → 编辑器和标签栏更多菜单可更改默认视图。正文、引用、列表续行按源码换行，空行分段，代码块和表格保留原格式。仅切换视图不改写缓冲区。设计稿 #page=work&amp;markdown=guide，可加 &amp;tab-menu=1。设置 #page=editor-settings&amp;md-default=source。演示 GODE_ED=open:docs/markdown-guide.md,md:wysiwyg，追加 md:src 查看源码。', '已实现 · 未测试'];
   const treeSync = ['文件树自动更新', '终端或其他程序新建、移动、重命名、删除文件后，左右共用的文件树自动更新。成批变更合并处理，保留展开、选中、过滤和正在输入的名称；手动刷新仍可用。系统监听不可用时，在显示文件树时低频核对。预览：#page=work&amp;tree-sync=created、renamed、deleted 或 scanning；演示版：GODE_ED=tree-sync:created、renamed 或 deleted。', '已实现 · 未实机测试'];
   const treeFilterNav = ['过滤结果导航', '过滤时按文件树顺序显示命中文件与祖先目录，只构建视口附近的行。↑↓ 跳过目录、循环选中文件并滚入视口，不自动打开。没有选中命中文件时，↓ 从首项开始，↑ 从末项开始。清空、关闭过滤或开始新建与重命名时释放过滤索引。预览：#page=work&amp;tree-filter=rs，演示版：GODE_ED=treefilter:rs。', '已实现 · Windows x64 过滤回归与微基准通过，未实机测试'];
   const sideScroll = ['左侧栏滚动条', '文件、搜索与源代码管理的滚动轨道贴侧栏右缘；可交互行在滚动区内仍可悬停高亮，高亮和按钮不伸入轨道，标题与拖拽行为不变。预览：#page=work&amp;side-scroll=1。', '已实现 · 未实机测试'];
@@ -11,8 +11,8 @@
     ['符号链接保存回归', 'Windows 可创建符号链接时也检查保存后保留链接并更新目标正文。', '已实现 · 未实机测试'],
     ['最近使用的标签', '可在标签栏更多菜单开启「按最近使用顺序切换标签」，只在焦点组内循环，按住 Ctrl 连续切换时保持初始顺序。默认按标签栏顺序。#page=work&amp;tab-menu=1，演示 GODE_ED=recent-tabs。', '已实现 · 未实机测试'],
     ['专注模式', '命令面板进入专注模式，临时收起导航、右侧和底部面板。状态栏「退出专注」或同一命令恢复原布局，保留终端会话。#page=work&amp;zen=1，演示 GODE_ED=zen。', '已实现 · 未实机测试'],
-    ['Markdown 并排预览', '从命令面板或面包屑打开并排预览。源码和预览都可以编辑，修改写入同一个缓冲区，初始焦点在源码侧。#page=work&amp;markdown=split，演示 GODE_ED=open:README.md,md:split。', '已实现 · 未实机测试'],
-    ['Markdown 预览编辑保留标记', '修改文字时，尽量保留自动链接、链接外层的强调、列表符和编号。提示按仍可能改变写法的段落计数，可切换到源码编辑或关闭提示，只读预览不提示。示例中列表和加粗链接可以保留，用等号下划线表示的标题仍会提示。#page=work&amp;markdown=markers，演示 GODE_ED=open:docs/markdown-markers.md,md:preview。', '已实现 · 链接写回已用实际文档比对，未实机测试'],
+    ['Markdown 并排编辑', '从命令面板或面包屑打开并排编辑。源码和所见即所得视图共用同一个缓冲区，初始焦点在源码侧。#page=work&amp;markdown=split，演示 GODE_ED=open:README.md,md:split。', '已实现 · 未实机测试'],
+    ['Markdown 所见即所得编辑保留标记', '修改文字时，尽量保留自动链接、链接外层的强调、列表符和编号。提示按仍可能改变写法的段落计数，可切换到源码编辑或关闭提示，只读文档不提示。示例中列表和加粗链接可以保留，用等号下划线表示的标题仍会提示。#page=work&amp;markdown=markers，演示 GODE_ED=open:docs/markdown-markers.md,md:wysiwyg。', '已实现 · 链接写回已用实际文档比对，未实机测试'],
     ['调试器路径', '设置 → 语言服务 → Go 调试可指定本机 Delve 的绝对路径。版本不兼容时在输出面板给出下一步。#page=lsp-settings。', '已实现 · 未实机测试'],
     ['Go 调试', '在项目内的 Go 源文件用 F9 切换行断点，F5 调试当前包或继续执行。输出 → Go 任务提供暂停、继续、单步、进入、跳出和停止。使用本机 dlv dap，项目切换结束调试。#page=work&amp;go-debug=running、paused、error、done，演示 GODE_ED=go-debug:对应状态。', '已实现 · Windows x64 使用 Delve 1.27.2 的断点与单步集成测试通过，窗口未实测'],
     ['Go 构建与测试', '通过命令面板或输出 → Go 任务执行当前模块的构建和测试。在输出查看结果，可停止和重新执行。#page=work&amp;go-task=running、success、failure、canceled、empty。演示 GODE_ED=go-task:对应状态。', '已实现 · 未实机测试'],

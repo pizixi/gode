@@ -28,7 +28,7 @@ func (a *App) tbCodeEditable(tb *ideTab) (bool, string) {
 		return false, "只读"
 	}
 	if isMarkdownFile(tb.path) && !a.mdSource(tb) {
-		return false, "只读 Markdown 预览"
+		return false, "请切换到 Markdown 源码使用多光标"
 	}
 	return true, ""
 }

@@ -192,8 +192,8 @@ func (a *App) palCommands() (cmds []palItem, common map[int]bool) {
 		add("edit", "撤销跨文件重命名", "", "一起撤销上一次符号重命名涉及的所有文件。", a.undoRename)
 	}
 	if tb := a.ide.cur(); tb != nil && tb.buf != nil && isMarkdownFile(tb.path) {
-		add("cols", "Markdown：并排预览", "", "在另一分栏实时预览当前文件，继续编辑源码。", func() { a.splitMarkdown(tb) })
-		add("code", "Markdown:切换预览 / 源码", "", "当前 Markdown 标签在渲染后直接编辑与源码之间切换,两边读写同一份文本。", a.toggleMdView)
+		add("cols", "Markdown：并排编辑", "", "并排打开源码和所见即所得视图，两边的修改实时同步。", func() { a.splitMarkdown(tb) })
+		add("code", "Markdown：切换所见即所得 / 源码", "", "切换当前 Markdown 标签的编辑模式。", a.toggleMdView)
 	}
 	if a.ide.cur().canZoomCode() {
 		add("search", "编辑器:放大字号", "⌘+", "编辑器字号 +1(最大 24 px)。", func() { a.setEditorFont(a.prefs.Int(pEdFont, edFontDefault) + 1) })

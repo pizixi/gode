@@ -283,12 +283,12 @@ var settingsTabs = []setTabDef{
 		}},
 	}},
 
-	{id: "typography", title: "字体与尺寸", icon: "align", desc: "界面缩放、Markdown 预览与设置页宽度。", groups: []setGroup{
+	{id: "typography", title: "字体与尺寸", icon: "align", desc: "界面缩放、Markdown 正文字号与设置页宽度。", groups: []setGroup{
 		{title: "界面与正文", rows: []setRow{
 			rPreview("typo"),
 			rSeg(pFontPreset, "字号预设", "同时调整界面大小与预览字号;手动改动后自动显示「自定义」", 1, "紧凑", "标准", "舒适", "大字", "自定义"),
 			rStp(pUIScale, "界面大小", "侧栏、列表、菜单、按钮、文件树等所有界面文字、图标与行高整体缩放(90%–150%,默认 100%)", theme.DefaultUIScale, theme.MinUIScale, theme.MaxUIScale, 5, "%"),
-			rStp(pFontScale, "Markdown 预览字号", "不影响编辑器和终端", 100, 85, 150, 5, "%"),
+			rStp(pFontScale, "Markdown 正文字号", "用于所见即所得模式，不影响源码和终端", 100, 85, 150, 5, "%"),
 		}},
 		{title: "内容宽度", rows: []setRow{
 			rSeg(pSetWidth, "设置页内容宽度", "设置主栏内容列;窗口较窄时自动铺满", 1, "窄", "标准", "宽", "特宽", "占满"),
@@ -354,7 +354,7 @@ var settingsTabs = []setTabDef{
 			rSeg("editor.scopeStyle", "范围样式", "默认仅显示竖条", 0, "仅竖条", "竖条 + 淡底色"),
 		}},
 		{title: "Markdown 与格式化", rows: []setRow{
-			rSeg(pMdView, "Markdown 默认视图", "打开 .md、.markdown 和 .mdc 时使用的视图。可在当前标签单独切换。", mdDefaultView, "预览", "源码"),
+			rSeg(pMdView, "Markdown 默认视图", "打开 .md、.markdown 和 .mdc 时使用的视图。可在当前标签单独切换。", mdDefaultView, "所见即所得", "源码"),
 			rTog("editor.trimOnSave", "保存时去掉行尾空白", "并保证文件末尾只有一个换行", false),
 			rTog(pFmtSave, "保存时格式化", "保存时使用内置格式化。关闭总开关会保留各类型的选择。", false),
 			rCustom("文件类型", "可多选。全选或全不选也决定新类型的默认值；之后可单独调整。", (*App).formatBatchControls),

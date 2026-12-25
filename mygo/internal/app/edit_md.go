@@ -91,7 +91,7 @@ func (a *App) splitMarkdown(tab *ideTab) {
 	preview.reveal = nil
 	d.paneSel, *d.paneActive(pane), d.sel = pane, tab.id, tab.path
 	a.focusEditor = tab
-	uxLog.Info("并排预览 Markdown", "path", tab.path)
+	uxLog.Info("并排编辑 Markdown", "path", tab.path)
 }
 
 // mdSource 此刻该标签是否显示源码:标签上的选择优先,否则看偏好 editor.mdView。
@@ -405,7 +405,7 @@ func (a *App) mdView(c *ui.Context, tb *ideTab) {
 			return
 		}
 		if md.notes > 0 && !md.edited && !a.ux.mdNoteOff[tb.id] && md.canEdit(tb) {
-			a.mdBanner(c, tb, false, "在预览中编辑时，"+itoa(md.notes)+" 个段落的 Markdown 写法可能改变。", func() {
+			a.mdBanner(c, tb, false, "在所见即所得模式下编辑时，"+itoa(md.notes)+" 个段落的 Markdown 写法可能改变。", func() {
 				kit.Btn(c, "知道了", kit.BtnOpt{Variant: kit.BtnGhost, Small: true}).OnClick(func() {
 					if a.ux.mdNoteOff == nil {
 						a.ux.mdNoteOff = map[string]bool{}

@@ -21,7 +21,7 @@ func (a *App) mdMenuItems(m *ui.Menu) {
 	src := a.mdSource(tb)
 	label := "切换为源码"
 	if src {
-		label = "切换为预览"
+		label = "切换为所见即所得"
 	}
 	if menuItem(m, label).Chosen() {
 		a.setMdMode(tb, !src)

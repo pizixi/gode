@@ -78,7 +78,7 @@ func TestWorkbenchMarkdownSplit(t *testing.T) {
 	a, tt := demoIDE(t)
 	a.ide.openFile("README.md", true)
 	tt.Frame()
-	if err := tt.Click("并排预览 Markdown"); err != nil {
+	if err := tt.Click("并排编辑 Markdown"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

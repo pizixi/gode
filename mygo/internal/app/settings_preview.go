@@ -15,7 +15,7 @@ func (a *App) settingsPreview(c *ui.Context, id string) {
 	case "typo":
 		a.setPvShell(c, id, func() {
 			markdown.View(c, "### 项目说明\n打开 `src/main.go` 查看程序入口。", a.mdOptions())
-			a.pvNote(c, fmt.Sprintf("界面 %.1f · 预览 %.1f", theme.FsBody, a.mdTheme().FontSize))
+			a.pvNote(c, fmt.Sprintf("界面 %.1f · Markdown 正文 %.1f", theme.FsBody, a.mdTheme().FontSize))
 		})
 	case "width":
 		a.pvWidth(c)

@@ -258,7 +258,7 @@
   const formatSettings = () => {
     const toggle = (id, label, on, disabled = false) => `<button class="tog${on ? ' on' : ''}" type="button" role="switch" aria-label="${label}" aria-checked="${on}" ${action(id)} ${disabled ? 'disabled' : ''}></button>`;
     return `<div class="set-grp"><div class="gt">Markdown 与格式化</div><div class="card">
-      ${desc('Markdown 默认视图', '打开 .md、.markdown 和 .mdc 时使用的视图。可在当前标签单独切换。', U.seg(['预览', '源码'], state.mdDefault, '', 'md-default'))}
+      ${desc('Markdown 默认视图', '打开 .md、.markdown 和 .mdc 时使用的视图。可在当前标签单独切换。', U.seg(['所见即所得', '源码'], state.mdDefault, '', 'md-default'))}
       ${desc('保存时格式化', '保存时使用内置格式化。关闭总开关会保留各类型的选择。', toggle('format-save', '保存时格式化', formatSave))}
       ${desc('文件类型', '可多选。全选或全不选也决定新类型的默认值；之后可单独调整。', ['全选', '全不选'].map((label, index) => `<button class="btn sm" ${action(index ? 'format-none' : 'format-all')} ${formatSave ? '' : 'disabled'}>${label}</button>`).join(''))}
       <div class="format-types" role="group" aria-label="保存时格式化的文件类型">${formatTypes.map(type => `<label><input type="checkbox" data-format-type="${type}" ${formatSelected.has(type) ? 'checked' : ''} ${formatSave ? '' : 'disabled'}>${type}</label>`).join('')}</div>
@@ -522,8 +522,8 @@
       $('#vmain').innerHTML = `<div class="ide-proto-stage"><div class="ide-proto-window"><div class="ide-proto-wallpaper"></div><div class="ide-proto-content">${toolbar()}${inSettings() ? settings[state.page]() : work(state.page)}<div class="ide-proto-status">${ic('branch', 's12')} main <span class="grow"></span>${state.page === 'work' && state.treeFileOpen && format ? `<button ${action('indent-menu')} aria-haspopup="menu" aria-expanded="${state.indentMenuOpen}">${indentLabel()}</button> · ` : ''}${format}</div></div></div></div>${STATUS_BLOCK(state.page)}`;
       paint();
       if (params.has('tab-menu') && state.page === 'work') {
-        const mdItems = state.markdown ? `<button class="row" role="menuitem" data-act="md-view" data-i="${state.mdSource ? 0 : 1}">切换为${state.mdSource ? '预览' : '源码'}</button><button class="row" role="menuitem">格式化文档</button>` : '';
-        $('.ide-proto-content').insertAdjacentHTML('beforeend', `<div class="pop fc" role="menu" style="position:absolute;right:18px;top:70px;padding:6px"><button class="row" role="menuitemcheckbox" aria-checked="${!state.mdDefault}" data-act="md-default" data-i="${state.mdDefault ? 0 : 1}">${state.mdDefault ? '' : '✓ '}默认以预览打开 Markdown</button><button class="row" role="menuitemcheckbox" aria-checked="true">✓ 按最近使用顺序切换标签</button><button class="row" role="menuitemcheckbox" aria-checked="false">同名标签显示目录</button>${mdItems}</div>`);
+        const mdItems = state.markdown ? `<button class="row" role="menuitem" data-act="md-view" data-i="${state.mdSource ? 0 : 1}">切换为${state.mdSource ? '所见即所得' : '源码'}</button><button class="row" role="menuitem">格式化文档</button>` : '';
+        $('.ide-proto-content').insertAdjacentHTML('beforeend', `<div class="pop fc" role="menu" style="position:absolute;right:18px;top:70px;padding:6px"><button class="row" role="menuitemcheckbox" aria-checked="${!state.mdDefault}" data-act="md-default" data-i="${state.mdDefault ? 0 : 1}">${state.mdDefault ? '' : '✓ '}默认以所见即所得模式打开 Markdown</button><button class="row" role="menuitemcheckbox" aria-checked="true">✓ 按最近使用顺序切换标签</button><button class="row" role="menuitemcheckbox" aria-checked="false">同名标签显示目录</button>${mdItems}</div>`);
       }
       if (state.zen) {
         $('.ide-proto-status').insertAdjacentHTML('afterbegin', '<button data-action="leave-zen">退出专注</button>');
@@ -784,6 +784,7 @@
       $('[data-action="right-more"]')?.setAttribute('aria-expanded', 'false');
     }
     switch (id) {
+      case 'md-split': state.markdown = 'split'; break;
       case 'md-copy-code': {
         const card = control.closest('.md-code-card');
         const code = card.dataset.large ? IDE.longMarkdownCode : card.querySelector('code').innerText;

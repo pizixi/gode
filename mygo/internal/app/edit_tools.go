@@ -30,14 +30,13 @@ func (a *App) toggleWrap() {
 	}
 }
 
-// crumbTools 画面包屑条右侧的一组工具。
-// mdModeSeg 是 Markdown 标签的「预览 | 源码」分段:放在面包屑行右侧、换行 / 格式化图标与语言 / 编码之间。
+// mdModeSeg 在面包屑右侧切换当前标签的 Markdown 编辑模式。
 func (a *App) mdModeSeg(c *ui.Context, tb *ideTab) {
 	on := 0
 	if a.mdSource(tb) {
 		on = 1
 	}
-	if choice := kit.Seg(c, []kit.SegItem{{Text: "预览", Tip: "预览 Markdown，保留段内换行"}, {Text: "源码", Tip: "显示 Markdown 原文"}}, on, kit.SegOpt{Key: "md-view"}); choice >= 0 && choice != on {
+	if choice := kit.Seg(c, []kit.SegItem{{Text: "所见即所得", Tip: "直接编辑排版后的 Markdown"}, {Text: "源码", Tip: "显示 Markdown 原文"}}, on, kit.SegOpt{Key: "md-view"}); choice >= 0 && choice != on {
 		a.setMdMode(tb, choice == 1)
 	}
 }
@@ -67,7 +66,7 @@ func (a *App) crumbTools(c *ui.Context, tb *ideTab) {
 			ui.Box(c).Size(6, 1)
 		}
 		if md {
-			if kit.Ib(c, "cols", kit.IbOpt{Small: true, Tip: "并排预览 Markdown"}).Clicked() {
+			if kit.Ib(c, "cols", kit.IbOpt{Small: true, Tip: "并排编辑 Markdown"}).Clicked() {
 				a.splitMarkdown(tb)
 			}
 			a.mdModeSeg(c, tb) // 在换行 / 格式化图标右边、语言 / 编码左边:右侧文字固定,图标增减只改变分段左边,分段不会跳

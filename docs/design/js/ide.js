@@ -9,7 +9,7 @@
   IDE.markdownView = (state, path, dark) => {
     const mode = state.markdown, mixed = mode.startsWith('mixed');
     const name = path?.split('/').pop() || (mixed ? '交接手册.md' : mode === 'lines' ? '交接记录.md' : mode === 'markers' ? 'markdown-markers.md' : '文档预览.md');
-    const bar = `<div class="etabs"><span class="etab on">${U.fi(name)}${U.esc(name)}</span></div><div class="crumbs"><b class="ell">${U.esc(name)}</b><span class="r">${U.seg(['预览', '源码'], Number(state.mdSource), '', 'md-view')}Markdown　UTF-8</span></div>`;
+    const bar = `<div class="etabs"><span class="etab on">${U.fi(name)}${U.esc(name)}</span></div><div class="crumbs"><b class="ell">${U.esc(name)}</b><span class="r">${ib('cols', '', '并排编辑 Markdown', 'data-action="md-split"')}${U.seg(['所见即所得', '源码'], Number(state.mdSource), '', 'md-view')}Markdown　UTF-8</span></div>`;
     if (state.mdSource) {
       const source = state.mdSourceExample ?? (mode === 'empty' ? '' : mode === 'large' ? IDE.longMarkdownCode : mode === 'lines' ? mdLines : mixed ? '<div align="center">\n\n<h1>交接手册</h1>\n\n适用于 **所有维护者** · [操作步骤](#操作步骤)\n\n</div>' : '# 项目手册\n\n这是含有 **粗体**、*斜体*、~~废弃说明~~、`行内代码` 和[检查清单](#检查清单)的文档。\n\n## 快速开始\n\n~~~go\nfunc main() {\n\tfmt.Println("文档预览")\n}\n~~~\n\n### 检查清单\n\n1. 准备环境\n   - 安装工具\n2. 启动项目');
       const lines = (mode === 'markers' ? mdMarkers : source).split('\n');
@@ -17,7 +17,7 @@
     }
     if (mode === 'lines') return bar + '<article class="md-page md-guide" contenteditable="true" aria-label="Markdown 文档"><h1>交接记录</h1><p>负责人：文档组<br>状态：<strong>待复核</strong><br>下一步：检查示例。</p><blockquote>保留段内换行。<br>空行仍然分段。</blockquote><ul><li>核对配置<br>在本地确认结果。</li><li>提交变更</li></ul></article>';
     if (mode === 'markers') {
-      const note = state.mdNoteOff ? '' : `<div class="draft-note" role="status" style="background:var(--fill-1)">${ic('info', 's12')}<span class="grow">在预览中编辑时，1 个段落的 Markdown 写法可能改变。</span><button class="btn sm" data-act="md-view" data-i="1">用源码编辑</button><button class="btn ghost sm" data-action="md-dismiss">知道了</button></div>`;
+      const note = state.mdNoteOff ? '' : `<div class="draft-note" role="status" style="background:var(--fill-1)">${ic('info', 's12')}<span class="grow">在所见即所得模式下编辑时，1 个段落的 Markdown 写法可能改变。</span><button class="btn sm" data-act="md-view" data-i="1">用源码编辑</button><button class="btn ghost sm" data-action="md-dismiss">知道了</button></div>`;
       return bar + note + '<article class="md-page md-guide" contenteditable="true" aria-label="Markdown 文档"><h1>发布检查</h1><ul><li><strong>核对版本</strong></li><li><em>确认平台</em></li></ul><p>阅读<strong><a>项目手册</a></strong>。</p></article>';
     }
     return bar + (mixed ? IDE.mixedMarkdown(mode, dark) : IDE.markdownGuide(mode, state.mdPart, state.mdCodeEdit));
