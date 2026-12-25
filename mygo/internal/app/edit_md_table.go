@@ -4,13 +4,16 @@ import (
 	"iter"
 	"slices"
 	"strings"
+	"time"
 
+	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/markdown/parser"
 	"github.com/egoist/mygo/ui/richtext"
+	"gode/internal/diag"
 )
 
-// Markdown 预览里的表格编辑(设计稿 ide-md「表格:就地编辑」)。
+// Markdown 所见即所得模式里的表格编辑。
 //
 // richtext 编辑器没有「表格」这种块:读入时表格会被拍成用 Tab 分隔的普通段落,序列化回来就丢了 |---| 分隔行。
 // 所以含(顶层)表格的文档按块拆成若干「段」:正文段仍交给 richtext,表格段是单独的可编辑网格,
@@ -85,24 +88,87 @@ func mdSplitRow(line string) []string {
 
 func mdRowCells(line string) iter.Seq[string] {
 	return func(yield func(string) bool) {
-		row := strings.TrimPrefix(strings.TrimSpace(line), "|")
-		if !strings.HasSuffix(row, `\|`) {
-			row = strings.TrimSuffix(row, "|")
-		}
-		start := 0
-		for index := 0; index < len(row); index++ {
-			switch {
-			case row[index] == '\\' && index+1 < len(row) && row[index+1] == '|':
-				index++
-			case row[index] == '|':
-				if !yield(strings.TrimSpace(row[start:index])) {
-					return
-				}
-				start = index + 1
+		for start, end := range mdCellRanges(line) {
+			if !yield(line[start:end]) {
+				return
 			}
 		}
-		yield(strings.TrimSpace(row[start:]))
 	}
+}
+
+// 解析和编辑共用同一个分隔规则。范围不含两侧留白，便于只替换当前单元格。
+func mdCellRanges(line string) iter.Seq2[int, int] {
+	return func(yield func(int, int) bool) {
+		row := strings.TrimRight(line, " \t\r\n")
+		start := len(row) - len(strings.TrimLeft(row, " \t"))
+		if start < len(row) && row[start] == '|' {
+			start++
+		}
+		emit := func(end int) bool {
+			value := strings.TrimLeft(row[start:end], " \t")
+			left := end - len(value)
+			return yield(left, left+len(strings.TrimRight(value, " \t")))
+		}
+		for i := start; i < len(row); i++ {
+			if row[i] == '\\' && i+1 < len(row) && row[i+1] == '|' {
+				i++
+			} else if row[i] == '|' {
+				if !emit(i) || i == len(row)-1 {
+					return
+				}
+				start = i + 1
+			}
+		}
+		emit(len(row))
+	}
+}
+
+func (t *mdTable) cell(r, col int) *string {
+	if col < 0 || col >= t.cols() || r < -1 || r >= len(t.rows) {
+		return nil
+	}
+	if r == -1 {
+		return &t.head[col]
+	}
+	return &t.rows[r][col]
+}
+
+// 行号 -1 为表头，跳过分隔行。原文缺少尾部单元格时，只补齐当前行。
+func (t *mdTable) cellEdit(raw string, r, col int, value string) editor.Edit {
+	start := 0
+	if r >= 0 {
+		for range r + 2 {
+			start += strings.IndexByte(raw[start:], '\n') + 1
+		}
+	}
+	line, _, _ := strings.Cut(raw[start:], "\n")
+	escaped := mdEscCell(value)
+	i := 0
+	for from, to := range mdCellRanges(line) {
+		if i == col {
+			// 无外侧竖线的首尾格被清空后仍要保留这一列。
+			if strings.TrimSpace(escaped) == "" {
+				if from == 0 {
+					escaped = "| " + escaped
+				}
+				if strings.TrimSpace(line[to:]) == "" {
+					escaped += " |"
+				}
+			}
+			if strings.HasSuffix(escaped, `\`) && strings.HasPrefix(line[to:], "|") {
+				escaped += " "
+			}
+			return editor.Edit{Start: start + from, End: start + to, Text: escaped}
+		}
+		i++
+	}
+	row := t.head
+	if r >= 0 {
+		row = t.rows[r]
+	}
+	row = slices.Clone(row)
+	row[col] = escaped
+	return editor.Edit{Start: start, End: start + len(line), Text: "| " + strings.Join(row, " | ") + " |"}
 }
 
 // mdDelimCell 是不是分隔行里的一格(:?-+:?)。
@@ -151,7 +217,7 @@ func mdTableAt(lines []string, i int) int {
 	return j
 }
 
-// parseMdTable 把表头 + 分隔行 + 数据行读成数据;行内单元格不足补空、多出的丢弃(GFM 本来就忽略)。
+// 行内单元格不足补空。保留 GFM 未显示的额外字段，防止调整列时丢失数据。
 func parseMdTable(lines []string) *mdTable {
 	t := &mdTable{head: mdSplitRow(strings.TrimRight(lines[0], "\r\n"))}
 	n := len(t.head)
@@ -172,9 +238,10 @@ func parseMdTable(lines []string) *mdTable {
 	}
 	for _, ln := range lines[2:] {
 		cells := mdSplitRow(strings.TrimRight(ln, "\r\n"))
-		row := make([]string, n)
-		copy(row, cells)
-		t.rows = append(t.rows, row)
+		if len(cells) < n {
+			cells = append(cells, make([]string, n-len(cells))...)
+		}
+		t.rows = append(t.rows, cells)
 	}
 	return t
 }
@@ -263,8 +330,12 @@ func (t *mdTable) markdown() string {
 		delim += " " + d + " |"
 	}
 	lines := []string{line(all[0]), delim}
-	for _, r := range all[1:] {
-		lines = append(lines, line(r))
+	for i, r := range all[1:] {
+		text := line(r)
+		if extra := t.rows[i][n:]; len(extra) > 0 {
+			text += " " + strings.Join(extra, " | ") + " |"
+		}
+		lines = append(lines, text)
 	}
 	return strings.Join(lines, "\n")
 }
@@ -316,6 +387,27 @@ func (t *mdTable) deleteCol(c int) {
 		t.rows[i] = del(t.rows[i])
 	}
 	t.align = append(t.align[:c], t.align[c+1:]...)
+	t.edited = true
+}
+
+func (t *mdTable) moveRow(r, to int) {
+	if r < 0 || r >= len(t.rows) || to < 0 || to >= len(t.rows) || r == to {
+		return
+	}
+	t.rows[r], t.rows[to] = t.rows[to], t.rows[r]
+	t.edited = true
+}
+
+// 交换相邻列时，标题、对齐和每行的数据一起移动。
+func (t *mdTable) moveCol(col, to int) {
+	if col < 0 || col >= t.cols() || to < 0 || to >= t.cols() || col == to {
+		return
+	}
+	t.head[col], t.head[to] = t.head[to], t.head[col]
+	t.align[col], t.align[to] = t.align[to], t.align[col]
+	for _, row := range t.rows {
+		row[col], row[to] = row[to], row[col]
+	}
 	t.edited = true
 }
 
@@ -504,21 +596,30 @@ func mdSegsHaveTable(segs []*mdSeg) bool {
 	return false
 }
 
+const mdCellBudget = 2048
+
 func mdGridOverBudget(segs []*mdSeg) bool {
-	const cellBudget = 2048
+	defer diag.SpanSlow("edit", "检查 Markdown 表格大小", 20*time.Millisecond)()
 	cells := 0
 	for _, segment := range segs {
 		if segment.code {
 			continue
 		}
 		if segment.table {
+			if t := segment.tbl; t != nil {
+				cells += t.cols() * (len(t.rows) + 1)
+				if cells > mdCellBudget {
+					return true
+				}
+				continue
+			}
 			head, _, _ := strings.Cut(segment.raw, "\n")
 			width := 0
 			for range mdRowCells(head) {
 				width++
 			}
 			rows := strings.Count(segment.raw, "\n")
-			if rows > (cellBudget-cells)/max(1, width) {
+			if rows > (mdCellBudget-cells)/max(1, width) {
 				return true
 			}
 			cells += width * rows
@@ -537,7 +638,7 @@ func mdGridOverBudget(segs []*mdSeg) bool {
 				columns = strings.Count(previous, "|") + 1
 			}
 			cells += columns
-			if cells > cellBudget {
+			if cells > mdCellBudget {
 				return true
 			}
 			previous = line

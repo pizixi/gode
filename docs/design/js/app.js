@@ -684,6 +684,7 @@
     for (const input of $('#vmain').querySelectorAll('[data-search-value]')) input.value = state[input.dataset.searchValue] || '';
     if ($('#tree-filter-input')) $('#tree-filter-input').value = tree.query;
     fitRightTabs();
+    if ($('#md-grid')) IDE.mdGrid($('#md-grid'), params.get('md-grid'));
     const cellDialog = $('#table-cell-detail');
     if (cellDialog) {
       cellDialog.addEventListener('close', () => { state.tableCell = null; });

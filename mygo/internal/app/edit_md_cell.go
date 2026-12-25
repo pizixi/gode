@@ -10,7 +10,7 @@ import (
 	"gode/internal/theme"
 )
 
-// Markdown 预览里表格单元格的「渲染态」(设计稿 ide-md「表格:就地编辑」):
+// Markdown 所见即所得模式下表格单元格的渲染态。
 // 没聚焦的单元格按 Markdown 渲染(行内代码胶囊 / 粗体 / 斜体 / 链接,长内容折行、整行变高),
 // 点击或 Tab / ⏎ 走到的那一格才是输入框、显示 Markdown 源码;离开后渲染回去。做法对标 Typora / Obsidian 实时预览。
 //
@@ -80,13 +80,10 @@ func mdCellSource(raw string, header bool) string {
 }
 
 // mdCellView 画一个渲染态的单元格:内容是渲染后的 Markdown,上面盖一层透明热区,点一下就进入编辑。
-// 参数 key 是单元格键;raw 是源码;header 是不是表头;align 是列对齐('c' 居中 / 'r' 靠右);
-// last 为真表示这一列没有右边框;grow 是这一列的宽度权重(mdColWeights);enter 在被点击时调用。
-func (a *App) mdCellView(c *ui.Context, tab *ideTab, key, raw string, header bool, align byte, last bool, grow float32, enter func()) {
-	t := a.tk
-	box := ui.Column(c.Key(key+"-v")).Grow(grow).Basis(0).MinWidth(0).MinHeight(a.mdCellHeight()).Padding(theme.Px(5), theme.Px(8)).Justify(ui.Center)
-	if !last {
-		box.BorderWidth(0, 1, 0, 0).BorderColor(t.Bd1)
+func (a *App) mdCellView(c *ui.Context, tab *ideTab, raw string, header bool, align byte, menu func(*ui.Menu), enter func()) {
+	box := ui.Column(c.Key("display")).Grow(1).Basis(0).MinWidth(0).MinHeight(a.mdCellHeight()).Padding(theme.Px(5), theme.Px(8)).Justify(ui.Center)
+	if box.Hovered() {
+		box.Background(a.tk.Fill1)
 	}
 	box.Children(func() {
 		display := raw
@@ -102,20 +99,50 @@ func (a *App) mdCellView(c *ui.Context, tab *ideTab, key, raw string, header boo
 				v.AlignSelf(ui.End)
 			}
 		}
-		hit := ui.Box(c.Key(key + "-hit")).Absolute().Left(0).Right(0).Top(0).Bottom(0).Cursor(ui.CursorText)
+		hit := ui.Box(c.Key("cell-hit")).Absolute().Left(0).Right(0).Top(0).Bottom(0).Cursor(ui.CursorText)
 		if len(raw) > 64 || box.Truncated() {
 			a.tableCellTooltip(c, hit, raw)
 		}
-		kit.CtxMenu(hit, func(menu *ui.Menu) { a.cellDetailItem(menu, tab, raw) })
+		kit.CtxMenu(hit, menu)
 		if hit.Clicked() {
 			enter()
 		}
 	})
 }
 
-// mdGoCell 让表格转到某个单元格的编辑态(下一次构建里聚焦它的输入框)。参数 key 是目标单元格键。
-func (md *mdState) mdGoCell(key string) {
-	md.tblEdit, md.tblFocus, md.tblHad = key, key, false
+// 保留进入单元格时的原文，取消时连同空白和转义一起复原。
+type mdCellEdit struct {
+	seg                  *mdSeg
+	row, col             int
+	value, original, raw string
+	focus                bool
+}
+
+func (md *mdState) mdGoCell(s *mdSeg, row, col int) {
+	if value := s.tbl.cell(row, col); value != nil {
+		md.cell = &mdCellEdit{seg: s, row: row, col: col, value: *value, original: *value, raw: s.raw, focus: true}
+	}
+}
+
+func (a *App) mdWriteCell(tab *ideTab, md *mdState, cell *mdCellEdit, text string) {
+	if md.cell != cell || !md.canEdit(tab) {
+		return
+	}
+	s := cell.seg
+	value := s.tbl.cell(cell.row, cell.col)
+	if value == nil || text == *value {
+		return
+	}
+	// 始终以进入时的边界为准，避免连续输入空格时把上一次的空格误当成列间距。
+	edit := s.tbl.cellEdit(cell.raw, cell.row, cell.col, text)
+	if text == cell.original {
+		edit.Text = cell.raw[edit.Start:edit.End]
+	}
+	edit.End += len(s.raw) - len(cell.raw)
+	if a.mdEditBlock(tab, md, s, edit) {
+		*value = mdEscCell(text)
+		uxLog.Debug("写入 Markdown 单元格", "行", cell.row, "列", cell.col)
+	}
 }
 
 // mdCellNeighbor 返回 Tab 方向上的下一个单元格坐标(行 r、列 col;r = -1 是表头);走到头返回 ok=false。
@@ -137,22 +164,45 @@ func mdCellNeighbor(r, col, rows, cols int, back bool) (nr, nc int, ok bool) {
 	return r, col, r < rows
 }
 
-// mdCellTab 处理编辑态单元格里的 Tab / ⇧Tab:走到下一格(行尾换行、走到头不动),与设计稿一致。
-// 参数 rr / cc 是当前格的行列(rr = -1 是表头),keyOf 把行列换成单元格键。
-func (a *App) mdCellTab(c *ui.Context, md *mdState, tbl *mdTable, rr, cc int, keyOf func(r, col int) string) {
-	back := false
-	hit := c.Shortcut(0, ui.KeyTab)
-	if !hit {
-		back = c.Shortcut(ui.Shift, ui.KeyTab)
-		hit = back
+// 只在当前输入框处理导航。先写回同帧里刚输入的文字，再切换焦点或追加行。
+func (a *App) mdHandleCellKey(tab *ideTab, md *mdState, cell *mdCellEdit, event ui.TextKey) bool {
+	if md.cell != cell || !md.canEdit(tab) || event.Mods != 0 && event.Mods != ui.Shift {
+		return false
 	}
-	if !hit {
-		return
+	s := cell.seg
+	row, col := cell.row, cell.col
+	back := event.Mods == ui.Shift
+	switch event.Key {
+	case ui.KeyEscape:
+		if back {
+			return false
+		}
+		a.mdWriteCell(tab, md, cell, cell.original)
+		md.cell = nil
+		a.frameSoon()
+		return true
+	case ui.KeyTab:
+		row, col, _ = mdCellNeighbor(row, col, len(s.tbl.rows), s.tbl.cols(), back)
+	case ui.KeyEnter:
+		if back {
+			row--
+		} else {
+			row++
+		}
+	default:
+		return false
 	}
-	if nr, nc, ok := mdCellNeighbor(rr, cc, len(tbl.rows), tbl.cols(), back); ok {
-		md.mdGoCell(keyOf(nr, nc))
+	if row < -1 {
+		return event.Key == ui.KeyEnter
+	}
+	a.mdWriteCell(tab, md, cell, event.Text())
+	if row == len(s.tbl.rows) {
+		a.mdInsertRow(md, s, row, col)
+	} else {
+		md.mdGoCell(s, row, col)
 		a.frameSoon()
 	}
+	return true
 }
 
 // mdColPad 是每列权重里留给单元格内边距与行内代码胶囊的富余(按字符数计)。

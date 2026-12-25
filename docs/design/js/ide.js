@@ -128,7 +128,103 @@
     const paged = (first, last) => `<div class="f ai g1"><button class="btn sm" data-action="table-part-prev" ${part ? '' : 'disabled'}>上一段</button>${part + 1} / 2<button class="btn sm" data-action="table-part-next" ${part ? 'disabled' : ''}>下一段</button><button class="btn sm" data-action="table-copy" data-full="${U.esc(first + last)}">复制全文</button></div><pre>${U.esc(part ? last : first)}</pre>`;
     const value = cell ? rows[cell[0]]?.[cell[1]] : undefined;
     const detail = value !== undefined ? `<dialog id="table-cell-detail" aria-label="单元格全文"><div class="dlg"><strong>单元格全文</strong>${value.length > 1400 ? paged(value.slice(0, 1400), value.slice(1400)) : `<p>${U.esc(value)}</p>`}<button class="btn" data-action="table-cell-close">关闭</button></div></dialog>` : '';
-    return `<div class="etabs"><span class="etab on">${md ? '接口.md' : '接口.csv'}</span></div><div class="table-reading${md ? ' md-page' : ''}">${empty ? '这张表是空的' : md ? `<h2>接口</h2>${table}<p>以上接口都返回 JSON。</p>` : table}${detail}</div>`;
+    const grid = kind === 'md' ? '<div id="md-grid"></div>' : table;
+    return `<div class="etabs"><span class="etab on">${md ? '接口.md' : '接口.csv'}</span></div><div class="table-reading${md ? ' md-page' : ''}">${empty ? '这张表是空的' : md ? `<h2>接口</h2>${grid}<p>以上接口都返回 JSON。</p>` : table}${detail}</div>`;
+  };
+
+  IDE.mdGrid = (box, mode) => {
+    let rows = [['方法', '路径', '说明'], ['GET', '/users', '用户列表'], ['POST', '/users', '新建用户']];
+    if (mode === 'empty') rows.length = 1;
+    if (mode === 'wide') rows.forEach(row => row.push('状态', '负责人', '更新时间', '返回格式', '备注', '示例'));
+    let align = rows[0].map(() => ''), undo;
+    const cell = (r, c) => box.querySelector(`[data-pos="${r}:${c}"]`);
+    const change = (fn, r, c) => {
+      undo = structuredClone({rows, align});
+      fn();
+      draw();
+      cell(r, c)?.focus();
+    };
+    function draw() {
+      box.innerHTML = `<div class="md-grid-scroll"><table class="preview-cell-grid">${rows.map((row, r) => `<tr>${row.map((value,c) => `<td><div><span data-pos="${r}:${c}" style="text-align:${align[c] || 'start'}" contenteditable="plaintext-only">${U.esc(value)}</span>${r ? '' : ib('chevD', '', '列操作', 'data-col="'+c+'"')}</div></td>`).join('')}<td>${r ? ib('more', '', '行操作', 'data-row="'+r+'"') : ib('copy', '', '复制为 Markdown', 'data-copy-md')}</td></tr>`).join('')}</table></div>
+        <div class="md-grid-tools"><button class="btn sm ghost" data-add-row>＋ 添加行</button><button class="btn sm ghost" data-add-col>＋ 添加列</button>${undo ? '<button class="btn sm ghost" data-undo>撤销</button>' : ''}<span class="t3 fs-cap">Tab 换格 · Enter 换行 · Esc 取消</span></div>`;
+      box.querySelector('[data-add-row]').onclick = () => change(() => rows.push(align.map(() => '')), rows.length, 0);
+      box.querySelector('[data-add-col]').onclick = () => change(() => { rows.forEach(row => row.push('')); align.push(''); }, 0, align.length);
+      box.querySelector('[data-copy-md]').onclick = () => {
+        const data = rows.slice();
+        data.splice(1, 0, align.map(a => ({start:':---', center:':---:', end:'---:'})[a] || '---'));
+        navigator.clipboard?.writeText(data.map(row => '| ' + row.join(' | ') + ' |').join('\n'));
+      };
+      if (undo) box.querySelector('[data-undo]').onclick = () => { ({rows, align} = undo); undo = null; draw(); };
+      for (const field of box.querySelectorAll('[data-pos]')) {
+        const [r, c] = field.dataset.pos.split(':').map(Number);
+        field.onfocus = () => { field.dataset.original = field.textContent; };
+        field.oninput = () => { rows[r][c] = field.textContent; undo = null; box.querySelector('[data-undo]')?.remove(); };
+        field.onkeydown = e => {
+          if (e.isComposing || !['Escape','Tab','Enter'].includes(e.key)) return;
+          e.preventDefault();
+          if (e.key === 'Escape') { field.textContent = rows[r][c] = field.dataset.original; field.blur(); return; }
+          const i = r * align.length + c + (e.shiftKey ? -1 : 1) * (e.key === 'Tab' ? 1 : align.length);
+          const nr = Math.floor(i / align.length), nc = i % align.length;
+          if (nr === rows.length) change(() => rows.push(align.map(() => '')), nr, nc);
+          else cell(nr, nc)?.focus();
+        };
+        field.oncontextmenu = e => { e.preventDefault(); menu(field, r, c, 'cell'); };
+      }
+      for (const btn of box.querySelectorAll('[data-col]')) btn.onclick = e => { e.stopPropagation(); menu(btn, 0, +btn.dataset.col, 'col'); };
+      for (const btn of box.querySelectorAll('[data-row]')) btn.onclick = e => { e.stopPropagation(); menu(btn, +btn.dataset.row, 0, 'row'); };
+    }
+    function menu(anchor, r, c, kind) {
+      document.querySelector('#preview-cell-menu')?.remove();
+      const pop = document.createElement('div'), b = anchor.getBoundingClientRect();
+      pop.className = 'pop tree-menu tree-context';
+      pop.id = 'preview-cell-menu';
+      pop.style.left = Math.min(b.left, innerWidth - 200) + 'px';
+      const item = (title, fn, disabled = false) => {
+        const btn = document.createElement('button');
+        btn.className = 'mi'; btn.textContent = title; btn.disabled = disabled;
+        btn.onclick = () => { pop.remove(); fn(); };
+        pop.append(btn);
+      };
+      if (kind === 'cell') {
+        item('查看单元格全文', () => {
+          const dlg = document.createElement('dialog');
+          dlg.id = 'table-cell-detail';
+          dlg.innerHTML = '<div class="dlg"><strong>单元格全文</strong><p></p><button class="btn sm">关闭</button></div>';
+          dlg.querySelector('p').textContent = rows[r][c];
+          dlg.querySelector('button').onclick = () => dlg.remove();
+          document.body.append(dlg); dlg.showModal();
+        });
+        item('复制单元格', () => navigator.clipboard?.writeText(rows[r][c]));
+      }
+      if (kind !== 'col') {
+        const insert = i => change(() => rows.splice(i, 0, align.map(() => '')), i, c);
+        const move = i => change(() => rows.splice(i, 0, ...rows.splice(r, 1)), i, c);
+        item('在上方插入行', () => insert(r), !r);
+        item('在下方插入行', () => insert(r+1));
+        item('上移一行', () => move(r-1), r < 2);
+        item('下移一行', () => move(r+1), !r || r === rows.length-1);
+        item('删除行', () => change(() => rows.splice(r, 1)), !r);
+      }
+      if (kind !== 'row') {
+        const insert = i => change(() => [...rows, align].forEach(row => row.splice(i, 0, '')), r, i);
+        const move = i => change(() => [...rows, align].forEach(row => row.splice(i, 0, ...row.splice(c, 1))), r, i);
+        item('在左侧插入列', () => insert(c));
+        item('在右侧插入列', () => insert(c+1));
+        item('左移一列', () => move(c-1), !c);
+        item('右移一列', () => move(c+1), c === align.length-1);
+        item('删除列', () => change(() => [...rows, align].forEach(row => row.splice(c, 1))), align.length === 1);
+        for (const [a, label] of [['start','本列靠左'],['center','本列居中'],['end','本列靠右']]) {
+          item((align[c] === a ? '✓ ' : '') + label, () => change(() => { align[c] = align[c] === a ? '' : a; }));
+        }
+      }
+      document.body.append(pop);
+      pop.style.top = Math.max(4, Math.min(b.bottom, innerHeight - pop.offsetHeight - 8)) + 'px';
+      pop.firstElementChild.focus();
+    }
+    draw();
+    if (mode === 'edit') cell(1, 1).focus();
+    if (mode === 'row') box.querySelector('[data-row]').click();
+    if (mode === 'col') box.querySelector('[data-col]').click();
   };
 
   IDE.saveBefore = (action, state, attrs = '') => {

@@ -109,6 +109,8 @@ fn matches_trailing_slash() {
 		"data/long-fields.csv":      "接口,说明\nGET /users,\"筛选条件包含逗号、英文引号\"\"和换行：\n" + strings.Repeat("翻段后仍可查看完整说明。", 150) + "末尾标记\"\nPOST /users,\n",
 		"data/empty.csv":            "",
 		"docs/large-table.md":       "# 大表格\n\n| 接口 | 说明 |\n| --- | --- |\n| GET | " + strings.Repeat("很长的字段。", 300) + "末尾标记 |\n",
+		"docs/table-wide.md":        "# 发布记录\n\n| 名称 | 类型 | 负责人 | 版本 | 日期 | 目标 | 任务 | 状态 | 备注 | 校验 | 分支 | 链接 |\n|---|---|---|---:|---|---|---|:---:|---|---|---|---|\n| 服务端 | Go | 开发组 | 1.2 | 周五 | 本地 | 回归 | 完成 | **已确认** | 通过 | main | [说明](guide.md) |\n",
+		"docs/table-empty.md":       "# 待办事项\n\n| 事项 | 负责人 | 进度 |\n| --- | :---: | ---: |\n",
 		"docs/markdown-guide.md":    markdownGuide,
 		"docs/markdown-markers.md":  "发布检查\n========\n\n* __核对版本__\n* _确认平台_\n\n阅读**[项目手册](markdown-guide.md)**。\n",
 		"docs/交接记录.md":              "# 交接记录\n\n负责人：文档组\n状态：**待复核**\n下一步：检查示例。\n\n> 保留段内换行。\n> 空行仍然分段。\n\n- 核对配置\n  在本地确认结果。\n- 提交变更\n",

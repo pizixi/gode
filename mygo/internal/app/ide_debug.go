@@ -720,6 +720,13 @@ func (a *App) EditorDemo(spec string) {
 				}
 				if a.runDemo && isMarkdownFile(tb.path) {
 					switch arg {
+					case "table-edit", "table-row", "table-col":
+						a.mdEnsure(tb).tableDemo = arg
+					case "table-wide", "table-empty":
+						a.ide.openFile("docs/"+arg+".md", true)
+						if opened := a.ide.cur(); opened != nil {
+							a.setMdMode(opened, false)
+						}
 					case "language", "language-custom", "language-error", "language-changed":
 						md := a.mdEnsure(tb)
 						for _, s := range md.segs {

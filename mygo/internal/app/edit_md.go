@@ -62,9 +62,8 @@ type mdState struct {
 	language    *mdLanguagePicker
 	undoBlock   *mdSeg // 只允许就地撤销最近一次结构修改
 	undoVersion uint64
-	tblFocus    string // 下一次构建里要聚焦的表格单元格键
-	tblEdit     string // 正处于编辑态(显示输入框)的表格单元格键;其余单元格是渲染态(edit_md_cell.go)
-	tblHad      bool   // 编辑态的输入框已经拿到过焦点(之后失焦才退回渲染态)
+	cell        *mdCellEdit
+	tableDemo   string
 }
 
 func (a *App) splitMarkdown(tab *ideTab) {
@@ -120,6 +119,7 @@ func (a *App) setMdMode(tb *ideTab, src bool) {
 	if src {
 		if tb.md != nil {
 			tb.md.language = nil
+			tb.md.cell = nil
 		}
 		tb.mdMode = mdSource
 	} else {

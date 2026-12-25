@@ -3,6 +3,8 @@ package app
 import (
 	"strings"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
 )
 
 const mdTableSample = "# 接口\n\n前言一段。\n\n| 方法 | 路径 | 说明 |\n| :--- | :-: | ---: |\n| GET | /users | 列表 |\n| POST | /users | 新建 \\| 或更新 |\n\n```\n| 不是 | 表格 |\n| --- | --- |\n```\n\n结尾。\n"
@@ -88,6 +90,72 @@ func TestMdTableOps(t *testing.T) {
 	tbl.setAlign(0, 'r')
 	if !tbl.edited || !strings.Contains(tbl.markdown(), "--:") {
 		t.Fatalf("右对齐应写成 --:\n%s", tbl.markdown())
+	}
+}
+
+func TestMdTableMovesKeepAlignment(t *testing.T) {
+	tbl := parseMdTable(mdLinesKeep("| 甲 | 乙 |\n|:---|---:|\n|一|二|备注|\n|三|四|\n"))
+	tbl.moveRow(1, 0)
+	tbl.moveCol(0, 1)
+	again := parseMdTable(mdLinesKeep(tbl.markdown()))
+	if again.head[0] != "乙" || string(again.align) != "rl" || again.rows[0][0] != "四" || again.rows[1][2] != "备注" {
+		t.Fatalf("移动应保留行数据、标题、对齐和额外字段 %+v", again)
+	}
+}
+
+func TestMdTableCellKeepsSource(t *testing.T) {
+	a, tt := demoIDE(t)
+	a.ide.openFile("docs/api.md", true)
+	tab := a.ide.cur()
+	const src = "甲|乙\n:----|---:\n**一** |  二\n三 | 四\n\n~~~go\nvar x int\n~~~"
+	tab.buf.Set(src)
+	a.setMdMode(tab, false)
+	tt.Frame()
+	md := tab.md
+	s := md.segs[1]
+	md.mdGoCell(s, 0, 1)
+	for _, input := range []string{"新增 ", "新增 | 值"} {
+		a.mdWriteCell(tab, md, md.cell, input)
+	}
+	if got := tab.buf.String(); got != strings.Replace(src, "二", `新增 \| 值`, 1) || md.segsText() != got {
+		t.Fatalf("只应修改当前单元格 %q", got)
+	}
+	a.mdWriteCell(tab, md, md.cell, md.cell.original)
+	if tab.buf.String() != src {
+		t.Fatal("取消应逐字节恢复输入前的表格")
+	}
+	md.mdGoCell(s, -1, 0)
+	a.mdWriteCell(tab, md, md.cell, "")
+	if got := parseMdTable(mdLinesKeep(s.raw)); got.cols() != 2 || got.head[1] != "乙" {
+		t.Fatal("清空无外侧竖线的表头首格不应减少列数")
+	}
+}
+
+func TestMdTableKeyboard(t *testing.T) {
+	a, tt := demoIDE(t)
+	a.ide.openFile("docs/api.md", true)
+	tab := a.ide.cur()
+	a.setMdMode(tab, false)
+	tt.Frame()
+	md := tab.md
+	s := md.segs[1]
+	original := tab.buf.String()
+	md.mdGoCell(s, 1, 2)
+	tt.Frame()
+	tt.Key(0, ui.KeyTab)
+	tt.Frame()
+	if len(s.tbl.rows) != 3 || md.cell == nil || md.cell.row != 2 || md.cell.col != 0 {
+		t.Fatal("末格 Tab 应换到新行首格")
+	}
+	tt.Key(ui.Shift, ui.KeyTab)
+	tt.Frame()
+	if md.cell == nil || md.cell.row != 1 || md.cell.col != 2 {
+		t.Fatal("反向换格应回到上一行末尾")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if md.cell != nil || !tab.buf.Undo() || tab.buf.String() != original {
+		t.Fatal("退出输入框后应能一步撤销新增行")
 	}
 }
 

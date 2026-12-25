@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/richtext"
 	"gode/internal/kit"
@@ -11,10 +12,10 @@ import (
 )
 
 const (
-	mdSegSlack = 10 // 正文与下一块之间的留白
-	mdSegMin   = 30 // 正文段最小高度(空段也要能点进去输入)
-	mdCellH    = 32 // 表格一行的高度
-	mdDelW     = 26 // 表格每行最右的「删除行」列宽
+	mdSegSlack    = 10 // 正文与下一块之间的留白
+	mdSegMin      = 30 // 正文段最小高度(空段也要能点进去输入)
+	mdCellH       = 32 // 表格一行的高度
+	mdTableToolsW = 26 // 行尾菜单与复制按钮共用的宽度
 )
 
 // mdPend 是表格上排队等执行的结构修改(增删行列、对齐):不在渲染中途改表格,下一次构建开头统一执行。
@@ -26,7 +27,7 @@ type mdPend struct {
 // mdQueue 排一个对表格结构的修改,并请求下一帧。
 func (a *App) mdQueue(md *mdState, s *mdSeg, op string, fn func()) {
 	md.pend = append(md.pend, mdPend{seg: s, fn: func() {
-		uxLog.Info("预览表格编辑", "操作", op)
+		uxLog.Info("编辑 Markdown 表格", "操作", op)
 		fn()
 	}})
 	a.frameSoon()
@@ -39,7 +40,10 @@ func (a *App) mdRunPend(tb *ideTab, md *mdState) {
 	}
 	todo := md.pend
 	md.pend = nil
-	md.tblEdit, md.tblHad = "", false // 结构变了,旧的编辑键可能指到别的格子;操作要聚焦的格子由它自己再设
+	if !md.canEdit(tb) {
+		return
+	}
+	md.cell = nil
 	touched := map[*mdSeg]bool{}
 	for _, p := range todo {
 		p.fn()
@@ -47,12 +51,25 @@ func (a *App) mdRunPend(tb *ideTab, md *mdState) {
 	}
 	for _, s := range md.segs {
 		if touched[s] {
+			if mdGridOverBudget(md.segs) {
+				s.tbl = parseMdTable(mdLinesKeep(s.raw))
+				md.cell = nil
+				a.toast = "表格太大，请切到源码继续编辑"
+				continue
+			}
+			before := md.ver
 			a.mdWriteSegs(tb, md, s)
+			if md.ver != before {
+				md.undoBlock, md.undoVersion = s, md.ver
+			}
+			if md.cell != nil && md.cell.seg == s {
+				md.cell.raw = s.raw
+			}
 		}
 	}
 }
 
-// mdWriteSegs 把改过的一段写回缓冲区(其余段原样拼回);s 为 nil 时只拼接。
+// 表格按范围编辑，正文按段拼合，s 为 nil 时只拼接。
 func (a *App) mdWriteSegs(tb *ideTab, md *mdState, s *mdSeg) {
 	if !md.canEdit(tb) {
 		return
@@ -61,10 +78,10 @@ func (a *App) mdWriteSegs(tb *ideTab, md *mdState, s *mdSeg) {
 		switch {
 		case s.table:
 			if s.tbl != nil && s.tbl.edited {
-				s.raw = s.tbl.markdown()
+				a.mdEditBlock(tb, md, s, editor.Edit{End: len(s.raw), Text: s.tbl.markdown()})
 				s.tbl.edited = false
-				s.dirty = true
 			}
+			return
 		case s.doc != nil:
 			merged := strings.TrimRight(mdPreserveBody(s.raw, s.split, mdEditedSource(s.doc.Text())), "\n")
 			if merged != s.raw {
@@ -118,8 +135,8 @@ func (a *App) mdSegment(c *ui.Context, tb *ideTab, md *mdState, i int) {
 			a.previewTableText(c.Key("md-raw-"+tb.id+"-"+itoa(i)), s.raw, true)
 		} else if !md.canEdit(tb) {
 			markdown.View(c.Key("md-table-"+tb.id+"-"+itoa(i)), s.raw, a.mdDocumentOptionsAt(tb, md, len(md.front)+s.offset))
-		} else if a.mdTableView(c, tb, md, i, s) {
-			a.mdWriteSegs(tb, md, s)
+		} else {
+			a.mdTableView(c, tb, md, i, s)
 		}
 	case s.doc != nil:
 		ed := richtext.EditorBase(c.Key("mdseg-"+tb.id+"-"+itoa(i)), s.doc, richtext.EditorOptions{
@@ -168,144 +185,188 @@ func (a *App) mdSegFit(s *mdSeg) {
 	}
 }
 
-// mdTableView 画一张可编辑的表格,返回这一帧里有没有单元格被输入改动。
-func (a *App) mdTableView(c *ui.Context, tb *ideTab, md *mdState, idx int, s *mdSeg) bool {
+// 单元格按内容分配列宽，过窄时只滚动表格，工具栏始终留在分栏内。
+func (a *App) mdTableView(c *ui.Context, tb *ideTab, md *mdState, idx int, s *mdSeg) {
 	t := a.tk
 	if s.tbl == nil {
 		s.tbl = parseMdTable(mdLinesKeep(s.raw))
 	}
 	tbl := s.tbl
-	n := tbl.cols()
-	changed := false
-	base := "mdt-" + tb.id + "-" + itoa(idx) + "-"
-	keyOf := func(r, col int) string { return base + itoa(r+1) + "-" + itoa(col) } // r = -1 是表头
-	cellp := func(r, col int) *string {
-		switch {
-		case r < 0 && col < len(tbl.head):
-			return &tbl.head[col]
-		case r >= 0 && r < len(tbl.rows) && col < len(tbl.rows[r]):
-			return &tbl.rows[r][col]
-		}
-		return nil
+	if md.tableDemo == "table-edit" {
+		md.tableDemo = ""
+		md.mdGoCell(s, min(0, len(tbl.rows)-1), min(1, tbl.cols()-1))
 	}
 	weights := mdColWeights(tbl)
-	ui.Column(c).Key(base+"box").Margin(8, 0, 10, 0).Shrink(0).Gap(6).Children(func() {
-		ui.Column(c).Key(base+"grid").Radius(t.RSm()).Border(1, t.Bd2).Clip().Children(func() {
-			for r := -1; r < len(tbl.rows); r++ {
-				rr := r
-				row := ui.Row(c).MinHeight(a.mdCellHeight()).Shrink(0).AlignItems(ui.Stretch)
-				if rr < 0 {
-					row.Background(t.Fill1)
-				} else {
-					row.BorderWidth(1, 0, 0, 0).BorderColor(t.Bd1)
-				}
-				row.Children(func() {
-					for col := 0; col < n; col++ {
-						cc := col
-						p := cellp(rr, cc)
-						if p == nil {
-							continue
-						}
-						key := keyOf(rr, cc)
-						if md.tblEdit != key { // 渲染态:行内代码胶囊 / 粗体 / 链接,点一下进入编辑(edit_md_cell.go)
-							a.mdCellView(c, tb, key, *p, rr < 0, tbl.align[cc], cc == n-1, weights[cc], func() { md.mdGoCell(key); a.frameSoon() })
-							continue
-						}
-						a.mdCellTab(c, md, tbl, rr, cc, keyOf)
-						in := ui.TextAreaBase(c.Key(key), p).Grow(weights[cc]).Basis(0).MinWidth(0).MinHeight(a.mdCellHeight()).Lines(1, 5).Padding(theme.Px(5), theme.Px(8)).FontSize(a.mdPreviewFontSize()).LineHeight(1.5).FocusRing(false)
-						if rr < 0 {
-							in.FontWeight(600)
-						}
-						switch tbl.align[cc] {
-						case 'c':
-							in.TextAlign(ui.Center)
-						case 'r':
-							in.TextAlign(ui.End)
-						}
-						if cc < n-1 {
-							in.BorderWidth(0, 1, 0, 0).BorderColor(t.Bd1)
-						}
-						if in.Focused() {
-							in.Background(t.Ac.Alpha(.1))
-							md.tblHad = true
-						} else if md.tblHad { // 拿到过焦点又失焦:退回渲染态
-							md.tblEdit, md.tblHad = "", false
-							a.frameSoon()
-						}
-						if md.tblFocus == keyOf(rr, cc) {
-							md.tblFocus = ""
-							in.Focus()
-						}
-						if in.Changed() {
-							changed = true
-							tbl.edited = true
-						}
-						in.OnTextKey(func(event ui.TextKey) bool {
-							if event.Key != ui.KeyEnter || event.Mods != 0 {
-								return false
-							}
-							if rr+1 < len(tbl.rows) {
-								md.mdGoCell(keyOf(rr+1, cc))
-								a.frameSoon()
-							} else {
-								a.mdQueue(md, s, "回车新增行", func() {
-									tbl.insertRow(len(tbl.rows))
-									md.mdGoCell(keyOf(len(tbl.rows)-1, cc))
-								})
-							}
-							return true
-						})
-						kit.CtxMenu(in, func(m *ui.Menu) { a.cellDetailItem(m, tb, *p); a.mdTableMenu(m, md, s, rr, cc) })
+	base := "mdt-" + tb.id + "-" + itoa(idx)
+	minCol := max(theme.Px(96), a.mdPreviewFontSize()*6)
+	minGrid := float32(tbl.cols())*minCol + theme.Px(mdTableToolsW) + 2
+	box := ui.Column(c.Key(base)).FillWidth().MinWidth(0).Margin(8, 0, 10, 0).Shrink(0).Gap(6)
+	box.Children(func() {
+		kit.HScroll(c).Key(base + "-scroll").MinWidth(0).Shrink(0).Children(func() {
+			ui.Column(c).FillWidth().MinWidth(minGrid).Shrink(0).Radius(t.RSm()).Border(1, t.Bd2).Clip().Children(func() {
+				for r := -1; r < len(tbl.rows); r++ {
+					row := ui.Row(c).MinHeight(a.mdCellHeight()).Shrink(0).AlignItems(ui.Stretch)
+					if r < 0 {
+						row.Background(t.Fill1)
+					} else {
+						row.BorderWidth(1, 0, 0, 0).BorderColor(t.Bd1)
 					}
-					ui.Row(c).Width(theme.Px(mdDelW)).Shrink(0).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-						if rr >= 0 {
-							kit.Ib(c, "x", kit.IbOpt{Small: true, Tip: "删除这一行", Color: t.Tx4}).OnClick(func() {
-								a.mdQueue(md, s, "删除行", func() { tbl.deleteRow(rr) })
+					row.Children(func() {
+						for col, weight := range weights {
+							ui.Row(c.Key(col)).Grow(weight).Basis(0).MinWidth(minCol).AlignItems(ui.Stretch).
+								BorderWidth(0, 1, 0, 0).BorderColor(t.Bd1).Children(func() {
+								a.mdGridCell(c, tb, md, s, r, col)
+								if r < 0 {
+									btn := kit.Ib(c, "chevD", kit.IbOpt{Small: true, Tip: "列操作", Color: t.Tx3}).AlignSelf(ui.Center)
+									md.tableMenuButton(btn, "table-col", func(m *ui.Menu) { a.mdColumnMenu(m, md, s, r, col) })
+								}
 							})
 						}
+						ui.Row(c.Key("tools")).Width(theme.Px(mdTableToolsW)).Shrink(0).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
+							if r < 0 {
+								if kit.Ib(c, "copy", kit.IbOpt{Small: true, Tip: "复制为 Markdown", Color: t.Tx3}).Clicked() {
+									a.copyOut(s.raw, "Markdown 表格")
+								}
+							} else {
+								btn := kit.Ib(c, "more", kit.IbOpt{Small: true, Tip: "行操作", Color: t.Tx3})
+								md.tableMenuButton(btn, "table-row", func(m *ui.Menu) { a.mdRowMenu(m, md, s, r, 0) })
+							}
+						})
 					})
-				})
-			}
+				}
+			})
 		})
-		ui.Row(c).Gap(6).Children(func() {
-			kit.Btn(c, "添加行", kit.BtnOpt{Variant: kit.BtnGhost, Small: true, Icon: "plus"}).OnClick(func() {
-				a.mdQueue(md, s, "添加行", func() { tbl.insertRow(len(tbl.rows)) })
-			})
-			kit.Btn(c, "添加列", kit.BtnOpt{Variant: kit.BtnGhost, Small: true, Icon: "plus"}).OnClick(func() {
-				a.mdQueue(md, s, "添加列", func() { tbl.insertCol(tbl.cols()) })
-			})
+		ui.Row(c).MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
+			if kit.Btn(c, "添加行", kit.BtnOpt{Variant: kit.BtnGhost, Small: true, Icon: "plus"}).Clicked() {
+				a.mdInsertRow(md, s, len(tbl.rows), 0)
+			}
+			if kit.Btn(c, "添加列", kit.BtnOpt{Variant: kit.BtnGhost, Small: true, Icon: "plus"}).Clicked() {
+				a.mdInsertCol(md, s, -1, tbl.cols())
+			}
+			a.mdUndoButton(c, tb, md, s, "撤销表格操作")
+			ui.Text(c, "Tab 换格 · Enter 换行 · Esc 取消").Grow(1).MinWidth(0).SingleLine().TextAlign(ui.End).FontSize(theme.FsCap).TextColor(t.Tx3)
 		})
 	})
-	return changed
 }
 
-// mdTableMenu 是单元格的右键菜单:行、列的增删与列对齐。r = -1 是表头。
-func (a *App) mdTableMenu(m *ui.Menu, md *mdState, s *mdSeg, r, col int) {
+func (md *mdState) tableMenuButton(btn ui.Element, action string, build func(*ui.Menu)) {
+	open := ui.Local(btn, "table-menu", func() bool { return false })
+	if md.tableDemo == action {
+		md.tableDemo = ""
+		*open = true
+	}
+	kit.MenuBtnOpen(btn, open, build)
+}
+
+func (a *App) mdGridCell(c *ui.Context, tb *ideTab, md *mdState, s *mdSeg, r, col int) {
+	tbl := s.tbl
+	value := tbl.cell(r, col)
+	menu := func(m *ui.Menu) {
+		a.cellDetailItem(m, tb, *value)
+		if menuItem(m, "复制单元格").Disabled(*value == "").Chosen() {
+			a.copyOut(*value, "单元格")
+		}
+		m.Separator()
+		a.mdRowMenu(m, md, s, r, col)
+		m.Separator()
+		a.mdColumnMenu(m, md, s, r, col)
+	}
+	cell := md.cell
+	if cell == nil || cell.seg != s || cell.row != r || cell.col != col {
+		a.mdCellView(c, tb, *value, r < 0, tbl.align[col], menu, func() {
+			md.mdGoCell(s, r, col)
+			a.frameSoon()
+		})
+		return
+	}
+	in := ui.TextAreaBase(c.Key("edit"), &cell.value).Grow(1).Basis(0).MinWidth(0).MinHeight(a.mdCellHeight()).
+		Lines(1, 5).Padding(theme.Px(5), theme.Px(8)).FontSize(a.mdPreviewFontSize()).LineHeight(1.5).FocusRing(false).
+		Label("表格第 " + itoa(r+2) + " 行第 " + itoa(col+1) + " 列").Background(a.tk.Ac.Alpha(.1))
+	if r < 0 {
+		in.FontWeight(600)
+	}
+	switch tbl.align[col] {
+	case 'c':
+		in.TextAlign(ui.Center)
+	case 'r':
+		in.TextAlign(ui.End)
+	}
+	in.OnTextKey(func(event ui.TextKey) bool { return a.mdHandleCellKey(tb, md, cell, event) })
+	kit.CtxMenu(in, menu)
+	if in.Changed() {
+		a.mdWriteCell(tb, md, cell, cell.value)
+	}
+	if cell.focus {
+		cell.focus = false
+		in.Focus().ScrollIntoView()
+	} else if !in.Focused() {
+		md.cell = nil
+		a.frameSoon()
+	}
+}
+
+func (a *App) mdInsertRow(md *mdState, s *mdSeg, r, col int) {
+	a.mdQueue(md, s, "插入行", func() {
+		s.tbl.insertRow(r)
+		md.mdGoCell(s, r, col)
+	})
+}
+
+func (a *App) mdInsertCol(md *mdState, s *mdSeg, r, col int) {
+	a.mdQueue(md, s, "插入列", func() {
+		s.tbl.insertCol(col)
+		md.mdGoCell(s, r, col)
+	})
+}
+
+func (a *App) mdRowMenu(m *ui.Menu, md *mdState, s *mdSeg, r, col int) {
 	tbl := s.tbl
 	if menuItem(m, "在上方插入行").Disabled(r < 0).Chosen() {
-		a.mdQueue(md, s, "上方插入行", func() { tbl.insertRow(r) })
+		a.mdInsertRow(md, s, r, col)
 	}
 	if menuItem(m, "在下方插入行").Chosen() {
-		a.mdQueue(md, s, "下方插入行", func() { tbl.insertRow(r + 1) })
+		a.mdInsertRow(md, s, r+1, col)
 	}
-	if menuItem(m, "删除行").Disabled(r < 0).Chosen() {
+	for _, move := range []struct {
+		label string
+		to    int
+	}{{"上移一行", r - 1}, {"下移一行", r + 1}} {
+		if menuItem(m, move.label).Disabled(r < 0 || move.to < 0 || move.to >= len(tbl.rows)).Chosen() {
+			a.mdQueue(md, s, move.label, func() {
+				tbl.moveRow(r, move.to)
+				md.mdGoCell(s, move.to, col)
+			})
+		}
+	}
+	if menuItem(m, "删除行").Danger().Disabled(r < 0).Chosen() {
 		a.mdQueue(md, s, "删除行", func() { tbl.deleteRow(r) })
 	}
-	m.Separator()
+}
+
+func (a *App) mdColumnMenu(m *ui.Menu, md *mdState, s *mdSeg, r, col int) {
+	tbl := s.tbl
 	if menuItem(m, "在左侧插入列").Chosen() {
-		a.mdQueue(md, s, "左侧插入列", func() { tbl.insertCol(col) })
+		a.mdInsertCol(md, s, r, col)
 	}
 	if menuItem(m, "在右侧插入列").Chosen() {
-		a.mdQueue(md, s, "右侧插入列", func() { tbl.insertCol(col + 1) })
+		a.mdInsertCol(md, s, r, col+1)
 	}
-	if menuItem(m, "删除列").Disabled(tbl.cols() <= 1).Chosen() {
+	for _, move := range []struct {
+		label string
+		to    int
+	}{{"左移一列", col - 1}, {"右移一列", col + 1}} {
+		if menuItem(m, move.label).Disabled(move.to < 0 || move.to >= tbl.cols()).Chosen() {
+			a.mdQueue(md, s, move.label, func() {
+				tbl.moveCol(col, move.to)
+				md.mdGoCell(s, r, move.to)
+			})
+		}
+	}
+	if menuItem(m, "删除列").Danger().Disabled(tbl.cols() <= 1).Chosen() {
 		a.mdQueue(md, s, "删除列", func() { tbl.deleteCol(col) })
 	}
 	m.Separator()
-	cur := byte(0)
-	if col >= 0 && col < len(tbl.align) {
-		cur = tbl.align[col]
-	}
+	cur := tbl.align[col]
 	for _, al := range []struct {
 		name string
 		v    byte
@@ -313,7 +374,7 @@ func (a *App) mdTableMenu(m *ui.Menu, md *mdState, s *mdSeg, r, col int) {
 		if menuItem(m, al.name).Checked(cur == al.v).Chosen() {
 			v := al.v
 			if cur == v {
-				v = 0 // 再选一次 = 取消对齐
+				v = 0
 			}
 			a.mdQueue(md, s, "列对齐", func() { tbl.setAlign(col, v) })
 		}

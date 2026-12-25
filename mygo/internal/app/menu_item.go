@@ -33,6 +33,8 @@ var menuIconTable = map[string]string{
 	"命令面板": "cmd", "全选": "list", "剪切": "copy", "粘贴": "copy",
 	"新建文件": "filePlus", "新建文件夹": "folderPlus", "新建终端": "plus",
 	"固定标签": "pin", "取消固定标签": "pin",
+	"在上方插入行": "plus", "在下方插入行": "plus", "在左侧插入列": "plus", "在右侧插入列": "plus",
+	"上移一行": "chevU", "下移一行": "chevD", "左移一列": "chevL", "右移一列": "chevR", "查看单元格全文": "eye",
 	"显示文件历史": "clock", "重新打开已关闭的标签": "clock",
 	// 复制 / 访达
 	"复制": "copy", "复制路径": "copy", "复制相对路径": "copy", "复制全部": "copy", "复制内容": "copy",

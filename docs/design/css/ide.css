@@ -54,6 +54,19 @@
 .md-lang-field .row:is(.active, :hover) { color: var(--ac-tx); background: var(--ac-soft); }
 .preview-cell-grid td { border: 1px solid var(--bd-1); padding: 4px 8px; }
 .preview-cell-grid .ell { display: block; }
+.md-grid-scroll { overflow-x: auto; border-radius: var(--r-sm); }
+.md-grid-scroll table { table-layout: auto; }
+.md-grid-scroll tr:first-child { background: var(--fill-1); font-weight: 600; }
+.md-grid-scroll td { padding: 0; min-width: 110px; }
+.md-grid-scroll td:last-child { min-width: 26px; width: 26px; text-align: center; }
+.md-grid-scroll td > div { display: flex; align-items: center; }
+.md-grid-scroll [data-pos] { flex: 1; min-width: 0; min-height: 32px; padding: 5px 8px; font: inherit; line-height: 1.5; overflow-wrap: anywhere; cursor: text; }
+.md-grid-scroll td:hover { background: var(--fill-1); }
+.md-grid-scroll td:focus-within { background: var(--ac-soft); }
+.md-grid-scroll [data-pos]:focus { outline: none; }
+.md-grid-tools { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.md-grid-tools span { overflow: hidden; white-space: nowrap; margin-left: auto; }
+#preview-cell-menu { max-height: calc(100vh - 12px); overflow: auto; }
 #table-cell-detail { max-width: min(560px, 90vw); max-height: 72vh; overflow: auto; }
 
 /* 代码区 */
