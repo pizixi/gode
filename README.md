@@ -21,12 +21,9 @@
 [![Awesome MyGo 收录](https://img.shields.io/badge/收录-Awesome%20MyGo-EA580C)](https://awesomemygo.dev/apps/gode)
 [![GPL-3.0 许可证](https://img.shields.io/badge/许可证-GPL--3.0-2563eb)](LICENSE)
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.png">
-  <img src="docs/screenshot.png" alt="gode 工作台：文件树、Rust 编辑器与集成终端" width="900">
-</picture>
+<img src="docs/screenshot-dark.png" alt="暗色极光主题下的 gode 工作台，包含文件树、Rust 编辑器与集成终端" width="900">
 
-[亮色 · 雾霭](docs/screenshot.png) · [暗色 · 极光](docs/screenshot-dark.png)
+[暗色 · 极光](docs/screenshot-dark.png) · [亮色 · 雾霭](docs/screenshot.png)
 
 </div>
 
