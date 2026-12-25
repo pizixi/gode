@@ -144,6 +144,19 @@
       draw();
       cell(r, c)?.focus();
     };
+    const paste = (r, c, text) => {
+      const data = text.replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n').map(line => line.split('\t'));
+      const width = Math.max(align.length, c + data[0].length), height = Math.max(rows.length, r + data.length);
+      if (width * height > 2048 || data.some(row => row.length !== data[0].length)) {
+        box.querySelector('.md-grid-tools span').textContent = '未粘贴，请检查列数或减小数据范围';
+        return;
+      }
+      change(() => {
+        while (align.length < width) { align.push(''); rows.forEach(row => row.push('')); }
+        while (rows.length < height) rows.push(align.map(() => ''));
+        data.forEach((row, i) => row.forEach((v, j) => { rows[r+i][c+j] = v; }));
+      }, r+data.length-1, c+data[0].length-1);
+    };
     function draw() {
       box.innerHTML = `<div class="md-grid-scroll"><table class="preview-cell-grid">${rows.map((row, r) => `<tr>${row.map((value,c) => `<td><div><span data-pos="${r}:${c}" style="text-align:${align[c] || 'start'}" contenteditable="plaintext-only">${U.esc(value)}</span>${r ? '' : ib('chevD', '', '列操作', 'data-col="'+c+'"')}</div></td>`).join('')}<td>${r ? ib('more', '', '行操作', 'data-row="'+r+'"') : ib('copy', '', '复制为 Markdown', 'data-copy-md')}</td></tr>`).join('')}</table></div>
         <div class="md-grid-tools"><button class="btn sm ghost" data-add-row>＋ 添加行</button><button class="btn sm ghost" data-add-col>＋ 添加列</button>${undo ? '<button class="btn sm ghost" data-undo>撤销</button>' : ''}<span class="t3 fs-cap">Tab 换格 · Enter 换行 · Esc 取消</span></div>`;
@@ -159,6 +172,12 @@
         const [r, c] = field.dataset.pos.split(':').map(Number);
         field.onfocus = () => { field.dataset.original = field.textContent; };
         field.oninput = () => { rows[r][c] = field.textContent; undo = null; box.querySelector('[data-undo]')?.remove(); };
+        field.onpaste = e => {
+          const text = e.clipboardData.getData('text/plain');
+          if (!text.includes('\t')) return;
+          e.preventDefault();
+          paste(r, c, text);
+        };
         field.onkeydown = e => {
           if (e.isComposing || !['Escape','Tab','Enter'].includes(e.key)) return;
           e.preventDefault();
@@ -225,6 +244,13 @@
     if (mode === 'edit') cell(1, 1).focus();
     if (mode === 'row') box.querySelector('[data-row]').click();
     if (mode === 'col') box.querySelector('[data-col]').click();
+    if (mode === 'pasted') paste(2, 0, 'POST\t/users\t新建用户\t201\nPATCH\t/users/1\t更新用户\t200');
+    if (mode === 'paste-error') paste(1, 0, 'GET\t/users\nPOST');
+    if (mode === 'pasting') {
+      const hint = box.querySelector('.md-grid-tools span');
+      hint.innerHTML = '正在粘贴表格… <button class="btn sm ghost">取消</button>';
+      hint.querySelector('button').onclick = draw;
+    }
   };
 
   IDE.saveBefore = (action, state, attrs = '') => {

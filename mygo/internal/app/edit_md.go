@@ -63,6 +63,7 @@ type mdState struct {
 	undoBlock   *mdSeg // 只允许就地撤销最近一次结构修改
 	undoVersion uint64
 	cell        *mdCellEdit
+	tablePaste  *mdTablePaste
 	tableDemo   string
 }
 
@@ -120,6 +121,7 @@ func (a *App) setMdMode(tb *ideTab, src bool) {
 		if tb.md != nil {
 			tb.md.language = nil
 			tb.md.cell = nil
+			tb.md.tablePaste = nil
 		}
 		tb.mdMode = mdSource
 	} else {

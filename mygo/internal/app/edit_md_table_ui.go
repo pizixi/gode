@@ -191,11 +191,23 @@ func (a *App) mdTableView(c *ui.Context, tb *ideTab, md *mdState, idx int, s *md
 	if s.tbl == nil {
 		s.tbl = parseMdTable(mdLinesKeep(s.raw))
 	}
-	tbl := s.tbl
-	if md.tableDemo == "table-edit" {
+	switch md.tableDemo {
+	case "table-edit":
 		md.tableDemo = ""
-		md.mdGoCell(s, min(0, len(tbl.rows)-1), min(1, tbl.cols()-1))
+		md.mdGoCell(s, min(0, len(s.tbl.rows)-1), min(1, s.tbl.cols()-1))
+	case "table-pasting":
+		md.tableDemo = ""
+		md.tablePaste = &mdTablePaste{seg: s}
+	case "table-pasted", "table-paste-error":
+		data := "POST\t/users\t新建用户\t201\r\nPATCH\t/users/1\t更新用户\t200\r\n"
+		if md.tableDemo == "table-paste-error" {
+			data = "GET\t/users\nPOST"
+		}
+		md.tableDemo = ""
+		md.mdGoCell(s, len(s.tbl.rows)-1, 0)
+		a.mdPasteTable(tb, md, md.cell, data)
 	}
+	tbl := s.tbl
 	weights := mdColWeights(tbl)
 	base := "mdt-" + tb.id + "-" + itoa(idx)
 	minCol := max(theme.Px(96), a.mdPreviewFontSize()*6)
@@ -244,7 +256,19 @@ func (a *App) mdTableView(c *ui.Context, tb *ideTab, md *mdState, idx int, s *md
 				a.mdInsertCol(md, s, -1, tbl.cols())
 			}
 			a.mdUndoButton(c, tb, md, s, "撤销表格操作")
-			ui.Text(c, "Tab 换格 · Enter 换行 · Esc 取消").Grow(1).MinWidth(0).SingleLine().TextAlign(ui.End).FontSize(theme.FsCap).TextColor(t.Tx3)
+			if pending := md.tablePaste; pending != nil && pending.seg == s {
+				label, action := "正在粘贴表格…", "取消"
+				if pending.err != "" {
+					label, action = pending.err, "关闭"
+				}
+				ui.Text(c, label).Grow(1).MinWidth(0).SingleLine().Tooltip(label).FontSize(theme.FsCap).TextColor(t.Tx2)
+				if kit.Btn(c, action, kit.BtnOpt{Small: true, Variant: kit.BtnGhost}).Clicked() {
+					md.tablePaste = nil
+				}
+			} else {
+				ui.Text(c, "Tab 换格 · Enter 换行 · Esc 取消").Grow(1).MinWidth(0).SingleLine().TextAlign(ui.End).FontSize(theme.FsCap).TextColor(t.Tx3).
+					Tooltip("粘贴电子表格中的多列数据时，从当前格向右、向下填写")
+			}
 		})
 	})
 }
@@ -292,6 +316,7 @@ func (a *App) mdGridCell(c *ui.Context, tb *ideTab, md *mdState, s *mdSeg, r, co
 		in.TextAlign(ui.End)
 	}
 	in.OnTextKey(func(event ui.TextKey) bool { return a.mdHandleCellKey(tb, md, cell, event) })
+	in.OnPaste(func(text string) bool { return a.mdPasteTable(tb, md, cell, text) })
 	kit.CtxMenu(in, menu)
 	if in.Changed() {
 		a.mdWriteCell(tb, md, cell, cell.value)

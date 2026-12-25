@@ -159,6 +159,44 @@ func TestMdTableKeyboard(t *testing.T) {
 	}
 }
 
+func TestMdTablePasteRange(t *testing.T) {
+	const src = "| 方法 | 路径 |\n| --- | ---: |\n| GET | /users |"
+	table, r, c, reason := mdPastedTable(src, "/list\t\"A|B\"\r\n/other\t\"两行\n内容\"\r\n", 0, 1)
+	if reason != "" || r != 1 || c != 2 || table.cols() != 3 || len(table.rows) != 2 || table.align[1] != 'r' {
+		t.Fatalf("粘贴区域和列对齐不符 %+v %s", table, reason)
+	}
+	again := parseMdTable(mdLinesKeep(table.markdown()))
+	if again.rows[0][0] != "GET" || again.rows[0][2] != `A\|B` || again.rows[1][2] != "两行 内容" {
+		t.Fatal("应保留范围外的数据并转义竖线和换行")
+	}
+	for _, text := range []string{"x\ty\nz", strings.Repeat("x\ty\n", mdCellBudget)} {
+		if next, _, _, why := mdPastedTable(src, text, 0, 0); next != nil || why == "" {
+			t.Fatal("列数不一致或超出上限时不能返回部分数据")
+		}
+	}
+}
+
+func TestMdTablePasteSharedBuffer(t *testing.T) {
+	a, tt := demoIDE(t)
+	a.ide.openFile("docs/api.md", true)
+	tab := a.ide.cur()
+	a.setMdMode(tab, false)
+	tt.Frame()
+	md := tab.md
+	s := md.segs[1]
+	src := tab.buf.String()
+	md.mdGoCell(s, 0, 1)
+	if a.mdPasteTable(tab, md, md.cell, "单格") {
+		t.Fatal("普通文字应由输入框处理")
+	}
+	if !a.mdPasteTable(tab, md, md.cell, "/new\t新增\n/other\t其他") || s.tbl.rows[0][2] != "新增" || md.cell.row != 1 || md.cell.col != 2 {
+		t.Fatal("应以当前格为起点向右、向下粘贴并定位末格")
+	}
+	if md.undoBlock != s || md.undoVersion != tab.buf.Version() || !tab.buf.Undo() || tab.buf.String() != src {
+		t.Fatal("多格粘贴应为单次可撤销的修改")
+	}
+}
+
 // 含表格的文档:打开不改文件;改一个单元格只重写这张表,前后的正文原样不动。
 func TestMdSegsEditWriteBack(t *testing.T) {
 	a, tt := demoIDE(t)

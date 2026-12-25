@@ -720,7 +720,7 @@ func (a *App) EditorDemo(spec string) {
 				}
 				if a.runDemo && isMarkdownFile(tb.path) {
 					switch arg {
-					case "table-edit", "table-row", "table-col":
+					case "table-edit", "table-row", "table-col", "table-pasted", "table-pasting", "table-paste-error":
 						a.mdEnsure(tb).tableDemo = arg
 					case "table-wide", "table-empty":
 						a.ide.openFile("docs/"+arg+".md", true)
