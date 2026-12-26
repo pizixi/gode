@@ -92,7 +92,7 @@ func lineRuns(text editor.Snapshot, line int, scratch []run) []run {
 // gitMarks 对比 HEAD 与当前文本,给每个改动行一个标记:+ 新增 / ~ 修改 / - 其后有删除。键是新文件里的 0 起行号。
 func gitMarks(head, cur string) map[int]byte {
 	out := map[int]byte{}
-	ls := diff.Lines(head, cur, 1, 1)
+	ls := diff.ChangedLines(head, cur)
 	for i, l := range ls {
 		switch l.Kind {
 		case diff.Add:
@@ -138,7 +138,7 @@ func (a *App) overlayInfo(tb *ideTab) *mmInfo {
 	m := &mmInfo{source: tb.buf, base: base, ver: ver, query: q, cs: cs}
 	if sameGit {
 		m.git = prev.git
-	} else if base != nil {
+	} else if base != nil && base != tb.buf {
 		m.git = gitMarks(tb.baseline.text, tb.buf.String())
 	}
 	if sameQuery {

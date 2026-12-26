@@ -5,6 +5,47 @@ import (
 	"testing"
 )
 
+func TestCleanGitBaselineSeparatesOnEdit(t *testing.T) {
+	a := newFilterApp()
+	d := a.ide
+	d.openFile("src/router.rs", true)
+	tab := d.cur()
+	head := tab.saved
+	d.headOf = func(string) (string, bool) { return head, true }
+	a.syncDiffBase(tab)
+	if tab.st.DiffBase != tab.buf || len(a.overlayInfo(tab).git) != 0 {
+		t.Fatal("未修改文件应共用缓冲区且没有标记")
+	}
+	a.splitEditor(1)
+	other := d.cur()
+	other.buf.Set("不同的内容")
+	a.syncDiffBase(other)
+	a.syncDiffBase(tab)
+	base := tab.st.DiffBase
+	if base == nil || base == tab.buf || base != other.st.DiffBase || base.String() != head || a.overlayInfo(tab).git[0] != '~' {
+		t.Fatal("任一分栏开始编辑后，两组都应对照原来的 HEAD")
+	}
+	other.buf.Set("继续编辑")
+	a.syncDiffBase(other)
+	if other.st.DiffBase != base || base.String() != head {
+		t.Fatal("继续编辑不应重建或改写基线")
+	}
+}
+
+func TestGitMarksLargeFile(t *testing.T) {
+	prefix, suffix := strings.Repeat("第一段\n", 4000), strings.Repeat("末段\n", 4000)
+	head := prefix + "原文\n" + suffix
+	for _, tc := range []struct {
+		line string
+		mark byte
+	}{{"原文\n", 0}, {"新内容\n", '~'}, {"", '-'}, {"插入\n原文\n", '+'}} {
+		got := gitMarks(head, prefix+tc.line+suffix)
+		if got[4000] != tc.mark || len(got) > 1 {
+			t.Fatalf("大文件局部修改 %q 应只标记对应行，得到 %d 条", tc.line, len(got))
+		}
+	}
+}
+
 func TestGitBaselineFollowsHeadAcrossPanes(test *testing.T) {
 	var head string
 	var found bool

@@ -6,8 +6,9 @@ import "github.com/egoist/mygo/ui/editor"
 const scopeGutterPad = 3.0
 
 type gitBaseline struct {
-	text   string
-	buffer *editor.Buffer
+	text    string
+	buffer  *editor.Buffer
+	version uint64 // 复用正文缓冲时的版本，第一次编辑后用原文建立独立基线。
 }
 
 func (tab *ideTab) sharedBaseline() *gitBaseline {
@@ -35,9 +36,15 @@ func (a *App) syncDiffBase(tb *ideTab) {
 		return
 	}
 	base := tb.sharedBaseline()
-	if base.buffer == nil || base.text != text {
-		base.buffer = editor.NewBuffer(text)
-		base.buffer.SetLanguage(tb.buf.Language())
+	if base.buffer == nil || base.text != text || base.version != base.buffer.Version() {
+		if text == tb.saved && !tb.textDirty() {
+			// MyGo 对同一缓冲区直接返回无差异，行号槽宽度保持不变。
+			base.buffer = tb.buf
+		} else {
+			base.buffer = editor.NewBuffer(text)
+			base.buffer.SetLanguage(tb.buf.Language())
+		}
+		base.version = base.buffer.Version()
 	}
 	base.text, tb.st.DiffBase = text, base.buffer
 }

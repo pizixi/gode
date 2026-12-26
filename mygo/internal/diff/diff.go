@@ -20,7 +20,7 @@ type Line struct {
 	Text         string
 }
 
-// MaxLines 超过它就不再做 LCS(O(n·m)),退化成整段删除 + 整段新增,避免超大文本卡住界面。
+// MaxLines 限制参与 LCS 的不同区段长度，超过上限时只将该区段视作整段替换。
 const MaxLines = 3000
 
 // Split 按行拆分,不保留末尾换行造成的空行。
@@ -33,22 +33,24 @@ func Split(s string) []string {
 
 // Lines 计算 old → new 的行差异。startOld / startNew 是两侧第一行的行号(从 1 起,0 当 1)。
 func Lines(old, new string, startOld, startNew int) []Line {
+	return lines(old, new, startOld, startNew, true)
+}
+
+// ChangedLines 供迷你地图标记改动。省去首尾相同行，只留删除点后的第一行用于定位。
+func ChangedLines(old, new string) []Line {
+	if old == new {
+		return nil
+	}
+	return lines(old, new, 1, 1, false)
+}
+
+func lines(old, new string, startOld, startNew int, full bool) []Line {
 	a, b := Split(old), Split(new)
 	if startOld < 1 {
 		startOld = 1
 	}
 	if startNew < 1 {
 		startNew = startOld
-	}
-	var out []Line
-	if len(a) > MaxLines || len(b) > MaxLines {
-		for i, t := range a {
-			out = append(out, Line{Del, startOld + i, 0, t})
-		}
-		for i, t := range b {
-			out = append(out, Line{Add, 0, startNew + i, t})
-		}
-		return out
 	}
 	// 先剪掉共同的头尾,缩小 DP 规模
 	p := 0
@@ -59,10 +61,32 @@ func Lines(old, new string, startOld, startNew int) []Line {
 	for s < len(a)-p && s < len(b)-p && a[len(a)-1-s] == b[len(b)-1-s] {
 		s++
 	}
-	for i := 0; i < p; i++ {
-		out = append(out, Line{Same, startOld + i, startNew + i, a[i]})
+	var out []Line
+	if full {
+		for i := 0; i < p; i++ {
+			out = append(out, Line{Same, startOld + i, startNew + i, a[i]})
+		}
 	}
-	am, bm := a[p:len(a)-s], b[p:len(b)-s]
+	out = appendChanges(out, a[p:len(a)-s], b[p:len(b)-s], startOld+p, startNew+p)
+	for k := 0; k < s; k++ {
+		out = append(out, Line{Same, startOld + len(a) - s + k, startNew + len(b) - s + k, a[len(a)-s+k]})
+		if !full {
+			break
+		}
+	}
+	return out
+}
+
+func appendChanges(out []Line, am, bm []string, on, nn int) []Line {
+	if len(am) > MaxLines || len(bm) > MaxLines {
+		for i, t := range am {
+			out = append(out, Line{Del, on + i, 0, t})
+		}
+		for i, t := range bm {
+			out = append(out, Line{Add, 0, nn + i, t})
+		}
+		return out
+	}
 	// dp[i][j] = am[i:] 与 bm[j:] 的 LCS 长度
 	dp := make([][]int32, len(am)+1)
 	for i := range dp {
@@ -78,7 +102,6 @@ func Lines(old, new string, startOld, startNew int) []Line {
 		}
 	}
 	i, j := 0, 0
-	on, nn := startOld+p, startNew+p
 	for i < len(am) || j < len(bm) {
 		switch {
 		case i < len(am) && j < len(bm) && am[i] == bm[j]:
@@ -110,9 +133,6 @@ func Lines(old, new string, startOld, startNew int) []Line {
 			copy(out[k:d], seg)
 		}
 		k = d - 1
-	}
-	for k := 0; k < s; k++ {
-		out = append(out, Line{Same, on + k, nn + k, a[len(a)-s+k]})
 	}
 	return out
 }

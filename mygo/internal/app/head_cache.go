@@ -116,6 +116,12 @@ func (a *App) headShow(key string, load func() (string, bool)) (string, bool) {
 		return entry.content, entry.ok
 	}
 	generation, previous := cache.generation, entry.content
+	// 首次拿到 HEAD 时也可复用标签的磁盘原文。只捕获不可变字符串，在后台比较。
+	if !entry.ok && a.ide != nil {
+		if tab := a.ide.tabByPath(key); tab != nil {
+			previous = tab.saved
+		}
+	}
 	a.bg("读取 Git 基线", func() func() {
 		defer diag.SpanSlow("vcs", "读取 Git 基线", 200*time.Millisecond, "path", key)()
 		content, ok := load()
