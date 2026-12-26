@@ -738,10 +738,13 @@ func (d *ide) addTabTo(pane int8, t *ideTab) {
 	*active, d.sel = t.id, t.path
 }
 
-// closeTab 关闭标签;关掉的是当前标签时回到右邻(没有就左邻)。
+// closeTab 在两组中关闭同一文件。先记住两组，关闭主组时次组可能移到主组。
 func (d *ide) closeTab(id string) {
-	d.closeOnPane(id, &d.tabs, &d.active)
-	d.closeOnPane(id, &d.tabs2, &d.active2)
+	for _, group := range [][]*ideTab{d.tabs, d.tabs2} {
+		if tab := d.tabOn(id, group); tab != nil {
+			d.closeEditorTab(tab)
+		}
+	}
 }
 
 func (model *ide) releaseTab(tab *ideTab) {
@@ -777,29 +780,28 @@ func (model *ide) releaseTab(tab *ideTab) {
 	}
 }
 
-func (d *ide) closeOnPane(id string, tabs *[]*ideTab, active *string) {
-	for i, t := range *tabs {
-		if t.id != id {
+// closeEditorTab 只关闭指定标签。组内优先选右邻，最后一个标签关闭后收起空组。
+func (d *ide) closeEditorTab(t *ideTab) {
+	for pane, group := range [][]*ideTab{d.tabs, d.tabs2} {
+		i := slices.Index(group, t)
+		if i < 0 {
 			continue
 		}
+		tabs, active := d.paneTabSlice(int8(pane)), d.paneActive(int8(pane))
 		d.saveFolds(t)
 		d.releaseTab(t)
-		*tabs = slices.Concat((*tabs)[:i], (*tabs)[i+1:])
+		*tabs = slices.Concat(group[:i], group[i+1:])
 		if isFileTab(t) && !t.diff && !(workspace.IsExternalPath(t.path) && t.diskRO) {
 			d.closed = append(d.closed, t.path)
 			if len(d.closed) > 20 {
 				d.closed = d.closed[len(d.closed)-20:]
 			}
 		}
-		if *active == id {
-			switch {
-			case len(*tabs) == 0:
-				*active = ""
-			case i < len(*tabs):
-				*active = (*tabs)[i].id
-			default:
-				*active = (*tabs)[len(*tabs)-1].id
-			}
+		if len(*tabs) == 0 {
+			*active = ""
+			d.removePane(int8(pane))
+		} else if *active == t.id {
+			*active = (*tabs)[min(i, len(*tabs)-1)].id
 		}
 		d.syncTreeAfterTabClose(t.path)
 		return

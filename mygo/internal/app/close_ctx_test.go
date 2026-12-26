@@ -56,7 +56,7 @@ func TestCloseHereTerminal(t *testing.T) {
 	}
 }
 
-// 拆分:只关焦点组的标签;空着的组再按一次是关掉这一组,另一组的标签留下。
+// 拆分后关闭最后一个标签，一次操作就应回到另一组。
 func TestCloseHereSplit(t *testing.T) {
 	a, tt := newTestApp(t)
 	a.ide.tabs, a.ide.active = nil, ""
@@ -64,11 +64,77 @@ func TestCloseHereSplit(t *testing.T) {
 	a.splitEditor(1) // 次组打开同一文件,焦点在次组
 	tt.Frame()
 	a.ide.cz.zone = zoneEditor
+	keep := a.ide.curOn(0)
 	if k := a.closeHere(); k != closeTab || len(a.ide.tabs2) != 0 || len(a.ide.tabs) != 1 {
 		t.Fatalf("应只关次组的标签:%s 主 %d 次 %d", k, len(a.ide.tabs), len(a.ide.tabs2))
 	}
-	if k := a.closeHere(); k != closeGroup || a.ide.splitDir != 0 || len(a.ide.tabs) != 1 {
-		t.Fatalf("空组应被关掉:%s split=%d 主 %d", k, a.ide.splitDir, len(a.ide.tabs))
+	tt.Frame()
+	if a.ide.splitDir != 0 || a.ide.paneSel != 0 || a.ide.cur() != keep || a.closeTarget() != closeTab {
+		t.Fatal("关闭次组最后一个标签后应立即回到主组")
+	}
+}
+
+func TestCloseLastTabKeepsOtherPane(t *testing.T) {
+	for _, dir := range []int8{1, 2} {
+		for _, pane := range []int8{0, 1} {
+			a := newFilterApp()
+			d := a.ide
+			d.openFile("src/router.rs", true)
+			a.splitEditor(dir)
+			d.paneSel = 1 - pane
+			d.openFile("docs/guide.md", true)
+			keep := d.cur()
+			keep.st.Insert("保留编辑")
+			d.strips[1-pane].scroll.X = 42
+			d.paneSel = pane
+			d.openFile("README.md", true)
+			a.closeCurTab()
+			if d.splitDir != dir || d.cur().path != "src/router.rs" {
+				t.Fatal("组内还有标签时不应合并")
+			}
+			a.closeTabOnPane("src/router.rs", pane)
+			if d.splitDir != 0 || d.paneSel != 0 || d.cur() != keep || !keep.dirty() ||
+				len(d.tabs) != 2 || len(d.tabs2) != 0 || d.active2 != "" || d.strips[0].scroll.X != 42 {
+				t.Fatalf("方向 %d 关闭组 %d 后未完整保留另一组", dir, pane)
+			}
+		}
+	}
+}
+
+func TestCloseSplitTabsWaitsForConfirmation(t *testing.T) {
+	a := newFilterApp()
+	d := a.ide
+	d.openFile("src/router.rs", true)
+	keep := d.cur()
+	a.splitEditor(1)
+	d.openFile("docs/guide.md", true)
+	d.cur().st.Insert("未保存")
+	closeAll := func() { a.closeTabsWhere(func(*ideTab) bool { return false }) }
+	closeAll()
+	if a.pd.leave == nil || d.splitDir == 0 || len(d.tabs2) != 2 {
+		t.Fatal("确认关闭前应保留两组")
+	}
+	a.closeProjDlg()
+	if d.splitDir == 0 || len(d.tabs2) != 2 || !d.cur().dirty() {
+		t.Fatal("取消关闭应保留原布局和编辑内容")
+	}
+	closeAll()
+	a.saveBeforeLeaving(a.pd.leave)
+	if d.splitDir != 0 || len(d.tabs) != 1 || d.cur() != keep {
+		t.Fatal("保存并关闭全部应只关闭焦点组")
+	}
+}
+
+func TestCloseFileInBothPanes(t *testing.T) {
+	a := newFilterApp()
+	d := a.ide
+	d.openFile("src/router.rs", true)
+	a.splitEditor(1)
+	d.openFile("docs/guide.md", true)
+	keep := d.cur()
+	d.closeTab("src/router.rs")
+	if d.splitDir != 0 || len(d.tabs) != 1 || d.cur() != keep {
+		t.Fatal("跨组关闭同一文件时应保留其他文件")
 	}
 }
 

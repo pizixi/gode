@@ -151,6 +151,9 @@ func (a *App) EditorDemo(spec string) {
 		case "split-tabs":
 			if a.runDemo {
 				a.splitEditor(1)
+				if arg == "close" {
+					continue
+				}
 				for _, file := range []string{"src/main.rs", "src/router.rs", "src/server.rs", "tests/router_test.rs", "README.md", "Cargo.toml"} {
 					a.openSide(file, false)
 				}

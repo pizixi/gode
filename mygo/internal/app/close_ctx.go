@@ -170,10 +170,7 @@ func (a *App) closeHere() closeKind {
 		a.closeCurTab()
 	case closeGroup:
 		log.Info("关闭", "对象", k, "组", d.paneSel)
-		if d.paneSel == 0 { // 空的是主组:把次组的标签换过来再合并
-			d.tabs, d.active = d.tabs2, d.active2
-		}
-		a.mergeSplit()
+		a.closePane(d.paneSel)
 	case closeTermT:
 		log.Info("关闭", "对象", k, "index", d.tpSel)
 		a.askCloseTermTab(d.tpSel)

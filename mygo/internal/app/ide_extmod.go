@@ -356,7 +356,7 @@ func (a *App) extmodBanner(c *ui.Context, tb *ideTab) {
 }
 
 func (a *App) closeExtmodTabs(p string) {
-	a.closeTabsWhere(func(tab *ideTab) bool { return tab.path != p || tab.diff || tab.virt != "" })
+	a.askCloseEditorTabs(a.tabsForPath(p))
 	extmodLog.Info("请求关闭已删除文件的标签", "path", p)
 }
 

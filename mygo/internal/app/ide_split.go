@@ -33,19 +33,22 @@ func (a *App) splitEditor(dir int8) {
 	uxLog.Info("拆分编辑器组", "dir", dir)
 }
 
-func (a *App) mergeSplit() {
-	d := a.ide
+// removePane 只移除指定组。保留另一组的标签、当前文件和标签条滚动位置。
+func (d *ide) removePane(pane int8) {
 	if d.splitDir == 0 {
 		return
 	}
-	for _, tab := range d.tabs2 {
-		if !slices.Contains(d.tabs, tab) {
+	kept := d.paneTabs(1 - pane)
+	for _, tab := range d.paneTabs(pane) {
+		if !slices.Contains(kept, tab) {
 			d.releaseTab(tab)
 		}
 	}
-	d.tabs2, d.active2 = nil, ""
-	d.splitDir = 0
-	d.paneSel = 0
+	if pane == 0 {
+		d.tabs, d.active, d.strips[0] = d.tabs2, d.active2, d.strips[1]
+	}
+	d.tabs2, d.active2, d.strips[1] = nil, "", editorStrip{}
+	d.splitDir, d.paneSel = 0, 0
 }
 
 // openSharedInPane 在指定组打开与已有标签同路径的文件,共享缓冲区。
@@ -121,7 +124,14 @@ func (a *App) wsSplit(c *ui.Context, cur *ideTab) {
 		}
 	}
 	child := func(pane int8) {
+		if d.splitDir == 0 {
+			return
+		}
 		a.etabsPane(c, pane)
+		if d.splitDir == 0 { // 标签条上的关闭操作可能已经合并分栏。
+			a.frameSoon()
+			return
+		}
 		pcur := d.curOn(pane)
 		if pcur == nil {
 			a.emptyEditor(c, pane)
@@ -243,18 +253,13 @@ func (a *App) etabsSplitBar(c *ui.Context) {
 // closePane 关掉一个编辑器组:留下另一组。关闭的组里有只在这里开着、带未保存修改的标签时先确认。
 func (a *App) closePane(pane int8) {
 	d := a.ide
+	if d.splitDir == 0 {
+		return
+	}
 	closing := d.paneTabs(pane)
 	a.confirmLeaving("关闭编辑器组", "关闭", closing, func() {
 		selected := d.sel
-		if pane == 0 { // 关主组:把次组的标签换过来再合并
-			for _, tab := range closing {
-				d.releaseTab(tab)
-			}
-			d.tabs, d.active = d.tabs2, d.active2
-			d.strips[0] = d.strips[1]
-			d.tabs2 = nil
-		}
-		a.mergeSplit()
+		d.removePane(pane)
 		for _, tab := range closing {
 			d.syncTreeAfterTabClose(tab.path)
 		}
@@ -273,7 +278,7 @@ func (a *App) closeTabOnPane(id string, pane int8) {
 }
 
 func (a *App) askCloseEditorTab(tab *ideTab) {
-	a.confirmLeaving("关闭标签", "关闭", []*ideTab{tab}, func() { a.closeEditorTab(tab) })
+	a.askCloseEditorTabs([]*ideTab{tab})
 }
 
 func (a *App) closeEditorTab(tab *ideTab) {
@@ -281,14 +286,6 @@ func (a *App) closeEditorTab(tab *ideTab) {
 	a.ide.closeEditorTab(tab)
 	if a.ide.sel != selected {
 		a.filesFocus = false
-	}
-}
-
-func (d *ide) closeEditorTab(tab *ideTab) {
-	if d.tabOn(tab.id, d.tabs) == tab {
-		d.closeOnPane(tab.id, &d.tabs, &d.active)
-	} else if d.tabOn(tab.id, d.tabs2) == tab {
-		d.closeOnPane(tab.id, &d.tabs2, &d.active2)
 	}
 }
 

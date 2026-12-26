@@ -91,12 +91,12 @@ func TestCloseTabKeepsFileSelectedInOtherPane(test *testing.T) {
 	model.openFile("src/router.rs", true)
 	app.splitEditor(1)
 	app.closeCurTab()
-	if model.curOn(1) != nil || model.curOn(0) == nil || model.sel != "src/router.rs" {
+	if model.splitDir != 0 || model.cur() == nil || model.sel != "src/router.rs" {
 		test.Fatal("文件还显示在另一组时应保留高亮")
 	}
-	app.closePane(0)
+	app.closeCurTab()
 	if model.cur() != nil || model.sel != "" {
-		test.Fatal("关闭最后显示文件的组后应清除高亮")
+		test.Fatal("关闭最后显示文件的标签后应清除高亮")
 	}
 }
 

@@ -14,26 +14,25 @@ import (
 
 // ───────── 编辑器标签 ─────────
 
-// closeTabsWhere 收集将关闭的标签，共用一次保存确认。
+// closeTabsWhere 标签菜单只操作当前组，避免另一组的同名标签被一起关闭。
 func (a *App) closeTabsWhere(keep func(tb *ideTab) bool) int {
 	var closing []*ideTab
-	for pane := int8(0); pane <= 1; pane++ {
-		if pane == 1 && a.ide.splitDir == 0 {
-			continue
-		}
-		tabs := a.ide.paneTabs(pane)
-		for i := len(tabs) - 1; i >= 0; i-- {
-			if !keep(tabs[i]) {
-				closing = append(closing, tabs[i])
-			}
+	tabs := a.ide.paneTabs(a.ide.paneSel)
+	for i := len(tabs) - 1; i >= 0; i-- {
+		if !keep(tabs[i]) {
+			closing = append(closing, tabs[i])
 		}
 	}
+	a.askCloseEditorTabs(closing)
+	return len(closing)
+}
+
+func (a *App) askCloseEditorTabs(closing []*ideTab) {
 	a.confirmLeaving("关闭标签", "关闭", closing, func() {
 		for _, tab := range closing {
 			a.closeEditorTab(tab)
 		}
 	})
-	return len(closing)
 }
 
 // tabIndex 是当前焦点组里标签的下标(找不到 -1)。
@@ -69,8 +68,9 @@ func (a *App) reopenClosed() {
 // tabStripMenu 是标签条右侧「···」的菜单(与标签右键菜单里「关闭」一组一致)。
 func (a *App) tabStripMenu(m *ui.Menu) {
 	d := a.ide
+	tabs := d.paneTabs(d.paneSel)
 	saved := 0
-	for _, tb := range d.tabs {
+	for _, tb := range tabs {
 		if !tb.hasEdits() {
 			saved++
 		}
@@ -78,7 +78,7 @@ func (a *App) tabStripMenu(m *ui.Menu) {
 	if menuItem(m, "关闭已保存").Disabled(saved == 0).Chosen() {
 		a.closeTabsWhere(func(tb *ideTab) bool { return tb.hasEdits() })
 	}
-	if menuItem(m, "关闭全部").Disabled(len(d.tabs) == 0).Chosen() {
+	if menuItem(m, "关闭全部").Disabled(len(tabs) == 0).Chosen() {
 		a.closeTabsWhere(func(*ideTab) bool { return false })
 	}
 	m.Separator()
@@ -154,14 +154,15 @@ func (a *App) minimapMenuItem(m *ui.Menu) {
 // tabMenu 是一个标签的右键菜单。
 func (a *App) tabMenu(m *ui.Menu, tb *ideTab) {
 	d := a.ide
+	tabs := d.paneTabs(d.paneSel)
 	ix := a.tabIndex(tb.id)
 	if menuItem(m, "关闭").Trailing("⌘W").Chosen() {
 		a.askCloseEditorTab(tb)
 	}
-	if menuItem(m, "关闭其他").Disabled(len(d.tabs) < 2).Chosen() {
+	if menuItem(m, "关闭其他").Disabled(len(tabs) < 2).Chosen() {
 		a.closeTabsWhere(func(x *ideTab) bool { return x.id == tb.id || x.pinned })
 	}
-	if menuItem(m, "关闭右侧").Disabled(ix < 0 || ix >= len(d.tabs)-1).Chosen() {
+	if menuItem(m, "关闭右侧").Disabled(ix < 0 || ix >= len(tabs)-1).Chosen() {
 		a.closeTabsWhere(func(x *ideTab) bool { return a.tabIndex(x.id) <= ix })
 	}
 	if menuItem(m, "向右拆分").Trailing(a.shortcutDisplay("splitRight")).Chosen() {

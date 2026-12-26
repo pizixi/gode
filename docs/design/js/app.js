@@ -207,6 +207,8 @@
   state.restore = params.get('restore') !== '0';
   state.backupIssue = params.get('backup');
   state.settingSaveError = params.get('settings-save') === 'error';
+  const splitExample = params.get('split-tabs') === 'close';
+  const splitFiles = ['api', 'web'];
   const sessionEditor = () => {
     if (state.page === 'work' && state.markdown === 'split') {
       return '<div class="rename-example">' + [true, false].map(mdSource => '<div class="ws-in">' + IDE.markdownView({markdown: 'lines', mdSource}, '交接记录.md', false) + '</div>').join('') + '</div>';
@@ -218,9 +220,9 @@
     if (state.page === 'work' && state.markdown && !untitled) return IDE.markdownView(state, tree.opened, THEMES.find(theme => theme.id === state.theme)?.dark);
     if (state.page === 'work' && state.tablePreview) return IDE.tablePreview(state);
     if (state.page === 'work' && state.completion) return IDE.completionExample(state.completion, state.completionChoice);
-    if (params.has('split-tabs')) return '<div class="rename-example split-tabs">' + ['api', 'web'].map((dir, i) => {
-      const tabs = WS.tabStrip({}).replace('router.rs</span>', 'router.rs <small class="t3">' + dir + '</small></span>');
-      return '<div class="ws-in" data-active="' + (i === 0) + '">' + tabs + '<div class="ws-body">' + IDE.fileView({ file: 'router.rs' }) + '</div></div>';
+    if (params.has('split-tabs')) return '<div class="rename-example split-tabs">' + splitFiles.map((dir, i) => {
+      const tabs = WS.tabStrip({treeClosePreview: splitExample}).replace('router.rs</span>', 'router.rs <small class="t3">' + dir + '</small></span>');
+      return '<div class="ws-in" data-pane="' + i + '" data-active="' + (i === 0) + '">' + tabs + '<div class="ws-body">' + IDE.fileView({ file: 'router.rs' }) + '</div></div>';
     }).join('') + '</div>';
     if (tree.items.get(tree.opened)?.renameExample && !untitled) return WS.renameExample(tree.opened);
     if (tree.opened && !untitled) return IDE.editor({ empty: !state.treeFileOpen, createdFile: tree.opened, readOnly: tree.opened === externalTab, roots: tree.roots, untitledTabs });
@@ -858,7 +860,13 @@
       }
       case 'tree-created-close': state.encoding = ''; state.markdown = null; tree.opened = ''; tree.selected = null; if (!state.treeFileOpen) return show('empty'); break;
       case 'tree-file-open': state.treeFileOpen = true; tree.selected = 'src/router.rs'; tree.opened = ''; untitled = null; break;
-      case 'tree-file-close': state.treeFileOpen = false; tree.selected = ''; break;
+      case 'tree-file-close':
+        if (splitExample && control.closest('[data-pane]')) {
+          splitFiles.splice(Number(control.closest('[data-pane]').dataset.pane), 1);
+          if (!splitFiles.length) return show('empty');
+          break;
+        }
+        state.treeFileOpen = false; tree.selected = ''; break;
       case 'untitled-back': if (!untitled && !tree.opened) return; untitled = null; tree.opened = ''; tree.selected = null; break;
       case 'untitled-retry': untitled.mode = 'edited'; break;
       case 'untitled-exit-cancel': state.untitledExit = ''; break;
