@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"gode/internal/workspace"
 )
 
 // Status 解析 `git status --porcelain=v1 -z -uall`:每项 "XY 路径\0",重命名后面再跟一项旧路径。
@@ -17,14 +19,21 @@ func (r *CLI) Status() ([]Change, error) {
 		return nil, err
 	}
 	cs := parseStatus(out)
-	// 行数统计:暂存区与工作区各取一次 numstat
-	staged := r.numstat("diff", "--cached", "--numstat", "-z")
-	work := r.numstat("diff", "--numstat", "-z")
+	// 每个区域首次需要行数时才启动 git diff，未跟踪文件不在差异中。
+	var staged, work map[string][2]int
 	for i := range cs {
 		c := &cs[i]
-		src := work
+		var src map[string][2]int
 		if c.Staged {
+			if staged == nil {
+				staged = r.numstat("diff", "--cached", "--numstat", "-z")
+			}
 			src = staged
+		} else if c.Status != 'U' {
+			if work == nil {
+				work = r.numstat("diff", "--numstat", "-z")
+			}
+			src = work
 		}
 		if n, ok := src[c.Path]; ok {
 			c.Add, c.Del = n[0], n[1]
@@ -94,12 +103,12 @@ func (r *CLI) numstat(args ...string) map[string][2]int {
 }
 
 func (r *CLI) countLines(p string) int {
-	b, err := os.ReadFile(filepath.Join(r.Dir, p))
-	if err != nil || len(b) > 1<<20 {
+	text, err := workspace.ReadLimit(workspace.NewOS(r.Dir), p, 1<<20)
+	if err != nil {
 		return 0
 	}
-	n := strings.Count(string(b), "\n")
-	if len(b) > 0 && b[len(b)-1] != '\n' {
+	n := strings.Count(text, "\n")
+	if len(text) > 0 && text[len(text)-1] != '\n' {
 		n++
 	}
 	return n

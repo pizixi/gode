@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -150,6 +151,13 @@ func TestCLIStatusStageCommit(t *testing.T) {
 	if find("a.txt", true) == nil || find("a.txt", false) != nil {
 		t.Fatalf("暂存后应只在暂存区:%+v", cs)
 	}
+	write("a.txt", "1\n2 changed\n3\n4\n5\n")
+	cs, err = r.Status()
+	staged, work := find("a.txt", true), find("a.txt", false)
+	if err != nil || staged == nil || staged.Add != 2 || staged.Del != 1 || work == nil || work.Add != 1 || work.Del != 0 {
+		t.Fatalf("同一文件两区应分别计行，得到 %+v，错误 %v", cs, err)
+	}
+	write("a.txt", "1\n2 changed\n3\n4\n")
 	// 取消暂存
 	if err := r.Unstage("a.txt"); err != nil {
 		t.Fatal(err)
@@ -196,6 +204,25 @@ func TestCLIStatusStageCommit(t *testing.T) {
 	}
 	if a, b := r.AheadBehind(); a != 0 || b != 0 {
 		t.Fatal("没有上游应为 0")
+	}
+}
+
+func TestCLIUntrackedLineLimit(t *testing.T) {
+	r := &CLI{Dir: t.TempDir()}
+	for _, tc := range []struct {
+		text string
+		want int
+	}{
+		{"", 0}, {"一\r\n二", 2}, {"一\n二\n", 2},
+		{strings.Repeat("a", 1<<20), 1},
+		{strings.Repeat("a", 1<<20) + "\n", 0},
+	} {
+		if err := os.WriteFile(filepath.Join(r.Dir, "data"), []byte(tc.text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := r.countLines("data"); got != tc.want {
+			t.Fatalf("%d 字节的文件得到 %d 行，期望 %d 行", len(tc.text), got, tc.want)
+		}
 	}
 }
 
