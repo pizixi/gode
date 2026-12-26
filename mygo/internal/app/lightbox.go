@@ -37,7 +37,8 @@ type lightboxState struct {
 	zoom       float32
 	offX, offY float32
 	natW, natH float32
-	loaded     bool
+	src        ui.ImageSource
+	loadID     uint64
 	miss       bool // 当前图读不到
 	drag       *lbDrag
 	at         time.Time // 打开时刻(入场动画起点)
@@ -69,7 +70,7 @@ func (a *App) openLightbox(paths []string, names []string, idx int) {
 	}
 	lb := &lightboxState{paths: paths, names: names, idx: idx, zoom: 1, at: kit.Now()}
 	a.lb = lb
-	a.lbRefreshNatural()
+	a.loadLightboxImage()
 	a.frameSoon()
 	lbLog.Info("打开灯箱", "path", paths[idx], "n", len(paths), "idx", idx)
 }
@@ -124,29 +125,36 @@ func (lb *lightboxState) zoomAt(f, px, py float32) {
 	lb.zoom = nz
 }
 
-func (a *App) lbRefreshNatural() {
-	if a.lb == nil || a.lb.idx < 0 || a.lb.idx >= len(a.lb.paths) {
-		return
-	}
-	p := a.lb.paths[a.lb.idx]
-	a.lb.miss = false
-	a.lb.loaded = false
-	if _, err := os.Stat(p); err != nil {
-		a.lb.miss = true
-		a.lb.natW, a.lb.natH = 1200, 900
-		a.lb.loaded = true
-		return
-	}
-	if src := a.localImage(p); src != nil {
-		iw, ih := ui.ImageSize(src)
-		if iw > 0 && ih > 0 {
-			a.lb.natW, a.lb.natH = iw, ih
-			a.lb.loaded = true
-			return
+// 原图只随当前灯箱保留。切图或关闭后，较早的解码结果不能再写回。
+func (a *App) loadLightboxImage() {
+	lb := a.lb
+	lb.loadID++
+	id, path := lb.loadID, lb.paths[lb.idx]
+	lb.src, lb.miss = nil, false
+	lb.natW, lb.natH = 1200, 900
+	a.bg("载入灯箱图片", func() func() {
+		defer diag.SpanSlow("app.lightbox", "载入图片", 150*time.Millisecond)()
+		data, err := os.ReadFile(path)
+		var src ui.ImageSource
+		if err == nil {
+			src, err = ui.DecodeImage(data)
 		}
-	}
-	a.lb.natW, a.lb.natH = 1200, 900
-	a.lb.loaded = true
+		if err != nil || src == nil {
+			lbLog.Warn("灯箱图片加载失败", "path", path, "err", err)
+			src = nil
+		}
+		return func() {
+			if a.lb != lb || lb.loadID != id {
+				return
+			}
+			lb.src, lb.miss = src, src == nil
+			if src != nil {
+				if w, h := ui.ImageSize(src); w > 0 && h > 0 {
+					lb.natW, lb.natH = w, h
+				}
+			}
+		}
+	})
 }
 
 func (a *App) lightboxOverlay(c *ui.Context) {
@@ -252,20 +260,19 @@ func (a *App) lightboxOverlay(c *ui.Context) {
 						Background(ui.Color{R: 0, G: 0, B: 0, A: 140}).Radius(t.RLg()).AlignItems(ui.Center).Children(func() {
 						kit.Ic(c, "image", kit.S20).TextColor(lbInkA(.6))
 						ui.Text(c, baseName(lb.paths[lb.idx])).FontSize(theme.FsBody).TextColor(lbInkA(.85))
-						ui.Text(c, "找不到图片文件").FontSize(theme.FsCap).TextColor(lbInkA(.55))
+						ui.Text(c, "无法加载图片").FontSize(theme.FsCap).TextColor(lbInkA(.55))
 						kit.Btn(c, "打开所在文件夹", kit.BtnOpt{Small: true, Variant: kit.BtnGhost}).OnClick(func() {
 							a.openSystemFile(filepath.Dir(lb.paths[lb.idx]))
 						})
 					})
 					return
 				}
-				src := a.localImage(lb.paths[lb.idx])
 				// 图片自己不接任何指针事件(没有点击 / 光标):按下与拖动都落在外面的图片区域上,
 				// 此前图片上挂了一个吞点击的空处理,按下被它拿走,图片上怎么拖都不动
 				imgBox := ui.Box(c).Absolute().Left(lx).Top(ly).Size(dw, dh).Scale(scale, scale)
 				imgBox.Children(func() {
-					if src != nil {
-						ui.Image(c, src).Size(dw, dh).Fit(ui.Contain)
+					if lb.src != nil {
+						ui.Image(c, lb.src).Size(dw, dh).Fit(ui.Contain)
 					} else {
 						ui.Column(c).Grow(1).Justify(ui.Center).AlignItems(ui.Center).Gap(8).Children(func() {
 							kit.Spin(c, lbInkA(.7))
@@ -339,7 +346,7 @@ func (a *App) lbStep(d int) {
 	}
 	a.lb.idx = (a.lb.idx + d + len(a.lb.paths)) % len(a.lb.paths)
 	a.lb.zoom, a.lb.offX, a.lb.offY = 1, 0, 0
-	a.lbRefreshNatural()
+	a.loadLightboxImage()
 }
 
 func (a *App) lbTopBtn(c *ui.Context, key, icon, tip string, fn func()) {
