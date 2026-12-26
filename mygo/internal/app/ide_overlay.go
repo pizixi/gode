@@ -63,6 +63,10 @@ func (a *App) codeView(c *ui.Context, tb *ideTab) {
 		})
 		return
 	}
+	// 源码变化后，旧预览下次打开必然要重排。只释放当前标签，保留另一栏的实时预览。
+	if tb.md != nil && tb.md.ver != tb.buf.Version() {
+		tb.clearMarkdown()
+	}
 	st := tb.st
 	st.Bindings = a.editorBindings
 	st.Theme = a.editorTheme()

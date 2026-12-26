@@ -77,7 +77,9 @@ func TestWorkbenchNestedFilesClick(t *testing.T) {
 func TestWorkbenchMarkdownSplit(t *testing.T) {
 	a, tt := demoIDE(t)
 	a.ide.openFile("README.md", true)
+	a.setMdMode(a.ide.cur(), false)
 	tt.Frame()
+	original := a.ide.cur().md
 	if err := tt.Click("并排编辑 Markdown"); err != nil {
 		t.Fatal(err)
 	}
@@ -86,8 +88,14 @@ func TestWorkbenchMarkdownSplit(t *testing.T) {
 	if a.ide.paneSel != 0 || preview == nil || source == preview || source.buf != preview.buf || !a.mdSource(source) || a.mdSource(preview) || !preview.md.canEdit(preview) {
 		t.Fatal("两个分栏应共享正文，焦点仍在源码")
 	}
+	if original == nil || source.md != original {
+		t.Fatal("只切换到源码时应保留仍可复用的排版")
+	}
 	source.buf.Set("# 标题\n\n实时预览测试")
 	tt.Frame()
+	if source.md != nil {
+		t.Fatal("修改源码后应释放源码侧过期的排版")
+	}
 	if preview.md.ver != source.buf.Version() || preview.md.doc == nil || !strings.Contains(preview.md.doc.Text().String(), "实时预览测试") {
 		t.Fatal("预览没有刷新")
 	}
