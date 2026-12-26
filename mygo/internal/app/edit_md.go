@@ -236,7 +236,15 @@ func (a *App) mdSharedBuffer(tab *ideTab) bool {
 	return active != nil && active != tab && active.buf == tab.buf
 }
 
+func (tab *ideTab) clearMarkdown() {
+	if tab.md != nil {
+		tab.md.images.release()
+		tab.md = nil
+	}
+}
+
 func (md *mdState) install(prepared *mdState) {
+	md.images.release()
 	prepared.demoReady = md.demoReady
 	prepared.pictureReady = md.pictureReady
 	*md = *prepared

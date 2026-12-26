@@ -229,6 +229,40 @@ func TestMarkdownImageLoadingIsLocalAndBounded(test *testing.T) {
 	}
 }
 
+func TestMarkdownPicturesReleasedPerPane(t *testing.T) {
+	a, _ := demoIDE(t)
+	a.ide.openFile("docs/embed.md", true)
+	left := a.ide.cur()
+	a.splitEditor(1)
+	right := a.ide.cur()
+	load := func(src string) (ui.ImageSource, error) {
+		if src == "slow.svg" {
+			a.closeEditorTab(left) // 模拟结果返回前用户已关闭最后一份预览。
+		}
+		return ui.ParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="12" height="8"><rect width="12" height="8"/></svg>`))
+	}
+	for _, tab := range []*ideTab{left, right} {
+		md := a.mdEnsure(tab)
+		a.mdDocumentOptionsAt(tab, md, 0)
+		md.images.load = load
+		key := md.images.pictureKey(mdPicture{src: "test.svg"}, false)
+		if entry := a.mdPictureEntry(md.images, key, true, a.now()); entry == nil || entry.source == nil {
+			t.Fatal("分栏预览未加载图片")
+		}
+	}
+	ctx := left.md.images
+	key := ctx.pictureKey(mdPicture{src: "test.svg"}, false)
+	keep := a.mdPictures.entries[key]
+	a.closeEditorTab(right)
+	if keep == nil || a.mdPictures.entries[key] != keep || len(a.mdPictures.entries) != 1 || a.mdPictures.bytes != keep.bytes {
+		t.Fatal("关闭右栏只能回收右侧预览的图片")
+	}
+	a.mdPictureEntry(ctx, ctx.pictureKey(mdPicture{src: "slow.svg"}, false), true, a.now())
+	if len(a.mdPictures.entries) != 0 || a.mdPictures.bytes != 0 || a.mdPictures.jobs != 0 {
+		t.Fatal("已关闭预览的解码结果不能再占用缓存或任务名额")
+	}
+}
+
 func TestMarkdownFragmentAfterScroll(t *testing.T) {
 	a, tt := demoIDE(t)
 	a.ide.openFile("docs/embed.md", true)

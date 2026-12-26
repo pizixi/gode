@@ -62,6 +62,7 @@ func (a *App) mdDocumentOptionsAt(tab *ideTab, md *mdState, sourceOffset int) *m
 	}
 	a.setDocumentCodeRenderer(options, tab, md, nil)
 	if !sameImages {
+		md.images.release()
 		_, document := mdDocumentRoot(a.ide.fs, tab.path)
 		md.images = &mdImageContext{key: new(byte), project: a.ide.fs, document: document, load: mdDocumentImages(a.ide.fs, tab.path)}
 	}

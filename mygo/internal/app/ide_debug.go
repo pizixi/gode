@@ -786,7 +786,7 @@ func (a *App) EditorDemo(spec string) {
 				sample := "# 快速开始\n\n第一段:设计稿先行。\n\n第二段:先改这一\n段。\n\n第三段:段内硬换行\n仍在本段。\n\n```rust\nfn main() {}\n```\n\n- 用 * 列表\n"
 				tb.buf.Set(sample)
 				tb.mdMode = mdWysiwyg
-				tb.md = nil
+				tb.clearMarkdown()
 				a.mdEnsure(tb)
 			}
 			continue

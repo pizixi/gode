@@ -750,6 +750,7 @@ func (d *ide) closeTab(id string) {
 func (model *ide) releaseTab(tab *ideTab) {
 	tab.closeInline()
 	tab.stopLens()
+	tab.clearMarkdown()
 	if model.gotoLn.tab == tab {
 		model.gotoLn = gotoLineUI{}
 	}

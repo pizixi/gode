@@ -24,6 +24,7 @@ var errPictureBudget = errors.New("已达图片预览上限")
 
 type mdImageContext struct {
 	key      *byte
+	cache    *mdPictureCache
 	project  workspace.FS
 	document string
 	load     func(string) (ui.ImageSource, error)
@@ -73,8 +74,20 @@ func (ctx *mdImageContext) read(key mdPictureKey) (source ui.ImageSource, err er
 	return source, err
 }
 
+// 每次排版的图片键只属于这一份预览，预览销毁后不会再命中。
+func (ctx *mdImageContext) release() {
+	if ctx == nil || ctx.cache == nil {
+		return
+	}
+	for key := range ctx.cache.entries {
+		if key.document == ctx.key {
+			ctx.cache.remove(key)
+		}
+	}
+}
+
 func (cache *mdPictureCache) remove(key mdPictureKey) {
-	if entry := cache.entries[key]; entry != nil && entry.ready {
+	if entry := cache.entries[key]; entry != nil {
 		cache.bytes -= entry.bytes
 		delete(cache.entries, key)
 	}
@@ -113,12 +126,16 @@ func (a *App) mdPictureEntry(ctx *mdImageContext, key mdPictureKey, near bool, n
 		cache.entries = make(map[mdPictureKey]*mdCachedPicture)
 	}
 	entry := &mdCachedPicture{used: now}
+	ctx.cache = cache
 	cache.entries[key] = entry
 	cache.jobs++
 	a.bg("加载 Markdown 图片", func() func() {
 		source, err := ctx.read(key)
 		return func() {
 			cache.jobs--
+			if cache.entries[key] != entry {
+				return // 解码期间预览已关闭，不能重新占用缓存额度。
+			}
 			defer func() { entry.ready = true }()
 			entry.err = err
 			if err != nil {
