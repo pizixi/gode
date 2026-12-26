@@ -123,37 +123,49 @@ func validWallpaperSize(width, height int, model color.Model) bool {
 
 // blurWallpaper 仅处理纹理，保留原图供滑块反复调整。双向两轮盒式卷积近似高斯模糊。
 func blurWallpaper(source *image.RGBA, strength int) *image.RGBA {
-	if strength == 0 {
+	if strength == 0 || source.Rect.Empty() {
 		return source
 	}
 	width, height := source.Bounds().Dx(), source.Bounds().Dy()
 	radius := max(1, (strength*min(width, height)+400)/800)
-	scratch, result := image.NewRGBA(source.Bounds()), image.NewRGBA(source.Bounds())
-	blurWallpaperAxis(scratch.Pix, source.Pix, height, width, source.Stride, 4, radius)
-	blurWallpaperAxis(result.Pix, scratch.Pix, width, height, 4, source.Stride, radius)
-	blurWallpaperAxis(scratch.Pix, result.Pix, height, width, source.Stride, 4, radius)
-	blurWallpaperAxis(result.Pix, scratch.Pix, width, height, 4, source.Stride, radius)
+	// 同一半径下通道和的取值有限，预先算好四舍五入的平均值。
+	samples := radius*2 + 1
+	average := make([]byte, samples*255+1)
+	for sum := range average {
+		average[sum] = byte((sum + samples/2) / samples)
+	}
+	result := image.NewRGBA(source.Bounds())
+	draw.Draw(result, result.Bounds(), source, source.Rect.Min, draw.Src)
+	line := make([][4]byte, max(width, height))
+	for range 2 {
+		blurWallpaperAxis(result.Pix, line[:width], height, result.Stride, 4, radius, average)
+		blurWallpaperAxis(result.Pix, line[:height], width, 4, result.Stride, radius, average)
+	}
 	return result
 }
 
-func blurWallpaperAxis(dst, src []byte, lines, length, lineStride, step, radius int) {
-	samples := radius*2 + 1
-	for line := range lines {
-		start := line * lineStride
+func blurWallpaperAxis(pixels []byte, line [][4]byte, lines, lineStride, step, radius int, average []byte) {
+	for n := range lines {
+		start := n * lineStride
+		// 保存当前行或列后就能原地写回，无需另一张同尺寸纹理。
+		for i := range line {
+			line[i] = [4]byte(pixels[start+i*step:])
+		}
 		var sum [4]int
 		for offset := -radius; offset <= radius; offset++ {
-			pixel := start + min(max(offset, 0), length-1)*step
+			pixel := line[min(max(offset, 0), len(line)-1)]
 			for channel := range sum {
-				sum[channel] += int(src[pixel+channel])
+				sum[channel] += int(pixel[channel])
 			}
 		}
-		for index := range length {
-			pixel := start + index*step
-			enter := start + min(index+radius+1, length-1)*step
-			leave := start + max(index-radius, 0)*step
+		for i := range line {
+			enter := line[min(i+radius+1, len(line)-1)]
+			leave := line[max(i-radius, 0)]
+			offset := start + i*step
+			dst := pixels[offset : offset+4]
 			for channel := range sum {
-				dst[pixel+channel] = byte((sum[channel] + samples/2) / samples)
-				sum[channel] += int(src[enter+channel]) - int(src[leave+channel])
+				dst[channel] = average[sum[channel]]
+				sum[channel] += int(enter[channel]) - int(leave[channel])
 			}
 		}
 	}
