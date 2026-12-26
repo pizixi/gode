@@ -122,10 +122,14 @@ func mdLooseKey(s string) string {
 	return strings.TrimSpace(mdSpaceRun.ReplaceAllString(s, " "))
 }
 
-// normalizedBlocks 按实际写回的块计数，段内换行不重复计数。
-func (sp mdBodySplit) normalizedBlocks() int {
+// normalizedBlocks 复用已排版的正文。相同位置能原样写回的块无需逐个重新解析。
+func (sp mdBodySplit) normalizedBlocks(text richtext.Text) int {
+	written := mdSplitBodyBlocks(mdEditedSource(text))
 	n := 0
-	for _, p := range sp.parts {
+	for i, p := range sp.parts {
+		if i < len(written.parts) && p.raw == written.parts[i].raw {
+			continue
+		}
 		if mdBlockWouldNormalize(p.raw) {
 			n++
 		}

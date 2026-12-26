@@ -282,13 +282,13 @@ func prepareMdState(filename, src string, version uint64) (result *mdState) {
 				continue
 			}
 			sg.prepareText(breaks)
-			md.notes += sg.split.normalizedBlocks()
+			md.notes += sg.split.normalizedBlocks(sg.doc.Text())
 		}
 		md.segs = segs
 	} else {
 		md.body = mdSplitBodyBlocks(body)
-		md.notes = md.body.normalizedBlocks()
 		md.doc = richtext.NewDocument(richtext.ParseMarkdown(breaks.project(body, 0, true)))
+		md.notes = md.body.normalizedBlocks(md.doc.Text())
 		md.doc.SetSelection(0, 0) // 光标在开头:编辑器会滚到光标处,默认落在末尾会一上来就滚到文末
 	}
 	return md

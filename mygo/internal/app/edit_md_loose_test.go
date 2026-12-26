@@ -1,6 +1,10 @@
 package app
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/egoist/mygo/ui/richtext"
+)
 
 // 可恢复的列表和强调标记、段内软换行、引用前缀、围栏语言标注和分隔线都不提示。
 func TestMdNormalizedIgnoresEquivalentSyntax(t *testing.T) {
@@ -25,7 +29,8 @@ func TestMdNormalizedIgnoresEquivalentSyntax(t *testing.T) {
 			t.Errorf("%q 内容不会变,不应算「会被规范化」", s)
 		}
 	}
-	if got := mdSplitBodyBlocks("段一\n续行\n\n---\n\n```go\nx\n```\n").normalizedBlocks(); got != 0 {
+	const source = "段一\n续行\n\n---\n\n```go\nx\n```\n"
+	if got := mdSplitBodyBlocks(source).normalizedBlocks(richtext.ParseMarkdown(source)); got != 0 {
 		t.Errorf("只含等价写法的文档应为 0,实际 %d", got)
 	}
 }
