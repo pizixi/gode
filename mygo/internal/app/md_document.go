@@ -153,10 +153,15 @@ func (a *App) mdDocumentOptionsAt(tab *ideTab, md *mdState, sourceOffset int) *m
 func (a *App) mdFragmentEditor(c *ui.Context, tab *ideTab, md *mdState, index int) bool {
 	s := md.segs[index]
 	if md.fragment != s {
-		kit.Ib(c, "edit", kit.IbOpt{Small: true, Tip: "编辑此段"}).Absolute().Top(0).Right(0).OnClick(func() {
-			md.fragment, md.fragmentFocused = s, false
-			uxLog.Info("编辑 Markdown 区块", "path", tab.path, "index", index)
-		})
+		slot := ui.Box(c).Absolute().Top(0).Right(0).Size(theme.Px(20), theme.Px(20))
+		if slot.InViewMargin(theme.Px(160)) || slot.FocusWithin() {
+			slot.Children(func() {
+				kit.Ib(c, "edit", kit.IbOpt{Small: true, Tip: "编辑此段"}).OnClick(func() {
+					md.fragment, md.fragmentFocused = s, false
+					uxLog.Info("编辑 Markdown 区块", "path", tab.path, "index", index)
+				})
+			})
+		}
 		return false
 	}
 	finish := func() {

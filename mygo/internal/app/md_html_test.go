@@ -229,6 +229,33 @@ func TestMarkdownImageLoadingIsLocalAndBounded(test *testing.T) {
 	}
 }
 
+func TestMarkdownFragmentAfterScroll(t *testing.T) {
+	a, tt := demoIDE(t)
+	a.ide.openFile("docs/embed.md", true)
+	tab := a.ide.cur()
+	a.setMdMode(tab, false)
+	tab.buf.Set(strings.Repeat("这段有一个 [引用][id]。\n\n", 200) + "[id]: guide.md\n")
+	button := func() ui.Rect {
+		tt.Frame()
+		tt.Frame()
+		for _, item := range tt.AccessAll() {
+			if item.Name == "编辑此段" && item.Bounds.W > 10 && item.Bounds.H > 10 {
+				return item.Bounds
+			}
+		}
+		t.Fatal("可见段落缺少编辑入口")
+		return ui.Rect{}
+	}
+	first := button()
+	tt.Scroll(first.X-70, first.Y+160, 0, 1750)
+	next := button()
+	tt.ClickAt(next.X+next.W/2, next.Y+next.H/2)
+	tt.Frame()
+	if tab.md.fragment == nil || tab.md.fragment.offset == 0 {
+		t.Fatal("滚动后应能编辑新出现的段落")
+	}
+}
+
 func TestMarkdownDetailsOnlyChangesPreview(test *testing.T) {
 	app, tester := demoIDE(test)
 	app.ide.openFile("docs/embed.md", true)
