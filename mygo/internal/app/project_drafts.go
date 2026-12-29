@@ -14,6 +14,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"gode/internal/diag"
+	"gode/internal/workspace"
 )
 
 const (
@@ -170,7 +171,8 @@ func (a *App) loadDrafts() {
 				if !opened[file.Path] {
 					tab := &ideTab{id: file.Path, path: file.Path, encoding: fileEncoding{name: file.Encoding}}
 					if info, statErr := os.Stat(fs.Abs(file.Path)); statErr == nil && info.Size() <= budget {
-						loader.loadText(tab)
+						raw, readErr := workspace.ReadLimit(fs, file.Path, int(budget))
+						loader.decodeTab(tab, raw, readErr)
 						budget -= info.Size()
 					}
 					add[file.Path] = tab

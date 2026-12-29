@@ -17,6 +17,7 @@ type savedTab struct {
 	Untitled *savedUntitled `json:"untitled,omitempty"`
 	Pinned   bool           `json:"pinned,omitempty"`
 	ReadOnly bool           `json:"readOnly,omitempty"`
+	Paged    bool           `json:"paged,omitempty"`
 	Cursor   [2]int         `json:"cursor,omitzero"`
 	Markdown int8           `json:"markdown,omitempty"`
 	Encoding string         `json:"encoding,omitempty"`
@@ -88,7 +89,7 @@ func captureEditor(tabs []*ideTab, active string, untitled map[*ideTab]bool) sav
 		if !untitled[tab] && (!isFileTab(tab) || tab.diff) {
 			continue
 		}
-		saved := savedTab{Path: tab.path, Pinned: tab.pinned, ReadOnly: tab.diskRO, Markdown: tab.mdMode}
+		saved := savedTab{Path: tab.path, Pinned: tab.pinned, ReadOnly: tab.diskRO, Paged: tab.large != nil, Markdown: tab.mdMode}
 		if untitled[tab] {
 			saved.Untitled = tab.captureUntitled()
 		}
@@ -195,6 +196,8 @@ func (a *App) restoreEditor(group savedEditor, limits *untitledBudget, untitledI
 			tab.st.GoTo(editor.Pos{Line: max(0, saved.Cursor[0]), Col: max(0, saved.Cursor[1])})
 		} else if k := viewerKind(p); k != "" {
 			tab.viewer, tab.vw = k, &viewerState{}
+		} else if saved.Paged {
+			a.openLargeText(tab)
 		} else {
 			tab.restoring = true
 			if saved.Cursor != ([2]int{}) && (!isMarkdownFile(p) || a.mdSource(tab)) {
@@ -256,7 +259,7 @@ func (a *App) loadRestoringTabs() {
 				return nil
 			}
 			tab := &ideTab{path: path, diskRO: req.readOnly, encoding: req.encoding}
-			loader.loadText(tab)
+			loader.loadText(ctx, tab)
 			loaded[path] = tab
 			if tab.buf != nil && diskBacked(fs, path) {
 				if info, err := os.Stat(fs.Abs(path)); err == nil {
@@ -276,7 +279,7 @@ func (a *App) loadRestoringTabs() {
 					continue
 				}
 				tab.restoring, tab.err = false, file.err
-				tab.encoding, tab.encodingIssue, tab.tooLarge = file.encoding, file.encodingIssue, file.tooLarge
+				tab.encoding, tab.encodingIssue = file.encoding, file.encodingIssue
 				tab.buf, tab.saved, tab.eol, tab.eolDisk = file.buf, file.saved, file.eol, file.eolDisk
 				if tab.buf != nil {
 					tab.st = &editor.State{Buffer: tab.buf, ReadOnly: tab.diskRO}

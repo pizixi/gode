@@ -10,6 +10,16 @@ import (
 	"gode/internal/workspace"
 )
 
+// 只判断文件是否存在，避免在打开前或鼠标经过链接时读取整份磁盘文件。
+func isWorkspaceFile(fs workspace.FS, path string) bool {
+	if diskBacked(fs, path) {
+		info, err := os.Stat(fs.Abs(path))
+		return err == nil && info.Mode().IsRegular()
+	}
+	_, err := fs.Read(path)
+	return err == nil
+}
+
 type textLoadTask struct{ cancel context.CancelFunc }
 
 func (model *ide) detachTextLoad(tab *ideTab) {
@@ -56,7 +66,7 @@ func (a *App) prepareTextOpen(tab *ideTab) func() func() {
 	if tab.textLoad != nil || tab.buf != nil {
 		return nil
 	}
-	tab.err, tab.tooLarge, tab.encodingIssue = "", false, false
+	tab.err, tab.encodingIssue = "", false
 	for _, other := range a.tabsForPath(filename) {
 		if other.textLoad != nil {
 			tab.textLoad = other.textLoad
@@ -88,13 +98,12 @@ func (a *App) prepareTextOpen(tab *ideTab) func() func() {
 				snap = diskSnap{mod: info.ModTime(), size: info.Size()}
 			}
 		}
-		raw, err := workspace.ReadLimitContext(ctx, fs, filename, workspace.MaxRead)
+		loaded := &ideTab{path: filename, encoding: encoding, langPick: language}
+		loader := ide{fs: fs}
+		loader.loadText(ctx, loaded)
 		if ctx.Err() != nil {
 			return nil
 		}
-		loaded := &ideTab{path: filename, encoding: encoding, langPick: language}
-		loader := ide{fs: fs}
-		loader.decodeTab(loaded, raw, err)
 		return func() {
 			defer cancel()
 			if ctx.Err() != nil || a.ide != model || model.fs != fs {
@@ -105,7 +114,7 @@ func (a *App) prepareTextOpen(tab *ideTab) func() func() {
 					continue
 				}
 				target.textLoad = nil
-				target.err, target.tooLarge, target.encodingIssue = loaded.err, loaded.tooLarge, loaded.encodingIssue
+				target.err, target.encodingIssue = loaded.err, loaded.encodingIssue
 				if loaded.buf == nil {
 					continue
 				}

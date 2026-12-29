@@ -167,10 +167,12 @@ func (a *App) saveNextBeforeLeaving(save *leaveSave) {
 	a.bg("离开前保存", func() func() {
 		end := diag.SpanSlow("ide", "离开前保存", sessionCheck, "path", p)
 		defer end()
-		disk, err := fs.Read(p)
+		var err error
 		if diff {
-			err = validateDiffVersion(disk, err, diffBase, diffMissing)
-		} else if err == nil {
+			err = validateDiffVersion(fs, p, diffBase, diffMissing)
+		} else if disk, readErr := fs.Read(p); readErr != nil {
+			err = readErr
+		} else {
 			err = checkDiskText(disk, base, diskEOL, format)
 		}
 		var written string

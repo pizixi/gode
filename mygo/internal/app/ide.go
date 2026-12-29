@@ -1,7 +1,7 @@
 package app
 
 import (
-	"errors"
+	"context"
 	"path"
 	"slices"
 	"strings"
@@ -94,11 +94,10 @@ type ideTab struct {
 
 	languageSession *lspSess
 
-	viewer                      string // 非文本查看器的种类:image / table(空 = 文本标签),见 ide_viewer.go
+	viewer                      string // 查看器种类：image / table / large，空表示文本编辑器
 	cellDetail                  *tableCellDetail
 	vw                          *viewerState // 查看器状态(载入结果、缩放、当前工作表)
 	large                       *largeText
-	tooLarge                    bool
 	encoding                    fileEncoding
 	encodingIssue, encodingBusy bool
 	rules                       fileRules
@@ -533,7 +532,7 @@ func (d *ide) openFile(p string, pin bool) {
 	if k := viewerKind(p); k != "" { // 图片 / 表格:不当文本读,交给查看器(ide_viewer.go)
 		t.viewer, t.vw = k, &viewerState{}
 	} else {
-		d.loadText(t)
+		d.loadText(context.Background(), t)
 	}
 	d.addTab(t)
 	if t.buf != nil {
@@ -545,8 +544,11 @@ func (d *ide) openFile(p string, pin bool) {
 }
 
 // loadText 把标签的内容当文本读进缓冲区;读不出 / 是二进制时写 t.err(由 errView 显示并给出口)。
-func (d *ide) loadText(t *ideTab) {
-	src, err := d.fs.Read(t.path)
+func (d *ide) loadText(ctx context.Context, t *ideTab) {
+	src, err := workspace.ReadContext(ctx, d.fs, t.path)
+	if ctx.Err() != nil {
+		return
+	}
 	d.decodeTab(t, src, err)
 	if t.err == "" {
 		d.restoreFolds(t)
@@ -555,9 +557,8 @@ func (d *ide) loadText(t *ideTab) {
 
 func (d *ide) decodeTab(t *ideTab, src string, err error) {
 	p := t.path
-	t.tooLarge = errors.Is(err, workspace.ErrTooLarge)
 	if err != nil {
-		t.err = "无法打开:" + friendlyReadErr(err)
+		t.err = "无法打开:" + err.Error()
 		ideLog.Warn("读取文件失败", "path", p, "err", err)
 		return
 	}

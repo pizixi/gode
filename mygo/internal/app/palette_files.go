@@ -143,7 +143,7 @@ func (a *App) filePreview(p string, n int) []string {
 			defer diag.SpanSlow("ide", "读取文件预览", 100*time.Millisecond)()
 			text, err := readPreviewPrefix(fs, job.path)
 			if err != nil {
-				text = "无法预览：" + friendlyReadErr(err)
+				text = "无法预览：" + err.Error()
 			}
 			lines := strings.SplitN(text, "\n", n+1)
 			lines = lines[:min(n, len(lines))]

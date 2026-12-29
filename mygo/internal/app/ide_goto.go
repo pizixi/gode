@@ -69,8 +69,12 @@ func parseLineCol(s string) (line, col int, ok bool) {
 // openFileAtLine 打开文件并跳到行(行号 0 起);列与行尾用于选中。
 // 命令面板要「打开后进 IDE」的,由调用方自己 SetMode。
 func (a *App) openFileAtLine(p string, line, col int) {
-	a.ide.openAt(p, line, col, col, true)
-	a.ide.sel = p
+	tab := a.openPickedFile(p, true)
+	if tab.buf != nil || tab.textLoad != nil || tab.restoring {
+		tab.reveal = &[3]int{line, col, col}
+		tab.pendingJump = nil
+	}
+	a.ide.sel = tab.path
 }
 
 // gotoLineInCurrent 转到当前标签的某行与列(0 起);超界夹到末行,列夹到行尾。

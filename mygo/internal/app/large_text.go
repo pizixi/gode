@@ -63,9 +63,10 @@ func (tab *ideTab) cancelLargeRead() {
 	}
 }
 
-func (a *App) openLargeText(tab *ideTab, line int) {
+func (a *App) openLargeText(tab *ideTab) {
+	viewLog.Info("分页只读查看", "path", tab.path)
 	tab.viewer, tab.err, tab.large = "large", "", &largeText{}
-	a.readLargePage(tab, largeRequest{at: largePos{line: 1}, line: line})
+	a.readLargePage(tab, largeRequest{at: largePos{line: 1}})
 }
 
 func (a *App) readLargePage(tab *ideTab, req largeRequest) {
@@ -355,15 +356,21 @@ func (a *App) demoLargeText(mode string) {
 	if !a.runDemo || diskBacked(a.ide.fs, p) {
 		return
 	}
-	_ = a.ide.fs.Write(p, strings.Repeat("[10:33:20] 启动工作区\r\n[10:33:21] 开始读取日志\r[10:33:22] 读取完成\n", 1000))
-	tab := &ideTab{id: p, path: p, tooLarge: true, err: "文件超过 8 MiB，可分段只读查看。"}
+	const block = "[10:33:20] 启动工作区\r\n[10:33:21] 开始读取日志\r[10:33:22] 读取完成\n"
+	if mode == "entry" {
+		_ = a.ide.fs.Write(p, strings.Repeat(block, (9<<20)/len(block)))
+		a.openPickedFile(p, true)
+		return
+	}
+	_ = a.ide.fs.Write(p, strings.Repeat(block, 1000))
+	tab := &ideTab{id: p, path: p, viewer: "large"}
 	a.ide.addTab(tab)
 	switch mode {
 	case "loading":
-		tab.viewer, tab.err, tab.large = "large", "", &largeText{task: &largeRead{cancel: func() {}}}
-	case "ready":
-		a.openLargeText(tab, 1)
+		tab.large = &largeText{task: &largeRead{cancel: func() {}}}
 	case "error":
-		tab.viewer, tab.err, tab.large = "large", "", &largeText{err: "无法读取这一页，请重试。"}
+		tab.large = &largeText{err: "无法读取这一页，请重试。"}
+	default:
+		a.openLargeText(tab)
 	}
 }

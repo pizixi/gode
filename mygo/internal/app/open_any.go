@@ -67,16 +67,12 @@ func (a *App) openAnyFile(p string, line, col int) bool {
 	}
 	line = max(line, 0)
 	col = max(col, 0)
-	if rel := a.wsRel(p); rel != "" {
-		if _, err := a.ide.fs.Read(rel); err == nil {
-			a.screen = ScreenWork
-			a.jumpTo(rel, max(line-1, 0), max(col-1, 0), 0)
-			a.revealWorkspace()
-			log.Info("打开工作区文件", "path", rel)
-			return true
-		} else if errors.Is(err, workspace.ErrTooLarge) && viewerKind(rel) == "" {
-			return a.openLargeCandidate(rel, line)
-		}
+	if rel := a.wsRel(p); rel != "" && !workspace.IsExternalPath(rel) && isWorkspaceFile(a.ide.fs, rel) {
+		a.screen = ScreenWork
+		a.jumpTo(rel, max(line-1, 0), max(col-1, 0), 0)
+		a.revealWorkspace()
+		log.Info("打开工作区文件", "path", rel)
+		return true
 	}
 	abs, ok := a.resolveUserPath(p)
 	if !ok {
@@ -91,32 +87,14 @@ func (a *App) openAnyFile(p string, line, col int) bool {
 		a.toast = "这是文件夹,请用「添加项目」打开:" + filepath.Base(abs)
 		return false
 	}
-	if st.Size() > workspace.MaxRead && viewerKind(abs) == "" {
-		return a.openLargeCandidate(abs, line)
-	}
-	if _, err := a.ide.fs.Read(abs); err != nil {
-		a.toastOpenReadErr(abs, err)
-		return false
-	}
 	a.screen = ScreenWork
 	if line > 0 || col > 0 {
 		a.openFileAtLine(abs, max(line-1, 0), max(col-1, 0))
 	} else {
-		a.ide.openFile(abs, true)
+		a.openPickedFile(abs, true)
 	}
 	a.revealWorkspace()
 	log.Info("打开文件", "path", abs, "external", workspace.IsExternalPath(abs))
-	return true
-}
-
-func (a *App) openLargeCandidate(path string, line int) bool {
-	a.screen = ScreenWork
-	a.ide.openFile(path, true)
-	if tab := a.ide.tab(path); tab != nil && line > 0 && tab.tooLarge {
-		a.openLargeText(tab, line)
-	}
-	a.revealWorkspace()
-	log.Info("打开大文本", "path", path)
 	return true
 }
 
@@ -134,10 +112,6 @@ func (a *App) toastOpenFileErr(abs string, err error) {
 
 func (a *App) toastOpenReadErr(abs string, err error) {
 	base := filepath.Base(abs)
-	if errors.Is(err, workspace.ErrTooLarge) {
-		a.toast = "文件过大,不能用编辑器打开"
-		return
-	}
 	if errors.Is(err, os.ErrNotExist) {
 		a.toast = "找不到文件:" + base
 		return

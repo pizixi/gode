@@ -116,7 +116,7 @@ func (a *App) openTimelineVsWork(c vcs.Commit, p string, pin bool) {
 	hash, short := c.Hash, c.Short()
 	a.bg("timeline.diff", func() func() {
 		old, _ := repo.Show(hash, p)
-		nw, _ := a.ide.fs.Read(p)
+		nw, _ := workspace.ReadLimit(a.ide.fs, p, workspace.MaxRead)
 		label := short + " ↔ 工作区"
 		return func() { a.finishTimelineDiff(hash, short, p, old, nw, label, pin) }
 	})

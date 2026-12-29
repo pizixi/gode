@@ -275,9 +275,16 @@
     return `<dialog id="external-save" aria-label="${title}"><div class="dlg save-before"><strong>${title}</strong><p class="t2">${detail}</p><div class="f ai g2"><span class="grow"></span><button class="btn ghost" data-action="external-cancel" autofocus>取消</button><button class="btn pri" data-action="external-saved">${recreate ? '保存' : '覆盖保存'}</button></div></div></dialog>`;
   };
 
-  IDE.largeText = mode => mode === 'entry'
-    ? '<div class="ide-proto-empty"><strong>server.log 超过 8 MiB</strong><p class="t3">可分段只读查看 UTF-8 文本。</p><button class="btn pri" data-action="large-read">只读查看</button></div>'
-    : `<div class="dv-bar"><b>只读</b><span class="grow t3">第 1–512 行</span><button class="btn sm" disabled>上一页</button><button class="btn sm" data-action="large-read">下一页</button></div><div class="dv-bar"><input class="inp grow" aria-label="查找文本" placeholder="在文件中查找"><button class="btn sm" data-action="large-read">查找下一处</button><input class="inp" type="number" aria-label="行号" placeholder="跳到行" style="width:72px"></div>${mode === 'loading' || mode === 'error' ? `<div class="draft-note" role="status"><span class="grow">${mode === 'loading' ? '正在读取…' : '无法读取这一页，请重试。'}</span><button class="btn sm" data-action="large-read">${mode === 'loading' ? '停止' : '重试'}</button></div>` : ''}<div class="src mono"><div class="ln">[10:33:20] 启动工作区</div><div class="ln">[10:33:21] 开始读取日志</div></div>`;
+  IDE.largeText = (mode, path = 'large-demo.log') => {
+    const lines = ['[10:33:20] 启动工作区', '[10:33:21] 开始读取日志', '[10:33:22] 读取完成'];
+    const content = mode === 'entry'
+      ? `<div class="crumbs"><b>${esc(path)}</b><span class="r">纯文本　UTF-8</span></div><div class="code"><div class="gut">${lines.map((_, i) => `<div class="ln">${i + 1}</div>`).join('')}</div><textarea class="src untitled-text" aria-label="日志正文" spellcheck="false">${lines.join('\n')}</textarea></div>`
+      : `<div class="dv-bar"><b>只读</b><span class="grow t3">第 1–512 行</span><button class="btn sm" disabled>上一页</button><button class="btn sm" data-action="large-read">下一页</button></div>
+        <div class="dv-bar"><input class="inp grow" aria-label="查找文本" placeholder="在文件中查找"><button class="btn sm" data-action="large-read">查找下一处</button><input class="inp" type="number" aria-label="行号" placeholder="跳到行" style="width:72px"></div>
+        ${mode === 'loading' || mode === 'error' ? `<div class="draft-note" role="status"><span class="grow">${mode === 'loading' ? '正在读取…' : '无法读取这一页，请重试。'}</span><button class="btn sm" data-action="large-read">${mode === 'loading' ? '停止' : '重试'}</button></div>` : ''}
+        <div class="src mono">${lines.map(line => `<div class="ln">${line}</div>`).join('')}</div>`;
+    return `<div class="ws-in">${WS.tabStrip({ empty: true, createdFile: path })}<div class="ws-body">${content}</div></div>`;
+  };
   IDE.encodings = new Map([['utf8', 'UTF-8'], ['utf16le', 'UTF-16 LE'], ['utf16be', 'UTF-16 BE'], ['gb18030', 'GB18030'], ['gbk', 'GBK'], ['big5', 'Big5'], ['sjis', 'Shift JIS'], ['eucjp', 'EUC-JP'], ['euckr', 'EUC-KR'], ['cp1252', 'Windows-1252']]);
   IDE.encodingView = mode => {
     const name = 'legacy-encoding.txt', label = IDE.encodings.get(mode), loading = mode === 'loading';
@@ -634,7 +641,9 @@ ${Array.from({ length: 24 }, (_, index) => `${String(index + 1).padStart(2, '0')
   };
   IDE.treeContextMenu = (tree, path, platform, kind) => {
     if (kind) return `<div class="pop tree-menu" role="menu" aria-label="选择目标文件夹">${tree.roots.map(root => treeMenuItem(`tree-new-${kind}`, 'folder', esc(root), `role="menuitem" data-root="${esc(root)}"`)).join('')}</div>`;
-    return path ? `<div class="pop tree-menu" role="menu" aria-label="${esc(path)} 的新建操作">${treeNewItems(tree)}</div>` : fileToolsMenu(tree, platform, tree.roots.length > 1);
+    if (!path) return fileToolsMenu(tree, platform, tree.roots.length > 1);
+    const paged = tree.items.get(path)?.icon !== 'folder' && path !== tree.opened && !['src/router.rs', 'tests/router_test.rs', 'Cargo.toml'].includes(path);
+    return `<div class="pop tree-menu" role="menu" aria-label="${esc(path)} 的操作">${treeNewItems(tree)}${paged ? treeMenuItem('tree-paged', 'fileText', '分页只读查看') : ''}</div>`;
   };
   IDE.tree = (tree, selected, treeClosePreview = false, platform = 'mac', fileDir = '') => {
     const { count, rows } = IDE.treeResults(tree, selected, treeClosePreview, fileDir);

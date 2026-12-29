@@ -1,7 +1,6 @@
 package app
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -48,13 +47,6 @@ func binaryHint(p string) string {
 		return "暂不支持直接查看 " + path.Ext(p) + " 文件,请先另存为 .xlsx 或 .csv"
 	}
 	return "这是二进制文件,不能用文本方式打开"
-}
-
-func friendlyReadErr(err error) string {
-	if errors.Is(err, workspace.ErrTooLarge) {
-		return "文件太大(超过 8 MB),不适合在编辑器里打开"
-	}
-	return err.Error()
 }
 
 // humanBytes 把字节数写成「38 KB」「2.4 MB」。
@@ -233,7 +225,7 @@ func (a *App) openDefault(rel string) {
 	a.openSystemFile(a.absPath(rel))
 }
 
-// errView 是读不出来 / 太大 / 二进制文件的提示,带两个出口(原来只有一句灰字)。
+// errView 展示读取或解码失败的原因和可用操作。
 func (a *App) errView(c *ui.Context, tb *ideTab) { a.viewerFail(c, tb, tb.err) }
 
 func (a *App) viewerFail(c *ui.Context, tb *ideTab, msg string) {
@@ -250,11 +242,8 @@ func (a *App) viewerFail(c *ui.Context, tb *ideTab, msg string) {
 		kit.Ic(c, "file", kit.S20).TextColor(t.Tx4)
 		ui.Text(c, msg).TextColor(t.Tx3)
 		ui.Row(c).Gap(8).Children(func() {
-			if tb.viewer == "" && tb.buf == nil && !tb.tooLarge && !tb.encodingIssue {
+			if tb.viewer == "" && tb.buf == nil && !tb.encodingIssue {
 				kit.Btn(c, "重试", kit.BtnOpt{Small: true}).OnClick(func() { a.startTextOpen(tb) })
-			}
-			if tb.tooLarge {
-				kit.Btn(c, "只读查看", kit.BtnOpt{Small: true, Variant: kit.BtnPri}).OnClick(func() { a.openLargeText(tb, 1) })
 			}
 			if tb.encodingIssue {
 				kit.MenuBtn(kit.Btn(c, "以其他编码重新打开", kit.BtnOpt{Small: true, Variant: kit.BtnPri, Disabled: tb.encodingBusy}), func(m *ui.Menu) {

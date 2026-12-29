@@ -71,7 +71,7 @@ func (w *WithExternal) Abs(p string) string {
 
 func readAbsFile(p string) (string, error) {
 	abs := filepath.Clean(p)
-	b, err := readLimitedFile(abs, MaxRead)
+	b, err := readDiskFile(abs)
 	if err != nil {
 		return "", friendlyIOErr("读取", abs, err)
 	}

@@ -51,12 +51,12 @@ func (a *App) treePasteFile(into string) {
 		a.toast = "已移动"
 		return
 	}
-	data, err := a.ide.fs.Read(clip.rel)
+	data, err := workspace.ReadLimit(a.ide.fs, clip.rel, workspace.MaxRead)
 	if err != nil {
 		a.toast = err.Error()
 		return
 	}
-	if _, err := a.ide.fs.Read(dest); err == nil {
+	if isWorkspaceFile(a.ide.fs, dest) {
 		dest = uniqueTreeDest(into, base, a.ide.fs)
 	}
 	if err := mu.Create(dest, false); err != nil {
@@ -85,12 +85,12 @@ func uniqueTreeDest(into, base string, fs workspace.FS) string {
 	ext := path.Ext(base)
 	stem := strings.TrimSuffix(base, ext)
 	try := path.Join(into, stem+" 副本"+ext)
-	if _, err := fs.Read(try); err != nil {
+	if !isWorkspaceFile(fs, try) {
 		return try
 	}
 	for i := 2; i < 1000; i++ {
 		try = path.Join(into, fmt.Sprintf("%s 副本 %d%s", stem, i, ext))
-		if _, err := fs.Read(try); err != nil {
+		if !isWorkspaceFile(fs, try) {
 			return try
 		}
 	}
@@ -105,6 +105,11 @@ func (a *App) treeFileActions(m *ui.Menu, rel string, dir bool) {
 		}
 		if menuItem(m, "在侧边打开").Trailing("⌘⏎").Chosen() {
 			a.openSide(rel, true)
+		}
+		if viewerKind(rel) == "" && a.ide.tab(a.ide.filePath(rel)) == nil && menuItem(m, "分页只读查看").Chosen() {
+			tab := &ideTab{id: rel, path: rel}
+			a.ide.addTab(tab)
+			a.openLargeText(tab)
 		}
 		m.Separator()
 		clean := a.ide.fileGit(rel) == ""

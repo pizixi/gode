@@ -24,7 +24,7 @@ func (a *App) lspApplyChanges(changes map[string][]lsp.TextEdit) (edits, files i
 		tb := d.tab(rel)
 		if tb != nil && tb.buf != nil {
 			src = tb.buf.String()
-		} else if s, e := d.fs.Read(rel); e == nil {
+		} else if s, e := workspace.ReadLimit(d.fs, rel, workspace.MaxRead); e == nil {
 			src = s
 		} else {
 			err = e

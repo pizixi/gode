@@ -1,7 +1,9 @@
 package app
 
 import (
+	"errors"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -99,7 +101,7 @@ func TestTextOpenDemoRendersLoadingAndError(test *testing.T) {
 	}
 }
 
-func TestTextOpenUsesExistingFormatAndSizeErrors(test *testing.T) {
+func TestTextOpenInvalidEncoding(test *testing.T) {
 	app := New(Options{Demo: true})
 	fs := workspace.NewOS(test.TempDir())
 	app.ide.useFS(fs, nil, nil)
@@ -107,15 +109,38 @@ func TestTextOpenUsesExistingFormatAndSizeErrors(test *testing.T) {
 	if err := os.WriteFile(fs.Abs(filename), []byte{0xff}, 0o600); err != nil {
 		test.Fatal(err)
 	}
-	if tab := app.openPickedFile(filename, true); tab.buf != nil || !tab.encodingIssue || tab.tooLarge {
+	if tab := app.openPickedFile(filename, true); tab.buf != nil || !tab.encodingIssue {
 		test.Fatal("无效编码应保留按编码重新打开的入口")
 	}
-	app.ide.closeTab(filename)
-	if err := os.Truncate(fs.Abs(filename), workspace.MaxRead+1); err != nil {
+}
+
+func TestLargeTextOpenEditAndSave(test *testing.T) {
+	app := New(Options{})
+	fs := workspace.NewWithExternal(workspace.NewOS(test.TempDir()))
+	app.ide.useFS(fs, nil, nil)
+	const filename = "sample.txt"
+	line := strings.Repeat("a", 1023) + "\n"
+	text := strings.Repeat(line, (8<<20)/len(line)) + "末行\n"
+	if err := fs.Write(filename, text); err != nil {
 		test.Fatal(err)
 	}
-	if tab := app.openPickedFile(filename, true); tab.buf != nil || !tab.tooLarge || tab.encodingIssue {
-		test.Fatal("超大文本应保留分页查看的入口")
+	if got, err := workspace.ReadLimit(fs, filename, 8<<20); !errors.Is(err, workspace.ErrTooLarge) || got != "" {
+		test.Fatal("指定读取预算时应拒绝整份超限文件")
+	}
+	tab := app.openPickedFile(filename, true)
+	if tab.buf == nil || tab.st == nil || tab.st.ReadOnly || tab.buf.String() != text || tab.dirty() {
+		test.Fatalf("大文本应完整载入可编辑缓冲区，打开错误 %q", tab.err)
+	}
+	edited := text + "追加内容\n"
+	tab.buf.Set(edited)
+	app.saveCurrent()
+	if got, err := fs.Read(filename); err != nil || got != edited || tab.dirty() {
+		test.Fatalf("大文本保存失败，读取错误 %v", err)
+	}
+	app.ide.closeTab(filename)
+	app.OpenExternalFile(fs.Abs(filename))
+	if reopened := app.ide.cur(); reopened == nil || reopened.buf == nil || reopened.st == nil || reopened.st.ReadOnly || reopened.buf.String() != edited {
+		test.Fatal("直接打开磁盘路径时应能继续编辑完整内容")
 	}
 }
 

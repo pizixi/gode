@@ -117,7 +117,7 @@ func (a *App) scmFileInner(c *ui.Context, grp string, ch vcs.Change, r ui.Elemen
 		}
 		ui.Spacer(c).Grow(1)
 		if hov {
-			kit.Ib(c, "file", kit.IbOpt{Small: true, Tip: "打开文件"}).OnClick(func() { a.ide.openFile(a.treePath(ch.Path), true) })
+			kit.Ib(c, "file", kit.IbOpt{Small: true, Tip: "打开文件"}).OnClick(func() { a.openPickedFile(a.treePath(ch.Path), true) })
 			a.scmFileHoverBtns(c, grp, ch)
 			return
 		}

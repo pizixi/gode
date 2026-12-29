@@ -409,7 +409,7 @@ func (a *App) projectRel(p string) (string, bool) {
 	if p == "" || a.ide.fs == nil {
 		return "", false
 	}
-	if _, err := a.ide.fs.Read(p); err != nil {
+	if !isWorkspaceFile(a.ide.fs, p) {
 		return "", false
 	}
 	return p, true

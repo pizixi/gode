@@ -154,7 +154,7 @@ func (a *App) problemMenu(m *ui.Menu, file string, line int, msg string, all fun
 
 // resolveFile 把问题里的文件名(可能只有文件名)对到项目里的相对路径;找不到返回空。
 func (a *App) resolveFile(f string) string {
-	if _, err := a.ide.fs.Read(f); err == nil {
+	if isWorkspaceFile(a.ide.fs, f) {
 		return f
 	}
 	for _, p := range a.ide.allFiles() {

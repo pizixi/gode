@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"io"
+	"math"
 	"os"
 	"path"
 	"path/filepath"
@@ -172,14 +173,19 @@ func (o *OS) list(dir string, includeIgnored bool) ([]Entry, error) {
 	return out, nil
 }
 
-// 单文件读取上限:超过就拒绝(编辑器不是用来看大文件的)。
+// MaxRead 是差异、批量替换等操作使用的单文件预算。
 const MaxRead = 8 << 20
 
 // ErrTooLarge 表示文件超过读取上限。
 var ErrTooLarge = errors.New("文件过大")
 
 func (o *OS) Read(p string) (string, error) {
-	return readLimitedFile(o.Abs(p), MaxRead)
+	return readDiskFile(o.Abs(p))
+}
+
+// ReadContext 与 FS.Read 一样读取整个文件，允许在磁盘读取过程中取消。
+func ReadContext(ctx context.Context, fs FS, path string) (string, error) {
+	return ReadLimitContext(ctx, fs, path, math.MaxInt)
 }
 
 // ReadLimit 在磁盘文件分配内容缓冲区之前检查大小。
@@ -211,8 +217,8 @@ func ReadLimitContext(ctx context.Context, fs FS, path string, limit int) (strin
 	return text, err
 }
 
-func readLimitedFile(path string, limit int) (string, error) {
-	return readFileContext(context.Background(), path, limit)
+func readDiskFile(path string) (string, error) {
+	return readFileContext(context.Background(), path, math.MaxInt)
 }
 
 type textReader struct {

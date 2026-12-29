@@ -140,7 +140,7 @@ func (a *App) openCreatedFile(target string, snap *diskSnap) {
 				existing.restoring, existing.draftRecovered = false, false
 				if existing.buf == nil {
 					existing.cancelLargeRead()
-					existing.large, existing.err, existing.tooLarge = nil, "", false
+					existing.large, existing.err = nil, ""
 					model.initCreatedFile(existing)
 				} else {
 					existing.encoding = fileEncoding{name: utf8Encoding}

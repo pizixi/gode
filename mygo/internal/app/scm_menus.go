@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"gode/internal/diag"
 	"gode/internal/vcs"
+	"gode/internal/workspace"
 )
 
 // 源代码管理 / 图谱的右键菜单与背后的确认流程(设计稿 menus「SCM · 图谱 · 搜索 · 菜单的具体行为」)。
@@ -55,7 +56,7 @@ func (a *App) scmFileMenu(m *ui.Menu, grp string, ch vcs.Change) {
 	}
 	gone := ch.Status == 'D' && grp != "staged"
 	if menuItem(m, "打开文件").Disabled(gone).Tooltip(map[bool]string{true: "文件已被删除"}[gone]).Chosen() {
-		a.ide.openFile(a.treePath(ch.Path), true)
+		a.openPickedFile(a.treePath(ch.Path), true)
 	}
 	m.Separator()
 	if grp == "staged" {
@@ -262,7 +263,7 @@ func (a *App) openCompareWork(cm vcs.Commit, p string) {
 	}
 	a.bg("scm.cmpdiff", func() func() {
 		old, _ := repo.Show(cm.Hash, p)
-		cur, _ := a.ide.fs.Read(tp)
+		cur, _ := workspace.ReadLimit(a.ide.fs, tp, workspace.MaxRead)
 		return func() {
 			a.ide.addDiffTab(id, tp, cm.Short()+" ↔ 工作区", old, cur, true)
 			diag.L("scm").Info("与工作区比较", "commit", cm.Short(), "path", tp)
@@ -306,7 +307,7 @@ func (a *App) searchFileMenu(m *ui.Menu, p string) {
 		s.rows = s.flatten()
 	}
 	if menuItem(m, "打开文件").Chosen() {
-		a.ide.openFile(p, false)
+		a.openPickedFile(p, false)
 	}
 	if menuItem(m, "在文件树中定位").Chosen() {
 		a.revealInTree(p)

@@ -101,9 +101,9 @@ func (a *App) openExternalJump(filename string, jump fileJump, confirmed bool) {
 		info, err := os.Stat(filename)
 		var loaded *ideTab
 		var binary bool
-		if err == nil && !info.IsDir() && info.Size() <= workspace.MaxRead && (confirmed || info.Size() <= externalOpenWarn) {
+		if err == nil && !info.IsDir() && (confirmed || info.Size() <= externalOpenWarn) {
 			var source string
-			source, err = workspace.ReadLimit(workspace.NewWithExternal(fs), filename, workspace.MaxRead)
+			source, err = workspace.NewWithExternal(fs).Read(filename)
 			if err == nil {
 				loaded = &ideTab{id: filename, path: filename, diskRO: true}
 				loader := ide{fs: fs}
@@ -121,8 +121,6 @@ func (a *App) openExternalJump(filename string, jump fileJump, confirmed bool) {
 				a.toastOpenReadErr(filename, err)
 			case info.IsDir():
 				a.toast = "这是文件夹，不能用编辑器打开"
-			case info.Size() > workspace.MaxRead:
-				a.toast = "文件过大，不能用编辑器打开"
 			case !confirmed && info.Size() > externalOpenWarn:
 				a.confirmDlg("文件较大，仍要打开？", filepath.Base(filename)+" · "+humanBytes(info.Size())+"\n只读打开，不会写入磁盘。", "仍然打开", false, func() {
 					if current() {

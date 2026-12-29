@@ -7,6 +7,7 @@ import (
 	"gode/internal/kit"
 	"gode/internal/theme"
 	"gode/internal/vcs"
+	"gode/internal/workspace"
 )
 
 // 合并冲突标签(三方合并):把文件里的 <<<<<<< / ======= / >>>>>>> 区段解析出来,
@@ -169,7 +170,7 @@ func (a *App) conflictOf(p string) *confState {
 	if a.cf == nil {
 		a.cf = map[string]*confState{}
 	}
-	src, err := a.ide.fs.Read(p)
+	src, err := workspace.ReadLimit(a.ide.fs, p, workspace.MaxRead)
 	if err != nil {
 		return nil
 	}

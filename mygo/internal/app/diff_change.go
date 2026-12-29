@@ -65,7 +65,7 @@ func (s diffSource) read(ctx context.Context) (old, work, label string, missing 
 		}
 		return
 	}
-	work, err = s.fs.Read(s.path)
+	work, err = workspace.ReadLimitContext(ctx, s.fs, s.path, workspace.MaxRead)
 	if errors.Is(err, os.ErrNotExist) {
 		missing, err = true, nil
 	}
@@ -183,7 +183,8 @@ func (a *App) applyDiffSource(tab *ideTab, old, work string, missing bool) {
 	a.syncDiffAnns(tab)
 }
 
-func validateDiffVersion(disk string, err error, base string, missing bool) error {
+func validateDiffVersion(fs workspace.FS, path, base string, missing bool) error {
+	disk, err := workspace.ReadLimit(fs, path, workspace.MaxRead)
 	if errors.Is(err, os.ErrNotExist) {
 		if missing {
 			return nil
@@ -223,8 +224,7 @@ func (a *App) saveDiffEdits(tab *ideTab) {
 	a.bg(action, func() func() {
 		defer diag.SpanSlow("scm", action, 200*time.Millisecond, "path", p)()
 		written := withEOL(text, detectEOL(base))
-		disk, err := fs.Read(p)
-		err = validateDiffVersion(disk, err, base, missing)
+		err := validateDiffVersion(fs, p, base, missing)
 		if err == nil {
 			err = fs.Write(p, written)
 		}
@@ -241,7 +241,7 @@ func (a *App) saveDiffEdits(tab *ideTab) {
 				if errors.Is(err, errDiffDiskChanged) {
 					tab.diffIssue = err.Error()
 				} else {
-					tab.diffIssue = "保存差异失败：" + friendlyReadErr(err)
+					tab.diffIssue = "保存差异失败：" + err.Error()
 				}
 				log.Warn("保存差异失败", "path", p, "err", err)
 				return
@@ -298,7 +298,7 @@ func (a *App) reloadDiffSource(tab *ideTab) {
 			tab.diffBusy = false
 			if a.ide.fs == src.fs {
 				if err != nil {
-					tab.diffIssue = "刷新失败：" + friendlyReadErr(err)
+					tab.diffIssue = "刷新失败：" + err.Error()
 				} else {
 					tab.diffIssue = ""
 					a.refreshLoadedDiff(tab, old, work, missing)

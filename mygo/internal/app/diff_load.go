@@ -74,7 +74,7 @@ func (a *App) loadDiff(tab *ideTab, force, refresh bool) {
 			}
 			switch {
 			case err != nil:
-				tab.diffLoadMessage = "无法加载差异：" + friendlyReadErr(err)
+				tab.diffLoadMessage = "无法加载差异：" + err.Error()
 				log.Warn("加载差异失败", "path", tab.path, "err", err)
 			case large:
 				tab.diffLarge = true

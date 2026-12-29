@@ -210,6 +210,7 @@
   const splitExample = params.get('split-tabs') === 'close';
   const splitFiles = ['api', 'web'];
   const sessionEditor = () => {
+    if (state.largeText && !untitled) return IDE.largeText(state.largeText, tree.opened || undefined);
     if (state.page === 'work' && state.markdown === 'split') {
       return '<div class="rename-example">' + [true, false].map(mdSource => '<div class="ws-in">' + IDE.markdownView({markdown: 'lines', mdSource}, '交接记录.md', false) + '</div>').join('') + '</div>';
     }
@@ -231,7 +232,6 @@
       return IDE.editor({ ...editorPreview, untitled, untitledTabs, treeClosePreview });
     }
     if (untitled) return IDE.editor({ ...editorPreview, untitled, untitledTabs });
-    if (state.largeText) return IDE.largeText(state.largeText);
     if (state.encoding) return IDE.encodingView(state.encoding);
     if (state.session === 'loading') return '<div class="ide-proto-empty" role="status">正在恢复文件…</div>';
     if (state.session === 'missing') return `<div class="ide-proto-empty">${ic('file', 's20')}<p class="t3">无法打开:找不到文件</p><div class="f g2"><button class="btn" ${action('session-dismiss')}>在资源管理器中显示</button><button class="btn" ${action('session-dismiss')}>用默认应用打开</button></div></div>`;
@@ -838,6 +838,11 @@
       case 'tree-nested-toggle': tree.nestedOpen = !tree.nestedOpen; break;
       case 'tree-refresh': break;
       case 'tree-root': tree.selected = ''; tree.shut = !tree.shut; break;
+      case 'tree-paged':
+        untitled = null;
+        tree.opened = tree.selected = contextPath;
+        state.largeText = 'ready';
+        return show('work');
       case 'tree-select': {
         const path = decodeURIComponent(control.dataset.path);
         tree.selected = path;
@@ -845,6 +850,7 @@
           if (tree.open.has(path)) tree.open.delete(path); else tree.open.add(path);
         } else {
           untitled = null;
+          state.largeText = '';
           if (tree.opened !== path) {
             state.markdown = /\.(md|markdown|mdc)$/i.test(path) ? 'lines' : null;
             state.mdSource = !!state.mdDefault;
@@ -858,7 +864,7 @@
         }
         break;
       }
-      case 'tree-created-close': state.encoding = ''; state.markdown = null; tree.opened = ''; tree.selected = null; if (!state.treeFileOpen) return show('empty'); break;
+      case 'tree-created-close': state.largeText = ''; state.encoding = ''; state.markdown = null; tree.opened = ''; tree.selected = null; if (!state.treeFileOpen) return show('empty'); break;
       case 'tree-file-open': state.treeFileOpen = true; tree.selected = 'src/router.rs'; tree.opened = ''; untitled = null; break;
       case 'tree-file-close':
         if (splitExample && control.closest('[data-pane]')) {
