@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -197,24 +198,31 @@ func ReadLimitContext(ctx context.Context, fs FS, path string, limit int) (strin
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	switch v := fs.(type) {
-	case *OS:
-		return readFileContext(ctx, v.Abs(path), limit)
-	case *WithExternal:
-		if IsExternalPath(path) {
-			return readFileContext(ctx, path, limit)
-		}
-		return ReadLimitContext(ctx, v.base, path, limit)
-	case *Multi:
-		if i, rel, ok := v.Split(path); ok {
-			return ReadLimitContext(ctx, v.roots[i].FS, rel, limit)
-		}
+	if name, ok := diskPath(fs, path); ok {
+		return readFileContext(ctx, name, limit)
 	}
 	text, err := fs.Read(path)
 	if err == nil && len(text) > limit {
 		return "", ErrTooLarge
 	}
 	return text, err
+}
+
+func diskPath(fs FS, path string) (string, bool) {
+	switch v := fs.(type) {
+	case *OS:
+		return v.Abs(path), true
+	case *WithExternal:
+		if IsExternalPath(path) {
+			return filepath.Clean(path), true
+		}
+		return diskPath(v.base, path)
+	case *Multi:
+		if i, rel, ok := v.Split(path); ok {
+			return diskPath(v.roots[i].FS, rel)
+		}
+	}
+	return "", false
 }
 
 func readDiskFile(path string) (string, error) {
@@ -274,12 +282,27 @@ func readSizedText(reader io.Reader, size, limit int) (string, error) {
 	return text.String(), err
 }
 
-// Write 先写临时文件再替换目标，避免把未完成的内容留在目标路径。
-func (o *OS) Write(p, content string) error {
-	return writeDiskFile(o.Abs(p), content)
+var (
+	ErrReadOnly    = errors.New("文件为只读，请取消只读属性后重试。")
+	ErrFileChanged = errors.New("保存时磁盘内容已变化，请先比较差异。")
+)
+
+// WriteAfterRead 复用保存前已核对的原始字节，供 Windows 原位写入前再次比对。
+func WriteAfterRead(fs FS, path, original, content string) error {
+	if runtime.GOOS == "windows" {
+		if name, ok := diskPath(fs, path); ok {
+			return writeDiskFile(name, content, &original)
+		}
+	}
+	return fs.Write(path, content)
 }
 
-func writeDiskFile(name, content string) error {
+// Write 优先用同一目录的临时文件替换目标。
+func (o *OS) Write(p, content string) error {
+	return writeDiskFile(o.Abs(p), content, nil)
+}
+
+func writeDiskFile(name, content string, original *string) error {
 	info, err := os.Lstat(name)
 	if err == nil && info.Mode()&os.ModeSymlink != 0 {
 		// 读取时会跟随链接，保存也应更新同一个文件。
@@ -301,8 +324,14 @@ func writeDiskFile(name, content string) error {
 		if !info.Mode().IsRegular() {
 			return errors.New("只能保存普通文件")
 		}
+		if runtime.GOOS == "windows" && info.Mode().Perm()&0o200 == 0 {
+			return ErrReadOnly
+		}
+		if original != nil && info.Size() != int64(len(*original)) {
+			return ErrFileChanged
+		}
 		mode = 0o600 // 内容写完后再恢复原文件的权限。
-	case !errors.Is(err, os.ErrNotExist):
+	case original != nil || !errors.Is(err, os.ErrNotExist):
 		return err
 	}
 	tmp := filepath.Join(filepath.Dir(name), ".gode-"+rand.Text()+".tmp")
@@ -318,5 +347,18 @@ func writeDiskFile(name, content string) error {
 	if err := errors.Join(err, f.Close()); err != nil {
 		return err
 	}
-	return os.Rename(tmp, name)
+	if original != nil {
+		// 写大文件的临时副本时，日志可能已经追加或轮转。
+		current, err := os.Lstat(name)
+		if err != nil {
+			return err
+		}
+		if !current.Mode().IsRegular() || current.Size() != info.Size() || !current.ModTime().Equal(info.ModTime()) {
+			return ErrFileChanged
+		}
+	}
+	if err := os.Rename(tmp, name); err != nil {
+		return handleReplaceError(name, content, original, info, err)
+	}
+	return nil
 }

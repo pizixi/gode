@@ -113,7 +113,7 @@ func (a *App) saveNextBeforeLeaving(save *leaveSave) {
 	}
 	fail := func(err error) {
 		save.running = false
-		a.pd.err = name + " 保存失败：" + err.Error()
+		a.pd.err = name + " 保存失败：" + saveErrorText(err)
 		ideLog.Warn("离开前保存失败", "文件", name, "err", err)
 	}
 	if tab.isUntitled() {
@@ -167,28 +167,23 @@ func (a *App) saveNextBeforeLeaving(save *leaveSave) {
 	a.bg("离开前保存", func() func() {
 		end := diag.SpanSlow("ide", "离开前保存", sessionCheck, "path", p)
 		defer end()
-		var err error
-		if diff {
+		written, err := format.encode(withEOL(text, eol))
+		state := extUnchanged
+		if err == nil && diff {
 			err = validateDiffVersion(fs, p, diffBase, diffMissing)
-		} else if disk, readErr := fs.Read(p); readErr != nil {
-			err = readErr
-		} else {
-			err = checkDiskText(disk, base, diskEOL, format)
-		}
-		var written string
-		if err == nil {
-			written, err = format.encode(withEOL(text, eol))
+			if err == nil {
+				err = fs.Write(p, written)
+			}
+		} else if err == nil {
+			state, err = writeCheckedText(fs, p, written, base, diskEOL, format)
 		}
 		var snap diskSnap
-		if err == nil {
-			err = fs.Write(p, written)
-			if err == nil && diskBacked(fs, p) {
-				if !diff && text != base {
-					history.record(fs.Abs(p), "保存前", base)
-				}
-				if info, statErr := os.Stat(fs.Abs(p)); statErr == nil {
-					snap = diskSnap{mod: info.ModTime(), size: info.Size()}
-				}
+		if err == nil && diskBacked(fs, p) {
+			if !diff && text != base {
+				history.record(fs.Abs(p), "保存前", base)
+			}
+			if info, statErr := os.Stat(fs.Abs(p)); statErr == nil {
+				snap = diskSnap{mod: info.ModTime(), size: info.Size()}
 			}
 		}
 		return func() {
@@ -200,6 +195,9 @@ func (a *App) saveNextBeforeLeaving(save *leaveSave) {
 				return
 			}
 			if err != nil {
+				if state != extUnchanged {
+					d.extSetState(p, state)
+				}
 				fail(err)
 				return
 			}

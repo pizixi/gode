@@ -179,6 +179,7 @@
   state.external = params.get('external') || (state.replacement === 'editing' ? 'changed' : '');
   state.largeText = params.get('large-text');
   state.openText = params.get('file-open');
+  state.saveIssue = params.get('file-save');
   state.tablePreview = params.get('table-preview');
   state.markdown = params.get('markdown');
   state.mdCodeEdit = params.get('md-code-edit') !== '0';
@@ -625,6 +626,16 @@
       });
       dialog.showModal();
     }
+    const saveMessages = {
+      busy: '其他程序正在占用文件，请解除占用后重试。',
+      readonly: '文件为只读，请取消只读属性后重试。',
+      denied: '没有写入权限，请检查文件和所在文件夹的权限。',
+    };
+    if (state.page === 'work' && Object.hasOwn(saveMessages, state.saveIssue)) {
+      $('.ide-proto-content').insertAdjacentHTML('beforeend', `<div class="pop" role="alert" style="position:absolute;right:12px;top:44px;width:300px;padding:10px 12px">
+        <div class="f ai g2">${ic('alert', 's12')}<strong class="grow">保存失败 · router.rs</strong>${ib('x', 'sm', '关闭', action('save-issue-close'))}</div>
+        <p class="t3 fs-cap">${saveMessages[state.saveIssue]}</p><button class="btn pri sm" ${action('save-issue-retry')}>重试</button></div>`);
+    }
     if (state.page === 'work' && state.session === 'save-error') {
       $('.ide-proto-content').insertAdjacentHTML('beforeend', `<div class="pop" role="status" style="position:absolute;right:12px;bottom:35px;padding:10px"><strong>项目会话未保存</strong><p class="t3">请检查应用数据目录是否可写。</p><button class="btn" ${action('session-dismiss')}>重试保存</button></div>`);
     }
@@ -884,6 +895,7 @@
       case 'shortcut-cancel': state.shortcutRecording = ''; state.shortcutConflict = false; break;
       case 'shortcut-retry': state.shortcutSaveError = false; break;
       case 'session-dismiss': state.session = ''; break;
+      case 'save-issue-retry': case 'save-issue-close': state.saveIssue = ''; break;
       case 'file-open-cancel': state.openText = ''; return show('empty');
       case 'file-open-retry': state.openText = 'loading'; setTimeout(() => { if (state.openText === 'loading') { state.openText = ''; render(); } }, 450); break;
       case 'external-reload': case 'external-keep': case 'external-saved': state.external = ''; break;

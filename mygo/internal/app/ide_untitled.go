@@ -88,7 +88,7 @@ func (a *App) saveUntitled(tab *ideTab, done func(saved bool, err error)) {
 	finish := func(saved bool, err error) {
 		draft.saving = false
 		if err != nil {
-			draft.err = "保存失败：" + err.Error()
+			draft.err = "保存失败：" + saveErrorText(err)
 			ideLog.Warn("保存未命名文件失败", "name", draft.name, "err", err)
 		}
 		if done != nil {

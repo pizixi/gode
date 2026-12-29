@@ -80,7 +80,7 @@ func readAbsFile(p string) (string, error) {
 
 func writeAbsFile(p, content string) error {
 	abs := filepath.Clean(p)
-	if err := writeDiskFile(abs, content); err != nil {
+	if err := writeDiskFile(abs, content, nil); err != nil {
 		return friendlyIOErr("写入", abs, err)
 	}
 	return nil

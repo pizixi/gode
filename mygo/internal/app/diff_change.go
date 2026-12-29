@@ -241,7 +241,7 @@ func (a *App) saveDiffEdits(tab *ideTab) {
 				if errors.Is(err, errDiffDiskChanged) {
 					tab.diffIssue = err.Error()
 				} else {
-					tab.diffIssue = "保存差异失败：" + err.Error()
+					tab.diffIssue = "保存差异失败：" + saveErrorText(err)
 				}
 				log.Warn("保存差异失败", "path", p, "err", err)
 				return

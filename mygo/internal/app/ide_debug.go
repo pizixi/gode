@@ -247,6 +247,20 @@ func (a *App) EditorDemo(spec string) {
 		case "file-encoding":
 			a.demoFileEncoding(arg)
 			continue
+		case "file-save":
+			const sample = "src/router.rs"
+			if !a.runDemo || diskBacked(a.ide.fs, sample) {
+				continue
+			}
+			message := map[string]string{"busy": saveBusy, "readonly": workspace.ErrReadOnly.Error(), "denied": saveDenied}[arg]
+			if message != "" {
+				a.ide.openFile(sample, true)
+				if tab := a.ide.cur(); tab != nil && tab.buf != nil && !tab.dirty() {
+					tab.buf.Edit(editor.Edit{Text: "// 演示：尚未保存的修改\n"})
+				}
+				a.saveFailed(sample, message)
+			}
+			continue
 		case "file-open":
 			if a.runDemo && (arg == "loading" || arg == "error") {
 				const name = "src/router.rs"
